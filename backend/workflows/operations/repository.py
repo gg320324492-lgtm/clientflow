@@ -60,6 +60,22 @@ class ExternalOperationRepository(Protocol):
         """Return the tenant's operations, newest first."""
         ...
 
+    async def list_for_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        """Return the operations linked to one workflow run."""
+        ...
+
+    async def list_for_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        """Return the operations linked to one workflow step run."""
+        ...
+
     async def list_attempts(
         self, tenant_id: UUID, operation_id: UUID
     ) -> Sequence[ExternalOperationAttempt]:
@@ -142,6 +158,36 @@ class SqlExternalOperationRepository:
             ExternalOperation.created_at.desc(), ExternalOperation.id.desc()
         ).limit(limit)
         result = await self._session.execute(statement)
+        return result.scalars().all()
+
+    async def list_for_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        result = await self._session.execute(
+            select(ExternalOperation)
+            .where(
+                ExternalOperation.tenant_id == tenant_id,
+                ExternalOperation.run_id == run_id,
+            )
+            .order_by(ExternalOperation.created_at, ExternalOperation.id)
+        )
+        return result.scalars().all()
+
+    async def list_for_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        result = await self._session.execute(
+            select(ExternalOperation)
+            .where(
+                ExternalOperation.tenant_id == tenant_id,
+                ExternalOperation.step_run_id == step_run_id,
+            )
+            .order_by(ExternalOperation.created_at, ExternalOperation.id)
+        )
         return result.scalars().all()
 
     async def list_attempts(

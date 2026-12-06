@@ -23,6 +23,7 @@ from backend.workflows.operations.models import (
     ExternalOperationState,
 )
 from backend.workflows.runtime.models import (
+    ActionProposal,
     WorkflowRun,
     WorkflowRunState,
     WorkflowStepAttempt,
@@ -427,6 +428,35 @@ class FakeRuntimeRepository:
                 "request_id": request_id,
             }
         )
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1
+
+
+class FakeActionProposalRepository:
+    """In-memory action proposals with the same tenant scoping as SQL."""
+
+    def __init__(self) -> None:
+        self.proposals: dict[UUID, ActionProposal] = {}
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def get(
+        self,
+        tenant_id: UUID,
+        proposal_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> ActionProposal | None:
+        proposal = self.proposals.get(proposal_id)
+        return proposal if proposal is not None and proposal.tenant_id == tenant_id else None
+
+    async def add(self, proposal: ActionProposal) -> None:
+        _ensure_identity(proposal)
+        self.proposals[proposal.id] = proposal
 
     async def commit(self) -> None:
         self.commits += 1

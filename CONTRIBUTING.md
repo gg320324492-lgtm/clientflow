@@ -38,6 +38,8 @@ The repository is organized by **directory level**, defined in [`docs/engineerin
 
 Do not create empty scaffolding directories. Create a directory with its first real file, in the milestone authorized to produce it. Never commit secrets, real customer data, build output or generated artifacts (the OpenAPI client is the single exception, with a drift check).
 
+**No development files on the C drive.** All generated files (source, tests, fixtures, logs, data, caches, exports, scratch scripts) must stay under the project folder (`E:\ClientFlow`) or its ignored `_local/` and `deliverables/` directories. Short-lived C-drive testing is allowed only if the temp files are deleted immediately; prefer testing only under the project folder. Desktop deliverables are allowed only when the owner explicitly requests them.
+
 ## Commits
 
 Format: `type(scope): summary`, e.g. `docs(spec): add ClientFlow V0.2.1 baseline`. Scopes: `spec`, `adr`, `tracking`, `review`, `ci`, `web`, `api`, `worker`, `auth`, `tenant`, `leads`, `workflow`, `crm`, `email`, `ai`, `infra`.

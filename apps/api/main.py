@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
-from apps.api.routers import auth, health, tenant, webhooks
+from apps.api.routers import auth, health, leads, tenant, webhooks
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
 from backend.leads.intake.rate_limit import FixedWindowRateLimiter
@@ -95,6 +95,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(tenant.router)
     app.include_router(webhooks.router)
+    app.include_router(leads.router)
     return app
 
 

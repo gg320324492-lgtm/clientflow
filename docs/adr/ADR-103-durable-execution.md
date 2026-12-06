@@ -1,7 +1,7 @@
 # ADR-103: Durable execution — outbox, broker, worker and scheduler
 
-- Status: **Accepted** (architecture) — owner approval 2026-12-06; worker framework deferred to M4 (OD-14)
-- **Approval note:** the outbox/ledger architecture is approved; worker-framework selection stays deferred to a bounded M4 spike (OD-14).
+- Status: **Accepted** — owner approval 2026-12-06; OD-14 resolved to PostgreSQL-only dispatcher/scheduler
+- **Approval note:** the outbox/ledger architecture is approved; OD-14 is resolved to a PostgreSQL-only dispatcher and scheduler. Redis/Celery/Dramatiq/Arq are not introduced in M4.
 - Date: 2026-12-06
 - Decision owner: Project owner (architecture); worker framework may be delegated to Engineering (OD-14)
 - Related issues: CF-002, CF-022, CF-034, CF-040–CF-045, CF-110, CF-113

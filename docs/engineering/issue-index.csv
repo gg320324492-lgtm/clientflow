@@ -19,7 +19,7 @@ CF-033,17,https://github.com/gg320324492-lgtm/clientflow/issues/17,Contact upser
 CF-034,18,https://github.com/gg320324492-lgtm/clientflow/issues/18,External operation ledger and reconciliation,E04,M4,P0,ready,
 CF-040,19,https://github.com/gg320324492-lgtm/clientflow/issues/19,Workflow definition/version model,E04,M4,P0,blocked,"M1, M2"
 CF-041,20,https://github.com/gg320324492-lgtm/clientflow/issues/20,Workflow run/step state machine,E04,M4,P0,blocked,CF-040
-CF-042,21,https://github.com/gg320324492-lgtm/clientflow/issues/21,Worker and scheduler,E04,M4,P0,blocked,CF-040
+CF-042,21,https://github.com/gg320324492-lgtm/clientflow/issues/21,Worker and scheduler,E04,M4,P0,ready,
 CF-043,22,https://github.com/gg320324492-lgtm/clientflow/issues/22,Typed node registry,E04,M4,P0,blocked,CF-041
 CF-044,23,https://github.com/gg320324492-lgtm/clientflow/issues/23,"Retry, cancellation and reconciliation",E04,M4,P0,blocked,"CF-034, CF-041"
 CF-045,24,https://github.com/gg320324492-lgtm/clientflow/issues/24,Run history and activity API,E04,M4,P0,blocked,CF-041

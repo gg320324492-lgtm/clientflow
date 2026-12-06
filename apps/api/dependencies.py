@@ -1,6 +1,6 @@
 """FastAPI dependencies for database sessions and authenticated requests."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from typing import Annotated
 
@@ -11,6 +11,9 @@ from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import ResolvedSession
 from backend.identity.auth.service import AuthenticationService
+from backend.identity.authorization.errors import PermissionDeniedError
+from backend.identity.authorization.permissions import Permission
+from backend.identity.authorization.service import AuthorizationService
 from backend.identity.tenant.context import (
     TenantAccessDeniedError,
     TenantContext,
@@ -130,3 +133,36 @@ async def get_current_tenant(
             code="tenant_access_denied",
             detail="No active tenant membership is available.",
         ) from None
+
+
+def get_authorization_service(
+    context: Annotated[TenantContext, Depends(get_current_tenant)],
+) -> AuthorizationService:
+    """Build authorization from the server-derived tenant context only."""
+    return AuthorizationService(context)
+
+
+def require_permission(
+    permission: Permission,
+) -> Callable[..., Awaitable[AuthorizationService]]:
+    """Create a dependency that enforces one role permission.
+
+    The returned dependency resolves the tenant context from the session and
+    maps a domain permission failure to ``403 permission_denied``.
+    """
+
+    async def dependency(
+        service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> AuthorizationService:
+        try:
+            service.require_permission(permission)
+        except PermissionDeniedError:
+            raise ApiProblem(
+                status_code=403,
+                code="permission_denied",
+                detail=f"The {permission.value} permission is required.",
+            ) from None
+        return service
+
+    dependency.__name__ = f"require_{permission.name.lower()}"
+    return dependency

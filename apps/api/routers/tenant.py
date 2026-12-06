@@ -14,13 +14,15 @@ from pydantic import BaseModel
 from apps.api.dependencies import (
     get_auth_service,
     get_current_session,
-    get_current_tenant,
     get_tenant_context_service,
     require_csrf,
+    require_permission,
 )
 from apps.api.problems import ApiProblem
 from backend.identity.auth.contracts import ResolvedSession
 from backend.identity.auth.service import AuthenticationService
+from backend.identity.authorization.permissions import Permission
+from backend.identity.authorization.service import AuthorizationService
 from backend.identity.models import MembershipRole, MembershipStatus, TenantStatus
 from backend.identity.tenant.context import (
     MembershipSummary,
@@ -77,6 +79,16 @@ class TenantSelectionRequest(BaseModel):
     membership_id: UUID
 
 
+class PermissionsResponse(BaseModel):
+    """Effective permissions for the current server-derived tenant role."""
+
+    role: MembershipRole
+    permissions: list[Permission]
+
+
+_require_workspace_read = require_permission(Permission.WORKSPACE_READ)
+
+
 def _tenant_response(context: TenantContext) -> TenantContextResponse:
     return TenantContextResponse(
         user_id=context.user_id,
@@ -103,9 +115,20 @@ def _membership_response(summary: MembershipSummary) -> MembershipResponse:
 
 @router.get("/auth/tenant", summary="Get the server-derived tenant context")
 async def read_tenant(
-    context: Annotated[TenantContext, Depends(get_current_tenant)],
+    authz: Annotated[AuthorizationService, Depends(_require_workspace_read)],
 ) -> TenantContextResponse:
-    return _tenant_response(context)
+    return _tenant_response(authz.context)
+
+
+@router.get("/auth/permissions", summary="List the current role's permissions")
+async def read_permissions(
+    authz: Annotated[AuthorizationService, Depends(_require_workspace_read)],
+) -> PermissionsResponse:
+    """Return the effective permission matrix entry for the active membership."""
+    return PermissionsResponse(
+        role=authz.role,
+        permissions=sorted(authz.permissions, key=lambda item: item.value),
+    )
 
 
 @router.get("/auth/tenant/memberships", summary="List the user's memberships")

@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: M4 authorized (2026-12-06).** M1, M2 and M3a are merged and verified. M4 — Workflow Runtime & Operation Ledger is authorized; work starts with CF-034. M3b CRM writes stay blocked until M4 ledger/reconciliation is accepted. No real CRM writes, real customer data, AI, frontend or production deployment are authorized. A documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M4 merged, accepted with one open condition (2026-12-06).** M1, M2, M3a and M4 are merged and verified. M4 delivered the external-operation ledger, workflow definition/version model, run/step state machines, PostgreSQL-only durable dispatcher, typed node registry, retry/cancellation/reconciliation and read-only run history with redaction. CF-113 (automation pause) remains blocked by CF-064 (M6). The post-merge gate found a real clock-source defect in lease/claim comparisons that must be fixed before M3b or M5 — see `docs/reviews/M4_FINAL_REVIEW.md` §5. No real CRM writes, real customer data, AI, frontend or production deployment are authorized. A documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 

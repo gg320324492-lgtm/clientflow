@@ -28,7 +28,7 @@
 
 4. **One card = one primary task type + one outcome.** If work mixes types, split it into separate cards (e.g., a UI card and a backend card). Do not hide a second dimension inside one card.
 5. **Card titles use `中文类型 — CF-NNN — 中文简短产出`**, e.g. `代码开发 — CF-010 — 租户/成员数据模型`. Always use one of the four primary Chinese types: **代码开发 / UI 设计 / 审查 / 只读**.
-6. **Manual start only — click plus explicit confirmation.** The owner must click to start every card **and** confirm in chat before any work begins. The main window must never auto-start, never use a start-now path, and never dispatch a task brief on the strength of a card response alone. Each card needs its own click and its own confirmation; batch or chained auto-start is prohibited.
+6. **Manual start only — the owner's click is the start authorization.** The owner must click **Start** on each card. Once the card system reports that the owner started that card, the main window may dispatch the task brief to the started window. The main window must never auto-start or use a start-now path; batch or chained auto-start is prohibited.
 7. **Parallel work may be proposed in parallel.** When tasks are independent, the main window may propose several cards at once instead of one at a time. Independence means: no dependency on another card's result, no overlapping files, no shared migration or serialization point. Each card still requires its own manual click.
 
 ### 2.1 Start gate
@@ -36,9 +36,9 @@
 - A card is a **proposal**, not an execution. Proposing it changes nothing in the repository.
 - The main window presents the card(s) and **waits**. When a card finishes, it does not start the next one; it proposes the next card (or the remaining independent cards) and waits again.
 - If the owner does not start a card, it stays pending. The main window may remind only when the owner asks; it never starts the card itself.
-- **A card response is not consent.** Even when the card UI reports a selection such as "New session", the main window must stop and ask the owner to confirm in chat (e.g. `启动 CF-010`). The task brief is dispatched only after that confirmation.
+- **The Start click is the consent signal.** A card-system notification that the owner clicked Start (including `The user started your proposal task ...`) is explicit authorization to dispatch the task brief to that started window. No additional "启动" message is required.
 - If a session opens without explicit confirmation, **stop it immediately** and report. If it made no file changes, leave it idle/archived for the owner's decision.
-- Choosing "Do it here" is also an owner action, but the same chat confirmation rule applies before work starts.
+- Choosing "Do it here" is also an explicit owner start action; the brief may be dispatched to the main window.
 - No background, timed or reminder-driven start is permitted.
 - **Batch proposal is allowed; batch auto-start is not.** Several cards may be visible at once, but each one starts only by its own click and confirmation.
 
@@ -125,7 +125,7 @@ Even under this protocol, the main window still:
 - answers the owner's questions and inspects the repository read-only to scope cards;
 - writes or updates **tracking artifacts** (issue comments, indexes, decision registers) when that is bookkeeping rather than development;
 - proposes follow-up cards and keeps the task list/roadmap current;
-- **stops at the card, waits for the owner's manual click, and then waits for an explicit chat confirmation** — it never starts a card on its own, and never treats a card response as consent;
+- **stops at the card and waits for the owner's manual Start click** — it never starts a card on its own; once the card system reports the owner's click, it dispatches the brief to that window;
 - verifies sub-agent results against the diff and evidence before reporting success;
 - never claims a card's outcome from its report alone.
 

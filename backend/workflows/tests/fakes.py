@@ -22,6 +22,13 @@ from backend.workflows.operations.models import (
     ExternalOperationAttempt,
     ExternalOperationState,
 )
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepAttempt,
+    WorkflowStepAttemptState,
+    WorkflowStepRun,
+)
 
 
 class FakeOperationRepository:
@@ -209,6 +216,137 @@ class FakeWorkflowRepository:
         self.rollbacks += 1
 
 
+class FakeRuntimeRepository:
+    """In-memory run/step/attempt repository with the same semantics as SQL."""
+
+    def __init__(self, versions: Sequence[WorkflowVersion] | None = None) -> None:
+        self.runs: dict[UUID, WorkflowRun] = {}
+        self.steps: dict[UUID, WorkflowStepRun] = {}
+        self.attempts: dict[UUID, WorkflowStepAttempt] = {}
+        self.versions = {version.id: version for version in (versions or ())}
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def get_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowRun | None:
+        run = self.runs.get(run_id)
+        return run if run is not None and run.tenant_id == tenant_id else None
+
+    async def list_runs(
+        self,
+        tenant_id: UUID,
+        *,
+        state: WorkflowRunState | None = None,
+        workflow_id: UUID | None = None,
+        limit: int = 50,
+    ) -> Sequence[WorkflowRun]:
+        matches = [run for run in self.runs.values() if run.tenant_id == tenant_id]
+        if state is not None:
+            matches = [run for run in matches if run.state == state]
+        if workflow_id is not None:
+            matches = [run for run in matches if run.workflow_id == workflow_id]
+        return list(reversed(matches))[:limit]
+
+    async def get_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepRun | None:
+        step = self.steps.get(step_run_id)
+        return step if step is not None and step.tenant_id == tenant_id else None
+
+    async def get_step_by_node(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        node_id: str,
+    ) -> WorkflowStepRun | None:
+        for step in self.steps.values():
+            if step.tenant_id == tenant_id and step.run_id == run_id and step.node_id == node_id:
+                return step
+        return None
+
+    async def list_steps(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepRun]:
+        return [
+            step
+            for step in self.steps.values()
+            if step.tenant_id == tenant_id and step.run_id == run_id
+        ]
+
+    async def get_active_attempt(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepAttempt | None:
+        for attempt in self.attempts.values():
+            if (
+                attempt.tenant_id == tenant_id
+                and attempt.workflow_step_run_id == step_run_id
+                and attempt.state == WorkflowStepAttemptState.STARTED
+            ):
+                return attempt
+        return None
+
+    async def max_attempt_number(self, tenant_id: UUID, step_run_id: UUID) -> int:
+        numbers = [
+            attempt.attempt_number
+            for attempt in self.attempts.values()
+            if attempt.tenant_id == tenant_id and attempt.workflow_step_run_id == step_run_id
+        ]
+        return max(numbers, default=0)
+
+    async def list_attempts(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[WorkflowStepAttempt]:
+        matches = [
+            attempt
+            for attempt in self.attempts.values()
+            if attempt.tenant_id == tenant_id and attempt.workflow_step_run_id == step_run_id
+        ]
+        return sorted(matches, key=lambda attempt: attempt.attempt_number)
+
+    async def get_version(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+    ) -> WorkflowVersion | None:
+        version = self.versions.get(version_id)
+        return version if version is not None and version.tenant_id == tenant_id else None
+
+    async def add_run(self, run: WorkflowRun) -> None:
+        _ensure_identity(run)
+        self.runs[run.id] = run
+
+    async def add_step(self, step_run: WorkflowStepRun) -> None:
+        _ensure_identity(step_run)
+        self.steps[step_run.id] = step_run
+
+    async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
+        _ensure_identity(attempt)
+        self.attempts[attempt.id] = attempt
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1
+
+
 def _ensure_identity(row: object) -> None:
     if getattr(row, "id", None) is None:
         row.id = uuid4()  # type: ignore[attr-defined]
@@ -216,6 +354,11 @@ def _ensure_identity(row: object) -> None:
         if getattr(row, "created_at", None) is None:
             row.created_at = datetime.now(UTC)
         if isinstance(row, WorkflowDefinition) and row.updated_at is None:
+            row.updated_at = datetime.now(UTC)
+    if isinstance(row, (WorkflowRun, WorkflowStepRun, WorkflowStepAttempt)):
+        if getattr(row, "created_at", None) is None:
+            row.created_at = datetime.now(UTC)
+        if isinstance(row, (WorkflowRun, WorkflowStepRun)) and row.updated_at is None:
             row.updated_at = datetime.now(UTC)
     if isinstance(row, WorkflowDefinitionAudit) and row.occurred_at is None:
         row.occurred_at = datetime.now(UTC)

@@ -1,0 +1,277 @@
+"""Persistence boundary for workflow runs and step runs (CF-041).
+
+Every lookup is tenant-scoped. A run or step owned by another tenant behaves
+exactly like a missing one, so the API cannot probe tenant boundaries.
+Mutating service methods lock the aggregate row (``SELECT ... FOR UPDATE``)
+before reading the next attempt number or applying a state change.
+
+The repository inserts attempts only. The service may advance an attempt once
+from ``started`` to a terminal result; it never deletes or renumbers one.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Protocol
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.workflows.definitions.models import WorkflowVersion
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepAttempt,
+    WorkflowStepAttemptState,
+    WorkflowStepRun,
+)
+
+
+class WorkflowRuntimeRepository(Protocol):
+    """Persistence operations used by the runtime service."""
+
+    async def get_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowRun | None:
+        """Return one tenant-owned run, optionally row-locked."""
+        ...
+
+    async def list_runs(
+        self,
+        tenant_id: UUID,
+        *,
+        state: WorkflowRunState | None = None,
+        workflow_id: UUID | None = None,
+        limit: int = 50,
+    ) -> Sequence[WorkflowRun]:
+        """Return the tenant's runs, newest first."""
+        ...
+
+    async def get_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepRun | None:
+        """Return one tenant-owned step run, optionally row-locked."""
+        ...
+
+    async def get_step_by_node(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        node_id: str,
+    ) -> WorkflowStepRun | None:
+        """Return the run's step for a graph node, if it exists."""
+        ...
+
+    async def list_steps(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepRun]:
+        """Return the run's steps oldest first."""
+        ...
+
+    async def get_active_attempt(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepAttempt | None:
+        """Return the single ``started`` attempt of a step, if any."""
+        ...
+
+    async def max_attempt_number(self, tenant_id: UUID, step_run_id: UUID) -> int:
+        """Return the highest attempt number already recorded (0 if none)."""
+        ...
+
+    async def list_attempts(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[WorkflowStepAttempt]:
+        """Return every attempt of the step, oldest first."""
+        ...
+
+    async def get_version(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+    ) -> WorkflowVersion | None:
+        """Return a tenant-owned workflow version, if it exists."""
+        ...
+
+    async def add_run(self, run: WorkflowRun) -> None:
+        """Insert a new run."""
+        ...
+
+    async def add_step(self, step_run: WorkflowStepRun) -> None:
+        """Insert a new step run."""
+        ...
+
+    async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
+        """Insert one append-only attempt row."""
+        ...
+
+    async def commit(self) -> None:
+        """Commit the current unit of work."""
+        ...
+
+    async def rollback(self) -> None:
+        """Discard the current unit of work."""
+        ...
+
+
+class SqlWorkflowRuntimeRepository:
+    """SQLAlchemy implementation used by the API and future workers."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowRun | None:
+        statement = select(WorkflowRun).where(
+            WorkflowRun.tenant_id == tenant_id,
+            WorkflowRun.id == run_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def list_runs(
+        self,
+        tenant_id: UUID,
+        *,
+        state: WorkflowRunState | None = None,
+        workflow_id: UUID | None = None,
+        limit: int = 50,
+    ) -> Sequence[WorkflowRun]:
+        statement = select(WorkflowRun).where(WorkflowRun.tenant_id == tenant_id)
+        if state is not None:
+            statement = statement.where(WorkflowRun.state == state)
+        if workflow_id is not None:
+            statement = statement.where(WorkflowRun.workflow_id == workflow_id)
+        statement = statement.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
+        statement = statement.limit(limit)
+        return (await self._session.execute(statement)).scalars().all()
+
+    async def get_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepRun | None:
+        statement = select(WorkflowStepRun).where(
+            WorkflowStepRun.tenant_id == tenant_id,
+            WorkflowStepRun.id == step_run_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def get_step_by_node(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        node_id: str,
+    ) -> WorkflowStepRun | None:
+        statement = select(WorkflowStepRun).where(
+            WorkflowStepRun.tenant_id == tenant_id,
+            WorkflowStepRun.run_id == run_id,
+            WorkflowStepRun.node_id == node_id,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def list_steps(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepRun]:
+        statement = (
+            select(WorkflowStepRun)
+            .where(
+                WorkflowStepRun.tenant_id == tenant_id,
+                WorkflowStepRun.run_id == run_id,
+            )
+            .order_by(WorkflowStepRun.created_at.asc(), WorkflowStepRun.id.asc())
+        )
+        return (await self._session.execute(statement)).scalars().all()
+
+    async def get_active_attempt(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowStepAttempt | None:
+        statement = select(WorkflowStepAttempt).where(
+            WorkflowStepAttempt.tenant_id == tenant_id,
+            WorkflowStepAttempt.workflow_step_run_id == step_run_id,
+            WorkflowStepAttempt.state == WorkflowStepAttemptState.STARTED,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def max_attempt_number(self, tenant_id: UUID, step_run_id: UUID) -> int:
+        statement = select(func.max(WorkflowStepAttempt.attempt_number)).where(
+            WorkflowStepAttempt.tenant_id == tenant_id,
+            WorkflowStepAttempt.workflow_step_run_id == step_run_id,
+        )
+        value = (await self._session.execute(statement)).scalar_one()
+        return int(value or 0)
+
+    async def list_attempts(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[WorkflowStepAttempt]:
+        statement = (
+            select(WorkflowStepAttempt)
+            .where(
+                WorkflowStepAttempt.tenant_id == tenant_id,
+                WorkflowStepAttempt.workflow_step_run_id == step_run_id,
+            )
+            .order_by(WorkflowStepAttempt.attempt_number.asc())
+        )
+        return (await self._session.execute(statement)).scalars().all()
+
+    async def get_version(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+    ) -> WorkflowVersion | None:
+        statement = select(WorkflowVersion).where(
+            WorkflowVersion.tenant_id == tenant_id,
+            WorkflowVersion.id == version_id,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def add_run(self, run: WorkflowRun) -> None:
+        self._session.add(run)
+
+    async def add_step(self, step_run: WorkflowStepRun) -> None:
+        self._session.add(step_run)
+
+    async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
+        self._session.add(attempt)
+
+    async def commit(self) -> None:
+        await self._session.commit()
+
+    async def rollback(self) -> None:
+        await self._session.rollback()

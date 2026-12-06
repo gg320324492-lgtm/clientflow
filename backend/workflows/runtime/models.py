@@ -1,0 +1,374 @@
+"""Persistence models for workflow runs and step runs (CF-041).
+
+This card introduces the deterministic execution foundation only. Nothing in
+this module executes a workflow, calls a provider, schedules work or owns a
+worker. A later M4 card adds execution on top of these rows.
+
+Design rules from the V0.2.1 state machine, ERD and ADR-006:
+
+* A :class:`WorkflowRun` is one execution of one immutable
+  :class:`~backend.workflows.definitions.models.WorkflowVersion`. The run
+  stores the version id and never changes it; a new version means a new run.
+* Run state and step state are separate dimensions. A run may be ``running``
+  while one of its steps is ``waiting``; neither state is derived from or
+  collapsed into the other.
+* :class:`WorkflowStepRun` is the logical, current aggregate for one graph
+  node inside a run. :class:`WorkflowStepAttempt` is the append-per-attempt
+  execution history. A row is created for every attempt, and a terminal
+  attempt is never rewritten.
+* Every row is tenant-owned. Composite, tenant-aware foreign keys make a
+  cross-tenant reference fail at the database, not only in application code.
+* Only references and bounded summaries are stored. Run/step input is a flat
+  JSON object of scalar reference values; raw customer payloads, credentials
+  and PII do not belong here.
+* ``external_operation_id`` is an explicit, tenant-aware link to the CF-034
+  ledger. This card records the reference; it never performs a side effect.
+"""
+
+from datetime import datetime
+from enum import Enum as PyEnum
+from enum import StrEnum
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.shared.database.base import Base
+
+
+class WorkflowRunState(StrEnum):
+    """V0.2.1 §5 workflow-run states."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING = "waiting"
+    WAITING_FOR_REVIEW = "waiting_for_review"
+    SUCCEEDED = "succeeded"
+    RETRYABLE_FAILED = "retryable_failed"
+    PERMANENTLY_FAILED = "permanently_failed"
+    CANCELLED = "cancelled"
+
+
+class WorkflowStepRunState(StrEnum):
+    """V0.2.1 §6 workflow-step states."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    WAITING = "waiting"
+    NEEDS_REVIEW = "needs_review"
+    SUCCEEDED = "succeeded"
+    SKIPPED = "skipped"
+    RETRYABLE_FAILED = "retryable_failed"
+    PERMANENTLY_FAILED = "permanently_failed"
+    CANCELLED = "cancelled"
+
+
+class WorkflowStepAttemptState(StrEnum):
+    """Lifecycle of one append-only step attempt.
+
+    An attempt starts ``started`` and may advance once to a terminal result
+    while executing. Terminal attempts are immutable; a retry inserts a new
+    attempt row with the next number.
+    """
+
+    STARTED = "started"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+def _enum_values(enum_type: type[PyEnum]) -> list[str]:
+    """Persist lowercase values rather than Python member names."""
+    return [member.value for member in enum_type]
+
+
+_RUN_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowRunState)
+_STEP_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepRunState)
+_ATTEMPT_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepAttemptState)
+
+_TERMINAL_RUN_STATE_LIST = ", ".join(
+    f"'{state.value}'"
+    for state in (
+        WorkflowRunState.SUCCEEDED,
+        WorkflowRunState.PERMANENTLY_FAILED,
+        WorkflowRunState.CANCELLED,
+    )
+)
+_TERMINAL_STEP_STATE_LIST = ", ".join(
+    f"'{state.value}'"
+    for state in (
+        WorkflowStepRunState.SUCCEEDED,
+        WorkflowStepRunState.SKIPPED,
+        WorkflowStepRunState.PERMANENTLY_FAILED,
+        WorkflowStepRunState.CANCELLED,
+    )
+)
+
+
+class WorkflowRun(Base):
+    """One tenant-owned execution bound to an immutable workflow version."""
+
+    __tablename__ = "workflow_run"
+    __table_args__ = (
+        # Target for the composite FK from ``workflow_step_run``.
+        UniqueConstraint("tenant_id", "id", name="uq_workflow_run_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "workflow_id"],
+            ["workflow_definition.tenant_id", "workflow_definition.id"],
+            name="fk_workflow_run_definition",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "workflow_version_id"],
+            ["workflow_version.tenant_id", "workflow_version.id"],
+            name="fk_workflow_run_version",
+            ondelete="RESTRICT",
+        ),
+        # A run may be triggered by a lead and/or an inbound source event. Both
+        # references are tenant-scoped so a run can never point at another
+        # tenant's lead.
+        ForeignKeyConstraint(
+            ["tenant_id", "lead_id"],
+            ["lead.tenant_id", "lead.id"],
+            name="fk_workflow_run_lead",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(f"state IN ({_RUN_STATE_LIST})", name="state_valid"),
+        CheckConstraint("correlation_id <> ''", name="correlation_present"),
+        CheckConstraint("request_id IS NULL OR request_id <> ''", name="request_id_present"),
+        CheckConstraint(
+            "started_at IS NULL OR finished_at IS NULL OR finished_at >= started_at",
+            name="finished_after_started",
+        ),
+        CheckConstraint(
+            f"(state IN ({_TERMINAL_RUN_STATE_LIST}) AND finished_at IS NOT NULL)"
+            f" OR state NOT IN ({_TERMINAL_RUN_STATE_LIST})",
+            name="terminal_requires_finished_at",
+        ),
+        Index("ix_workflow_run_tenant_state", "tenant_id", "state"),
+        Index("ix_workflow_run_tenant_workflow", "tenant_id", "workflow_id"),
+        Index("ix_workflow_run_tenant_correlation", "tenant_id", "correlation_id"),
+        Index("ix_workflow_run_tenant_created", "tenant_id", "created_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    workflow_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # Immutable binding. A run never follows a newer version.
+    workflow_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    lead_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    source_event_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    state: Mapped[WorkflowRunState] = mapped_column(
+        Enum(
+            WorkflowRunState,
+            native_enum=False,
+            length=24,
+            values_callable=_enum_values,
+            validate_strings=True,
+            create_constraint=False,
+        ),
+        nullable=False,
+        default=WorkflowRunState.QUEUED,
+        server_default=WorkflowRunState.QUEUED.value,
+    )
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Flat reference/summary object only; see the service-level validator.
+    input_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class WorkflowStepRun(Base):
+    """Logical, current aggregate for one node inside a run."""
+
+    __tablename__ = "workflow_step_run"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "run_id",
+            "node_id",
+            name="uq_workflow_step_run_tenant_run_node",
+        ),
+        # Target for the composite FK from ``workflow_step_attempt``.
+        UniqueConstraint("tenant_id", "id", name="uq_workflow_step_run_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            ["workflow_run.tenant_id", "workflow_run.id"],
+            name="fk_workflow_step_run_run",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(f"state IN ({_STEP_STATE_LIST})", name="state_valid"),
+        CheckConstraint("node_id <> ''", name="node_id_present"),
+        CheckConstraint("node_type <> ''", name="node_type_present"),
+        CheckConstraint("attempt_count >= 0", name="attempt_count_non_negative"),
+        CheckConstraint(
+            "started_at IS NULL OR finished_at IS NULL OR finished_at >= started_at",
+            name="finished_after_started",
+        ),
+        CheckConstraint(
+            f"(state IN ({_TERMINAL_STEP_STATE_LIST}) AND finished_at IS NOT NULL)"
+            f" OR state NOT IN ({_TERMINAL_STEP_STATE_LIST})",
+            name="terminal_requires_finished_at",
+        ),
+        Index("ix_workflow_step_run_tenant_run_state", "tenant_id", "run_id", "state"),
+        Index("ix_workflow_step_run_tenant_run_node", "tenant_id", "run_id", "node_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    node_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    node_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    state: Mapped[WorkflowStepRunState] = mapped_column(
+        Enum(
+            WorkflowStepRunState,
+            native_enum=False,
+            length=24,
+            values_callable=_enum_values,
+            validate_strings=True,
+            create_constraint=False,
+        ),
+        nullable=False,
+        default=WorkflowStepRunState.PENDING,
+        server_default=WorkflowStepRunState.PENDING.value,
+    )
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Bounded reference/summary objects; never raw payloads.
+    input_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    output_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class WorkflowStepAttempt(Base):
+    """Append-per-attempt execution history for one step run."""
+
+    __tablename__ = "workflow_step_attempt"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "workflow_step_run_id",
+            "attempt_number",
+            name="uq_workflow_step_attempt_tenant_step_number",
+        ),
+        # Target for future child references.
+        UniqueConstraint("tenant_id", "id", name="uq_workflow_step_attempt_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "workflow_step_run_id"],
+            ["workflow_step_run.tenant_id", "workflow_step_run.id"],
+            name="fk_workflow_step_attempt_step_run",
+            ondelete="CASCADE",
+        ),
+        # Explicit, tenant-aware association with the CF-034 ledger. A future
+        # runtime records the operation it intends to perform; this card does
+        # not create or execute operations.
+        ForeignKeyConstraint(
+            ["tenant_id", "external_operation_id"],
+            ["external_operation.tenant_id", "external_operation.id"],
+            name="fk_workflow_step_attempt_external_operation",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("attempt_number > 0", name="attempt_number_positive"),
+        CheckConstraint(f"state IN ({_ATTEMPT_STATE_LIST})", name="state_valid"),
+        CheckConstraint(
+            "started_at IS NULL OR finished_at IS NULL OR finished_at >= started_at",
+            name="finished_after_started",
+        ),
+        CheckConstraint(
+            "(state = 'started' AND finished_at IS NULL)"
+            " OR (state IN ('succeeded', 'failed', 'cancelled') AND finished_at IS NOT NULL)",
+            name="terminal_requires_finished_at",
+        ),
+        Index(
+            "ix_workflow_step_attempt_tenant_step_state",
+            "tenant_id",
+            "workflow_step_run_id",
+            "state",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    workflow_step_run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[WorkflowStepAttemptState] = mapped_column(
+        Enum(
+            WorkflowStepAttemptState,
+            native_enum=False,
+            length=24,
+            values_callable=_enum_values,
+            validate_strings=True,
+            create_constraint=False,
+        ),
+        nullable=False,
+        default=WorkflowStepAttemptState.STARTED,
+        server_default=WorkflowStepAttemptState.STARTED.value,
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    external_operation_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    provider_request_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    safe_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    input_summary_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    output_summary_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

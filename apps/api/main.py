@@ -16,6 +16,7 @@ from apps.api.routers import (
     leads,
     onboarding,
     operations,
+    runs,
     tenant,
     webhook_endpoints,
     webhooks,
@@ -35,6 +36,7 @@ from backend.shared.database.engine import (
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
 from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
+from backend.workflows.runtime.errors import WorkflowRuntimeError
 
 API_VERSION = "0.1.0"
 
@@ -127,6 +129,10 @@ def create_app(
         WorkflowDefinitionError,
         workflows.workflow_problem_handler,
     )
+    app.add_exception_handler(
+        WorkflowRuntimeError,
+        runs.runtime_problem_handler,
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
@@ -136,6 +142,7 @@ def create_app(
     app.include_router(highlevel_connections.router)
     app.include_router(operations.router)
     app.include_router(workflows.router)
+    app.include_router(runs.router)
     app.include_router(onboarding.router)
     return app
 

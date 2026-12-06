@@ -18,6 +18,7 @@ import backend.leads.intake.models  # noqa: F401  (registers webhook_endpoint)
 import backend.leads.intake.outbox  # noqa: F401  (registers outbox_event)
 import backend.workflows.definitions.models  # noqa: F401  (registers workflow_definition)
 import backend.workflows.operations.models  # noqa: F401  (registers external_operation)
+import backend.workflows.runtime.models  # noqa: F401  (registers workflow_run)
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment
 

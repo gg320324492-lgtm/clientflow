@@ -4,7 +4,7 @@
 - **Milestone / epic:** M3a · E03
 - **Review type:** Read-only desk review of official vendor documentation. **No live sandbox call, no credentials, no customer data, no CRM writes.**
 - **Review date / retrieval date:** 2026-12-06
-- **Decision inputs:** [`DECISION-20261206-03`](../decisions/DECISION-20261206-03-m3a-authorization.md) (M3a authorized), [`DECISION-20261206-04`](../decisions/DECISION-20261206-04-od01-pit.md) (OD-01 = PIT first; OAuth deferred)
+- **Decision inputs:** [`DECISION-20261206-03`](../decisions/DECISION-20261206-03-m3a-authorization.md) (M3a authorized), [`DECISION-20261206-04`](../decisions/DECISION-20261206-04-od01-pit.md) (OD-01 = PIT first; OAuth deferred), [`DECISION-20261206-05`](../decisions/DECISION-20261206-05-ghl-pit-webhook-deferred.md) (PIT-only; webhook deferred)
 - **Contract under review:** CF-030 `feat/CF-030-crm-contract` @ `c9bd119` (PR #123, **not merged at review time**), `backend/integrations/contracts/` and `docs/engineering/crm-adapter-contract.md`
 - **Branch:** `docs/CF-031-pit-feasibility` (docs only; no product code, no migrations, no merge to `main`)
 

@@ -23,7 +23,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-023 | [#12](https://github.com/gg320324492-lgtm/clientflow/issues/12) | E02 | M2 | P0 | completed | CF-021, CF-022 |
 | CF-024 | [#13](https://github.com/gg320324492-lgtm/clientflow/issues/13) | E02 | M2 | P0 | completed | CF-020 |
 | CF-030 | [#14](https://github.com/gg320324492-lgtm/clientflow/issues/14) | E03 | M3a | P0 | ready | M1, M2 |
-| CF-031 | [#15](https://github.com/gg320324492-lgtm/clientflow/issues/15) | E03 | M3a | P0 | blocked | CF-030; OD-01 |
+| CF-031 | [#15](https://github.com/gg320324492-lgtm/clientflow/issues/15) | E03 | M3a | P0 | blocked | CF-030|
 | CF-032 | [#16](https://github.com/gg320324492-lgtm/clientflow/issues/16) | E03 | M3a | P0 | blocked | CF-030, CF-031 |
 | CF-033 | [#17](https://github.com/gg320324492-lgtm/clientflow/issues/17) | E03 | M3b | P0 | blocked | CF-032, CF-034; M4 |
 | CF-034 | [#18](https://github.com/gg320324492-lgtm/clientflow/issues/18) | E04 | M4 | P0 | blocked | M2 |

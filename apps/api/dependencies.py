@@ -11,6 +11,12 @@ from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import ResolvedSession
 from backend.identity.auth.service import AuthenticationService
+from backend.identity.tenant.context import (
+    TenantAccessDeniedError,
+    TenantContext,
+    TenantSelectionRequiredError,
+)
+from backend.identity.tenant.service import TenantContextService
 from backend.shared.security.tokens import constant_time_compare, hash_token
 
 
@@ -93,3 +99,34 @@ async def require_csrf(
             detail="The CSRF token is missing or invalid.",
         )
     return resolved
+
+
+def get_tenant_context_service(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> TenantContextService:
+    """Build the tenant-context service against the request transaction."""
+    return TenantContextService(db)
+
+
+async def get_current_tenant(
+    resolved: Annotated[ResolvedSession, Depends(get_current_session)],
+    service: Annotated[TenantContextService, Depends(get_tenant_context_service)],
+) -> TenantContext:
+    """Resolve tenant scope from the session only; request input is ignored."""
+    try:
+        return await service.resolve(
+            resolved.user.id,
+            resolved.session.selected_membership_id,
+        )
+    except TenantSelectionRequiredError:
+        raise ApiProblem(
+            status_code=409,
+            code="tenant_selection_required",
+            detail="An explicit tenant selection is required.",
+        ) from None
+    except TenantAccessDeniedError:
+        raise ApiProblem(
+            status_code=403,
+            code="tenant_access_denied",
+            detail="No active tenant membership is available.",
+        ) from None

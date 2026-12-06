@@ -64,3 +64,6 @@ class AuthSession(Base):
     idle_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    selected_membership_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("membership.id", ondelete="SET NULL"), nullable=True
+    )

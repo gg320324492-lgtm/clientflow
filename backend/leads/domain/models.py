@@ -106,6 +106,9 @@ class Lead(Base):
             ondelete="SET NULL (assigned_membership_id)",
         ),
         Index("ix_lead_tenant_contact", "tenant_id", "contact_id"),
+        # Keyset pagination for the lead inbox orders by (created_at, id)
+        # descending inside one tenant (CF-024).
+        Index("ix_lead_tenant_created_at_id", "tenant_id", "created_at", "id"),
         Index(
             "ix_lead_tenant_qualification_state",
             "tenant_id",

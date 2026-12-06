@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: M2 complete (2026-12-06).** M1 — Tenant Foundation and M2 — Durable Lead Intake are merged and verified: FastAPI/PostgreSQL, WorkOS auth, TenantContext/RBAC, canonical Contact/Lead, webhook ingress, transactional outbox, idempotency, lead inbox, endpoint lifecycle and stable identity enforcement. Stage 1 CI is required. M3a–M9 remain blocked. A documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M3a authorized (2026-12-06).** M1 and M2 are merged and verified. M3a — CRM Feasibility & Contract is authorized; work starts with the provider-neutral CRM contract. CF-031 remains blocked by OD-01 (GoHighLevel account/auth mode). No CRM writes, real customer data or paid vendor is authorized. A documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 
@@ -40,7 +40,7 @@ Inbound lead
 | Specification baseline | **V0.2.1** |
 | Cross-document final review | Conditional Pass (14 findings corrected in V0.2.1) |
 | Phase 1 Exit | **Approved 2026-12-06** |
-| Product implementation | **M2 complete** — Durable Lead Intake |
+| Product implementation | **M3a authorized** — CRM Feasibility & Contract |
 | CI activation | Stage 0 + Stage 1 **active**; Stage 1 Python and Database jobs are required checks |
 
 Specification: [`docs/specs/v0.2.1/`](docs/specs/v0.2.1/) — 22 documents plus `SHA256SUMS.txt`, imported byte-for-byte from the approved handoff package.
@@ -118,7 +118,7 @@ Rules that apply from the first commit:
 | M0 | Repository & engineering readiness | **Done** |
 | M1 | Tenant foundation | **Done** |
 | M2 | Durable lead intake | **Done** |
-| M3a | CRM feasibility & contract | Blocked |
+| M3a | CRM feasibility & contract | **Authorized — in progress** |
 | M4 | Workflow runtime & operation ledger | Blocked |
 | M3b | Safe CRM writes (must follow M4) | Blocked |
 | M5 | AI qualification | Blocked |
@@ -127,7 +127,7 @@ Rules that apply from the first commit:
 | M8 | Assistant & limited workflow editor | Blocked |
 | M9 | Pilot release | Blocked |
 
-M1 and M2 are **done** (2026-12-06); M3a–M9 remain blocked behind their milestone gates. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
+M1 and M2 are **done** and M3a is **authorized** (2026-12-06); M4/M3b/M5–M9 remain blocked. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
 
 ## Development
 

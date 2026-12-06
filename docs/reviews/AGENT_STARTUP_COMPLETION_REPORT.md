@@ -14,6 +14,7 @@
 | Default branch | `main` |
 | Initial commit SHA | `40529d733fbe16355eff391436349abb06b1992e` |
 | Commit at CF-001 audit | `84de6ae50cc989dccb9fcfa2b44be66c650329da` |
+| Final documentation commit (at submission) | `bcc755d53f37ff0139709b3c8e3b2cae9418f083` |
 | License | None (OD-08) |
 | Topics | `ai`, `crm`, `lead-management`, `workflow-automation`, `human-in-the-loop`, `saas` |
 
@@ -37,7 +38,8 @@
 | Issues | **72** imported, preserving every `CF-*` ID, description and acceptance criterion |
 | Ready vs blocked | **3 ready** (CF-001/002/003, M0) · **69 blocked** with `status:blocked` + reason `Waiting for explicit Phase 1 Exit approval` |
 | CF-ID issue index | [`docs/engineering/issue-index.csv`](../engineering/issue-index.csv) + Markdown view [`issue-index.md`](../engineering/issue-index.md) |
-| Branch protection | **Configured** — PR required; force-push and deletion blocked; no required status checks until CI is activated |
+| Branch protection | **Configured** — ruleset `main-protection` (id 28853352) on the default branch: pull request required, force-push blocked, deletion blocked; **no required status checks** until CI is activated |
+| Repository security | GitHub secret scanning **enabled**, push protection **enabled**, Dependabot security updates **enabled**. Non-provider patterns and validity checks are unavailable on this plan (recorded limitation). |
 | GitHub Projects board | Not created — the authenticated token has no `project` scope; Markdown/CSV index used instead (explicitly allowed by the execution order) |
 
 ## 4. CF-001 audit
@@ -106,7 +108,7 @@ Conditions before Phase 1 Exit approval:
 2. Owner decides OD-04 (auth provider) before M1 implementation starts.
 3. Owner decides OD-08 (license) before any public announcement.
 4. Owner confirms the greenfield finding is expected (no prior implementation to reuse).
-5. Branch protection and secret scanning verified by the owner in repository settings.
+5. Owner reviews the configured `main-protection` ruleset and secret-scanning settings; branch protection now requires a pull request for every change to `main`, including the owner's own.
 
 The agent does not declare Phase 1 Exit approved; that remains an owner decision (OD-15).
 

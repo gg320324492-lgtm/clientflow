@@ -1,0 +1,155 @@
+"""Identity-provider adapters. No database or network required."""
+
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+
+from backend.identity.auth.contracts import ProviderIdentity
+from backend.identity.auth.provider import (
+    MockIdentityProvider,
+    ProviderError,
+    WorkOSAuthKitAdapter,
+    WorkOSAuthKitConfig,
+    supports_mock_provider,
+)
+
+CONFIG = WorkOSAuthKitConfig(
+    client_id="client_test",
+    client_secret="test-client-secret",
+    authorization_endpoint="https://api.workos.test/sso/authorize",
+    token_endpoint="https://api.workos.test/sso/token",
+)
+
+
+def test_authorization_url_carries_state_and_pkce() -> None:
+    adapter = WorkOSAuthKitAdapter(CONFIG)
+
+    url = adapter.authorization_url(
+        state="signed-state",
+        redirect_uri="https://api.test/auth/callback",
+        code_challenge="challenge-value",
+    )
+    params = parse_qs(urlparse(url).query)
+
+    assert url.startswith("https://api.workos.test/sso/authorize?")
+    assert params["client_id"] == ["client_test"]
+    assert params["redirect_uri"] == ["https://api.test/auth/callback"]
+    assert params["response_type"] == ["code"]
+    assert params["state"] == ["signed-state"]
+    assert params["code_challenge"] == ["challenge-value"]
+    assert params["code_challenge_method"] == ["S256"]
+
+
+async def test_exchange_code_sends_form_and_parses_profile() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "profile": {
+                    "id": "user_01",
+                    "email": "ada@example.test",
+                    "first_name": "Ada",
+                    "last_name": "Lovelace",
+                }
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = WorkOSAuthKitAdapter(CONFIG, client=client)
+        identity = await adapter.exchange_code(
+            code="auth-code",
+            redirect_uri="https://api.test/auth/callback",
+            code_verifier="verifier-value",
+        )
+
+    assert identity == ProviderIdentity(
+        subject="user_01",
+        email="ada@example.test",
+        display_name="Ada Lovelace",
+    )
+    assert len(seen) == 1
+    assert seen[0].url == "https://api.workos.test/sso/token"
+    body = seen[0].content.decode()
+    assert "client_id=client_test" in body
+    assert "grant_type=authorization_code" in body
+    assert "code=auth-code" in body
+    assert "code_verifier=verifier-value" in body
+
+
+async def test_exchange_code_accepts_authkit_user_shape() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"user": {"id": "user_02", "email": "grace@example.test", "name": "Grace Hopper"}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = WorkOSAuthKitAdapter(CONFIG, client=client)
+        identity = await adapter.exchange_code(
+            code="code", redirect_uri="https://api.test/cb", code_verifier="verifier"
+        )
+
+    assert identity == ProviderIdentity(
+        subject="user_02", email="grace@example.test", display_name="Grace Hopper"
+    )
+
+
+async def test_provider_rejection_becomes_a_domain_error() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": "invalid_grant"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = WorkOSAuthKitAdapter(CONFIG, client=client)
+        with pytest.raises(ProviderError):
+            await adapter.exchange_code(
+                code="bad", redirect_uri="https://api.test/cb", code_verifier="verifier"
+            )
+
+
+async def test_missing_claims_are_rejected() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"profile": {"id": "user_03"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = WorkOSAuthKitAdapter(CONFIG, client=client)
+        with pytest.raises(ProviderError):
+            await adapter.exchange_code(
+                code="code", redirect_uri="https://api.test/cb", code_verifier="verifier"
+            )
+
+
+async def test_mock_provider_returns_its_callback_and_identity() -> None:
+    identity = ProviderIdentity(
+        subject="mock|someone", email="someone@example.test", display_name="Synthetic"
+    )
+    adapter = MockIdentityProvider(callback_url="https://api.test/auth/callback", identity=identity)
+
+    url = adapter.authorization_url(
+        state="state-value",
+        redirect_uri="https://api.test/auth/callback",
+        code_challenge="challenge",
+    )
+    params = parse_qs(urlparse(url).query)
+
+    assert url.startswith("https://api.test/auth/callback?")
+    assert params["state"] == ["state-value"]
+    assert (
+        await adapter.exchange_code(
+            code=params["code"][0],
+            redirect_uri="https://api.test/auth/callback",
+            code_verifier="verifier",
+        )
+        == identity
+    )
+
+
+def test_mock_support_is_limited_to_development_environments() -> None:
+    assert supports_mock_provider("local")
+    assert supports_mock_provider("test")
+    assert supports_mock_provider("ci")
+    assert not supports_mock_provider("staging")
+    assert not supports_mock_provider("production")

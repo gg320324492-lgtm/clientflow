@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     session_cookie_samesite: Literal["lax", "strict"] = "lax"
     auth_state_ttl_seconds: int = 10 * 60
 
+    # --- Inbound webhooks (CF-021) -----------------------------------------
+    webhook_max_payload_bytes: int = 64 * 1024
+    webhook_timestamp_tolerance_seconds: int = 5 * 60
+    webhook_replay_cache_ttl_seconds: int = 10 * 60
+    webhook_rate_limit_requests: int = 60
+    webhook_rate_limit_window_seconds: int = 60
+    webhook_rate_limit_enabled: bool = True
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
@@ -76,4 +84,15 @@ class Settings(BaseSettings):
             )
         if self.auth_state_ttl_seconds <= 0:
             raise ValueError("AUTH_STATE_TTL_SECONDS must be positive")
+
+        if self.webhook_max_payload_bytes <= 0:
+            raise ValueError("WEBHOOK_MAX_PAYLOAD_BYTES must be positive")
+        if self.webhook_timestamp_tolerance_seconds <= 0:
+            raise ValueError("WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS must be positive")
+        if self.webhook_replay_cache_ttl_seconds <= 0:
+            raise ValueError("WEBHOOK_REPLAY_CACHE_TTL_SECONDS must be positive")
+        if self.webhook_rate_limit_requests <= 0:
+            raise ValueError("WEBHOOK_RATE_LIMIT_REQUESTS must be positive")
+        if self.webhook_rate_limit_window_seconds <= 0:
+            raise ValueError("WEBHOOK_RATE_LIMIT_WINDOW_SECONDS must be positive")
         return self

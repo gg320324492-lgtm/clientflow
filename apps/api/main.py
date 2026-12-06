@@ -2,15 +2,20 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
-from apps.api.routers import auth, health, tenant
+from apps.api.routers import auth, health, tenant, webhooks
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
+from backend.leads.intake.rate_limit import FixedWindowRateLimiter
+from backend.leads.intake.replay import ReplayGuard
+from backend.leads.intake.secrets import EnvironmentSigningSecretResolver
+from backend.leads.intake.service import WebhookIntakeService
 from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
@@ -68,10 +73,28 @@ def create_app(
     app.state.readiness_probe = readiness_probe
     app.state.session_factory = session_factory
     app.state.identity_provider = provider
+    app.state.webhook_intake_service = WebhookIntakeService(
+        signing_secrets=EnvironmentSigningSecretResolver(),
+        replay_guard=ReplayGuard(
+            ttl_seconds=resolved_settings.webhook_replay_cache_ttl_seconds,
+        ),
+        rate_limiter=(
+            FixedWindowRateLimiter(
+                limit=resolved_settings.webhook_rate_limit_requests,
+                window_seconds=resolved_settings.webhook_rate_limit_window_seconds,
+            )
+            if resolved_settings.webhook_rate_limit_enabled
+            else None
+        ),
+        timestamp_tolerance=timedelta(
+            seconds=resolved_settings.webhook_timestamp_tolerance_seconds,
+        ),
+    )
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
+    app.include_router(webhooks.router)
     return app
 
 

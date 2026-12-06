@@ -1,14 +1,20 @@
 """Environment-based API settings.
 
 Values come from process environment variables, with an optional local ``.env``
-file. Every default here is a fake local placeholder.
+file. Every default here is a fake local placeholder. Real WorkOS credentials
+and the session signing secret must be injected through the environment.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.identity.auth.provider import MOCK_PROVIDER_ENVIRONMENTS
 from backend.shared.database.urls import DEFAULT_DATABASE_URL
+
+DEFAULT_SESSION_SECRET = "local-development-only-secret"
+PROTECTED_ENVIRONMENTS = frozenset({"staging", "production"})
 
 
 class Settings(BaseSettings):
@@ -18,3 +24,56 @@ class Settings(BaseSettings):
 
     environment: Literal["local", "test", "ci", "staging", "production"] = "local"
     database_url: str = DEFAULT_DATABASE_URL
+
+    # --- Authentication provider -------------------------------------------
+    auth_provider: Literal["workos", "mock"] = "mock"
+    auth_success_redirect_url: str = "/auth/me"
+    workos_client_id: str | None = None
+    workos_api_key: SecretStr | None = None
+    workos_authorization_endpoint: str = "https://api.workos.com/sso/authorize"
+    workos_token_endpoint: str = "https://api.workos.com/sso/token"
+    workos_redirect_uri: str = "http://localhost:8000/auth/callback"
+    workos_timeout_seconds: float = 10.0
+
+    # --- Application session -----------------------------------------------
+    session_secret: SecretStr = SecretStr(DEFAULT_SESSION_SECRET)
+    session_cookie_name: str = "cf_session"
+    csrf_cookie_name: str = "cf_csrf"
+    auth_state_cookie_name: str = "cf_auth_state"
+    pkce_cookie_name: str = "cf_auth_verifier"
+    session_absolute_ttl_seconds: int = 12 * 60 * 60
+    session_idle_ttl_seconds: int = 30 * 60
+    session_cookie_secure: bool = True
+    session_cookie_samesite: Literal["lax", "strict"] = "lax"
+    auth_state_ttl_seconds: int = 10 * 60
+
+    @model_validator(mode="after")
+    def _validate_authentication(self) -> Self:
+        if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
+            raise ValueError("AUTH_PROVIDER=mock is only allowed in local, test or ci")
+
+        if self.auth_provider == "workos":
+            missing: list[str] = []
+            if not self.workos_client_id:
+                missing.append("WORKOS_CLIENT_ID")
+            api_key = self.workos_api_key
+            if api_key is None or not api_key.get_secret_value():
+                missing.append("WORKOS_API_KEY")
+            if missing:
+                raise ValueError("WorkOS configuration is incomplete: " + ", ".join(missing))
+
+        if (
+            self.environment in PROTECTED_ENVIRONMENTS
+            and self.session_secret.get_secret_value() == DEFAULT_SESSION_SECRET
+        ):
+            raise ValueError("SESSION_SECRET must be set outside local, test and ci")
+
+        if self.session_absolute_ttl_seconds <= 0 or self.session_idle_ttl_seconds <= 0:
+            raise ValueError("session lifetimes must be positive")
+        if self.session_idle_ttl_seconds > self.session_absolute_ttl_seconds:
+            raise ValueError(
+                "SESSION_IDLE_TTL_SECONDS must not exceed SESSION_ABSOLUTE_TTL_SECONDS"
+            )
+        if self.auth_state_ttl_seconds <= 0:
+            raise ValueError("AUTH_STATE_TTL_SECONDS must be positive")
+        return self

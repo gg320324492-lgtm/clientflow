@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+import backend.identity.auth.models  # noqa: F401  (registers auth_session)
 import backend.identity.models  # noqa: F401  (registers tables on the metadata)
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment

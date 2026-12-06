@@ -12,11 +12,11 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-001 | [#1](https://github.com/gg320324492-lgtm/clientflow/issues/1) | E00 | M0 | P0 | completed | — |
 | CF-002 | [#2](https://github.com/gg320324492-lgtm/clientflow/issues/2) | E00 | M0 | P0 | completed | — |
 | CF-003 | [#3](https://github.com/gg320324492-lgtm/clientflow/issues/3) | E00 | M0 | P0 | ready | — |
-| CF-010 | [#4](https://github.com/gg320324492-lgtm/clientflow/issues/4) | E01 | M1 | P0 | ready | — |
-| CF-011 | [#5](https://github.com/gg320324492-lgtm/clientflow/issues/5) | E01 | M1 | P0 | blocked | CF-010 |
-| CF-012 | [#6](https://github.com/gg320324492-lgtm/clientflow/issues/6) | E01 | M1 | P0 | blocked | CF-010, CF-011 |
-| CF-013 | [#7](https://github.com/gg320324492-lgtm/clientflow/issues/7) | E01 | M1 | P0 | blocked | CF-012 |
-| CF-014 | [#8](https://github.com/gg320324492-lgtm/clientflow/issues/8) | E01 | M1 | P0 | blocked | CF-012, CF-013 |
+| CF-010 | [#4](https://github.com/gg320324492-lgtm/clientflow/issues/4) | E01 | M1 | P0 | completed | — |
+| CF-011 | [#5](https://github.com/gg320324492-lgtm/clientflow/issues/5) | E01 | M1 | P0 | completed | —|
+| CF-012 | [#6](https://github.com/gg320324492-lgtm/clientflow/issues/6) | E01 | M1 | P0 | completed | —|
+| CF-013 | [#7](https://github.com/gg320324492-lgtm/clientflow/issues/7) | E01 | M1 | P0 | completed | —|
+| CF-014 | [#8](https://github.com/gg320324492-lgtm/clientflow/issues/8) | E01 | M1 | P0 | completed | —|
 | CF-020 | [#9](https://github.com/gg320324492-lgtm/clientflow/issues/9) | E02 | M2 | P0 | blocked | M1 |
 | CF-021 | [#10](https://github.com/gg320324492-lgtm/clientflow/issues/10) | E02 | M2 | P0 | blocked | CF-020 |
 | CF-022 | [#11](https://github.com/gg320324492-lgtm/clientflow/issues/11) | E02 | M2 | P0 | blocked | CF-021 |
@@ -103,5 +103,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **74**
-- Ready: **2** (CF-003, CF-010) · completed: **4** (CF-001, CF-002, CF-120, CF-121)
-- Blocked behind milestone sequencing: **68**
+- Ready: **1** (CF-003) · completed: **9** (CF-001, CF-002, CF-010…CF-014, CF-120, CF-121)
+- Blocked behind milestone sequencing: **63**

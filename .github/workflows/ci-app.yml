@@ -1,0 +1,103 @@
+# =============================================================================
+# Stage 1 — application checks (non-blocking)
+# =============================================================================
+# Commands mirror the post-M1 gates verified locally on `main`:
+#   uv sync --frozen · ruff format --check . · ruff check .
+#   mypy apps backend · pytest · alembic upgrade/check/downgrade
+#
+# Rollout state: INFORMATIONAL. These jobs are NOT required checks in
+# `main-protection`; a failure reports signal only. Promoting them to
+# merge-blocking required checks needs an Owner decision (see
+# docs/engineering/ci-baseline-plan.md).
+#
+# No secrets. Fake CI-only PostgreSQL credentials. No deployment.
+# Every third-party action is pinned to a commit SHA.
+# =============================================================================
+
+name: CI — application (Stage 1)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  python-quality:
+    name: Python — format, lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: mypy
+        run: uv run mypy apps backend
+
+      - name: Unit and domain tests
+        run: uv run pytest -m "not integration"
+
+  database:
+    name: Database — migrations and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: clientflow
+          POSTGRES_PASSWORD: clientflow_ci_local_only
+          POSTGRES_DB: clientflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U clientflow -d clientflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Ephemeral CI-only database. Fake credentials; never a shared or
+      # production instance.
+      DATABASE_URL: postgresql+asyncpg://clientflow:clientflow_ci_local_only@localhost:5432/clientflow_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Migration validation (upgrade → check → downgrade → upgrade)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Integration, tenant and authorization tests
+        run: uv run pytest -m integration

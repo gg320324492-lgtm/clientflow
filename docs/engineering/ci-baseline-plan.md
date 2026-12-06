@@ -3,18 +3,19 @@
 - **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
 - **Stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (approved 2026-12-06)
 - **Date:** 2026-12-06
-- **Status:** **Stage 0 active** since 2026-12-06 (PR #87); Stage 1 added incrementally as real engineering lands.
+- **Status:** **Stage 0 active** since 2026-12-06 (PR #87). **Stage 1 active, non-blocking**, since 2026-12-06 (CF-122) for the Python and database jobs; frontend jobs remain inactive until `apps/web` scripts exist.
 - **Optimization rule:** before adding or expanding stages, follow [`ci-optimization-rules.md`](ci-optimization-rules.md) — collect real configs, logs and timings first; default rollout is non-blocking.
 
-> **Current state:** Stage 0 workflows are **active and green** on PR and `main`. Stage 1 checks remain proposals until their commands and manifests land; this plan does not claim any Stage 1 check passes yet.
+> **Current state:** Stage 0 workflows are **active and green** on PR and `main`. Stage 1 (`ci-app.yml`) runs Python quality and PostgreSQL migration/integration jobs on PR and `main`, but **none of its jobs is a required check** yet — a Stage 1 failure reports signal only. Promotion to merge-blocking required checks is an Owner decision (section 6, step 5).
 
 ## 1. Current CI inventory
 
 | Workflow | Trigger | Checks | Permissions | Gaps |
 |---|---|---|---|---|
-| `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | Stage 1 not active; required-check enforcement not yet configured; job runtimes ~5–20s |
+| `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | Required-check enforcement not yet configured; job runtimes ~5–20s |
+| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL | `contents: read` | **Non-blocking**: not a required check; frontend jobs inactive; no runtime baseline yet |
 
-**Existing checks: Stage 0 only** (four jobs). Stage 1 checks: none yet. The CF-001 probes below were the pre-scaffold baseline.
+**Existing checks: Stage 0 (four jobs) + Stage 1 (two jobs, informational).** The CF-001 probes below were the pre-scaffold baseline.
 
 ## 2. Proposed CI stages
 
@@ -27,7 +28,9 @@
 | 0.3 | Markdown link check | lychee-action v2.9.0 (pinned SHA) | `lychee --no-progress --offline docs/**/*.md README.md CONTRIBUTING.md SECURITY.md` | PR, push main, weekly | Informational initially, then required | No (initially) | Network-free with `--offline`; no secrets; ~1 min |
 | 0.4 | Workflow lint | actionlint 1.7.12 | `actionlint .github/workflows/*.yml` | PR touching workflows | Yes once workflows exist | Yes | No secrets; seconds |
 
-### Stage 1 — application checks (activate at M1, after stack approval)
+### Stage 1 — application checks (active 2026-12-06; non-blocking)
+
+> **Activation scope (CF-122):** `ci-app.yml` runs the Python gates 1.1–1.3 plus a PostgreSQL-backed migration/integration job. Frontend gates (1.4 onward) stay inactive until `apps/web` and its scripts exist. The `Required?` / `Merge-blocking?` columns below describe the **target** state; the active jobs are informational only until the Owner approves promotion.
 
 | # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Runtime estimate | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -113,14 +116,14 @@ pnpm -C apps/web build
 
 "Fails locally" must mean "fails in CI"; CI commands intentionally mirror developer commands.
 
-## 5. Proposed YAML (DRAFT — NOT ACTIVE)
+## 5. Workflow YAML
 
-Drafts live in [`ci-drafts/`](ci-drafts/) and are **not** in `.github/workflows/`:
+Active workflows in `.github/workflows/`:
 
 - `ci-docs.yml` — Stage 0 (secret scan, spec hashes, link check, actionlint).
-- `ci-app.yml` — Stage 1 Python + frontend jobs (marked **DRAFT — NOT ACTIVE**; depends on scaffolding that does not exist).
+- `ci-app.yml` — Stage 1 Python quality + PostgreSQL migration/integration jobs.
 
-Do not copy these into `.github/workflows/` until the owner approves OD-13 **and** the stack is approved.
+The original frontend-inclusive draft remains in [`ci-drafts/`](ci-drafts/) as the reference for future activation once `apps/web` scripts exist. Activation requires the Owner to approve the corresponding Stage 1 expansion.
 
 ## 6. Rollout and acceptance criteria
 
@@ -130,7 +133,7 @@ Do not copy these into `.github/workflows/` until the owner approves OD-13 **and
 | 2 | Owner approves OD-11/OD-12 (stack/ADRs) | **Done 2026-12-06** |
 | 3 | Activate Stage 0 workflows | **Done via PR #87** — four jobs green on PR and `main`; required-check enforcement pending |
 | 4 | M1 scaffolding adds manifests/scripts | Every Stage 1 command exists and runs locally |
-| 5 | Activate Stage 1 jobs incrementally | Each job green on a PR; then made required |
+| 5 | Activate Stage 1 jobs incrementally | **Python/DB jobs activated non-blocking via CF-122**; promotion to required is an Owner decision |
 | 6 | Enable required status checks on `main` | Merge blocked on failure |
 | 7 | Add Stage 1.16/1.17 gates at M5/M7 | Nightly green; release gate recorded |
 
@@ -146,12 +149,14 @@ Branch protection target (after activation):
 | ID | Decision | Recommendation |
 |---|---|---|
 | OD-13 | Approve this CI baseline and authorize Stage 0 activation | Approve Stage 0 now; Stage 1 after M1 scaffolding |
+| — | Promote Stage 1 `ci-app.yml` jobs to required checks on `main` | After at least two consecutive green PR runs and a runtime baseline |
 | — | Approve creating `.github/workflows/` only at activation time | Keep drafts out of the repo root until approved |
 | — | Accept GitHub-hosted runners for the pilot (ubuntu-latest) | Sufficient for pilot scale |
 
 ## 8. Confirmation
 
-- Stage 0 was activated by CF-121 (PR #87); no Stage 1 workflow is active.
+- Stage 0 was activated by CF-121 (PR #87).
+- Stage 1 Python and database jobs were activated **non-blocking** by CF-122; no Stage 1 check is a required check.
 - No production deployment step exists in this plan.
-- No secrets or credentials are referenced.
-- Every Stage 1 command is **proposed** and depends on scaffolding that does not yet exist; the plan will be re-validated at M1 against the actual scripts.
+- No secrets or real credentials are referenced; the PostgreSQL service uses fake CI-only values.
+- Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle).

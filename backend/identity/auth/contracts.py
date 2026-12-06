@@ -67,6 +67,7 @@ class SessionSnapshot:
     idle_expires_at: datetime
     revoked_at: datetime | None
     revoked_reason: str | None
+    selected_membership_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

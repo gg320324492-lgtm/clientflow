@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from backend.leads.intake.idempotency import stable_identity_configured
 from backend.leads.intake.lifecycle_repository import WebhookEndpointLifecycleRepository
 from backend.leads.intake.models import (
     WebhookAuthMode,
@@ -179,14 +180,29 @@ def endpoint_readiness(endpoint: WebhookEndpoint) -> EndpointReadiness:
     blockers: list[str] = []
     if endpoint.status is WebhookEndpointStatus.REVOKED:
         blockers.append("endpoint_revoked")
-    if (
-        endpoint.idempotency_mode is WebhookIdempotencyMode.PAYLOAD_FIELD
-        and not endpoint.source_event_id_path
+    if not stable_identity_configured(
+        idempotency_mode=endpoint.idempotency_mode,
+        source_event_id_path=endpoint.source_event_id_path,
     ):
         blockers.append("stable_event_identity_missing")
+    if not _auth_credential_configured(endpoint):
+        blockers.append("auth_credential_missing")
     if endpoint.last_tested_at is None:
         blockers.append("replay_test_missing")
     return EndpointReadiness(production_ready=not blockers, blockers=tuple(blockers))
+
+
+def _auth_credential_configured(endpoint: WebhookEndpoint) -> bool:
+    """Whether the stored credential material matches the declared auth mode.
+
+    The database check constraint enforces the same shape for new rows; this
+    predicate keeps readiness honest for legacy or manually edited endpoints.
+    """
+    if endpoint.auth_mode is WebhookAuthMode.BEARER_TOKEN:
+        return bool(endpoint.token_hash)
+    if endpoint.auth_mode is WebhookAuthMode.HMAC_SHA256:
+        return bool(endpoint.signing_secret_ciphertext or endpoint.signing_secret_ref)
+    return False
 
 
 def _resolve_json_path(document: Any, path: str) -> Any:

@@ -22,7 +22,7 @@
 ## Deliberate boundaries
 
 - **No persistence or deduplication.** The router authenticates and returns `202 Accepted`; `LeadSourceEvent` writes, fingerprint/conflict semantics and durable idempotency are CF-023, and the Lead inbox API is CF-024.
-- **Event identity is surfaced, not enforced.** `idempotency_mode` (`header` or `payload_field`) selects which source yields `source_event_id` in the response. Rejecting a missing identity belongs to CF-119.
+- **Event identity was surfaced, not enforced in this card.** `idempotency_mode` (`header` or `payload_field`) selected which source yielded `source_event_id` in the response. Enforcement landed in CF-023 (missing identity rejected, replay/conflict semantics) and was hardened in CF-119 (server-side configuration faults return `503`, no payload-hash fallback); see [cf-119-webhook-event-identity.md](cf-119-webhook-event-identity.md).
 - **Endpoint lifecycle is CF-105.** Create/rotate/revoke endpoints, one-time secret display and production-readiness checks are not implemented here. Rows are provisioned by the future API or an operator.
 - **HMAC secret storage.** Verification needs the original key, so the row stores a reference to a process-environment variable (`CLIENTFLOW_WEBHOOK_SECRET_*`) resolved by `EnvironmentSigningSecretResolver`. Encrypted-at-rest storage under the application/KMS key is the CF-032/CF-105 boundary.
 - **Replay and rate-limit state are process-local.** Cross-replica replay protection and per-tenant budgets require the later durable ledger; no exactly-once claim is made (ADR-005).

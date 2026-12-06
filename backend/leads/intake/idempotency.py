@@ -23,6 +23,35 @@ from backend.leads.intake.errors import (
 )
 
 MAX_EVENT_IDENTITY_LENGTH = 255
+HEADER_MODE = "header"
+PAYLOAD_FIELD_MODE = "payload_field"
+
+
+def stable_identity_configured(
+    *,
+    idempotency_mode: object,
+    source_event_id_path: str | None,
+) -> bool:
+    """Whether an endpoint's configuration can yield a stable event identity.
+
+    CF-119 makes this a hard invariant for any endpoint that may accept
+    production traffic:
+
+    * ``header`` mode is always able to derive an identity from the required
+      ``Idempotency-Key`` header;
+    * ``payload_field`` mode is only usable when it names the JSON field that
+      carries the identity;
+    * any other (or missing) mode is a broken server-side configuration.
+
+    There is deliberately no payload-hash fallback: a delivery without a
+    stable identity must be rejected, not deduplicated by its content.
+    """
+    mode = getattr(idempotency_mode, "value", idempotency_mode)
+    if mode == HEADER_MODE:
+        return True
+    if mode == PAYLOAD_FIELD_MODE:
+        return bool(source_event_id_path and source_event_id_path.strip())
+    return False
 
 
 def require_event_identity(identity: str | None) -> str:
@@ -48,4 +77,5 @@ __all__ = [
     "MAX_EVENT_IDENTITY_LENGTH",
     "fingerprint_conflicts",
     "require_event_identity",
+    "stable_identity_configured",
 ]

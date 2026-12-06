@@ -53,3 +53,6 @@ _local/
 
 # --- Deliverable packages (handoff artifacts, not source) ---
 deliverables/
+
+# --- Local Claude Code workspace / worktrees ---
+.claude/

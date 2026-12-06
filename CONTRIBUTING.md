@@ -19,7 +19,7 @@ All development work â€” including every subtask and every separate dimension â€
 ## Task type: CODE_DEVELOPMENT
 ```
 
-Task types (`CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA`, `READ_ONLY_AUDIT`, `REVIEW`, `RESEARCH`, `DOCUMENTATION`, `DATA_EVAL`, `SECURITY_PRIVACY`), the card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one task type and one outcome.
+Task types (`CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA`, `READ_ONLY_AUDIT`, `REVIEW`, `RESEARCH`, `DOCUMENTATION`, `DATA_EVAL`, `SECURITY_PRIVACY`), the card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one task type and one outcome. **Cards start only when the owner clicks them; the main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
 
 ## Branches
 

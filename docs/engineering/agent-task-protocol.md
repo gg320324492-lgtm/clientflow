@@ -26,6 +26,17 @@
 
 4. **One card = one task type + one outcome.** If work mixes types, split it into separate cards (e.g., a UI card and an API card). Do not hide a second dimension inside one card.
 5. **Card titles use `TYPE — CF-NNN — short outcome`**, e.g. `CODE_DEVELOPMENT — CF-010 — tenant membership schema`.
+6. **Manual start only.** The owner must click to start every card. The main window must never auto-start a session, never use a start-now path, and never dispatch a task brief before the owner's click. Each card needs its own click; batch or chained auto-start is prohibited.
+7. **Parallel work may be proposed in parallel.** When tasks are independent, the main window may propose several cards at once instead of one at a time. Independence means: no dependency on another card's result, no overlapping files, no shared migration or serialization point. Each card still requires its own manual click.
+
+### 2.1 Start gate
+
+- A card is a **proposal**, not an execution. Proposing it changes nothing in the repository.
+- The main window presents the card(s) and **waits**. When a card finishes, it does not start the next one; it proposes the next card (or the remaining independent cards) and waits again.
+- If the owner does not start a card, it stays pending. The main window may remind only when the owner asks; it never starts the card itself.
+- The owner's click is the only start signal. Choosing "Do it here" is also an explicit owner action and is allowed.
+- No background, timed or reminder-driven start is permitted.
+- **Batch proposal is allowed; batch auto-start is not.** Several cards may be visible at once, but each one starts only by its own click.
 
 ## 3. Task types
 
@@ -93,6 +104,7 @@ Even under this protocol, the main window still:
 - answers the owner's questions and inspects the repository read-only to scope cards;
 - writes or updates **tracking artifacts** (issue comments, indexes, decision registers) when that is bookkeeping rather than development;
 - proposes follow-up cards and keeps the task list/roadmap current;
+- **stops at the card and waits for the owner's manual click** — it never starts a card on its own;
 - verifies sub-agent results against the diff and evidence before reporting success;
 - never claims a card's outcome from its report alone.
 
@@ -102,4 +114,4 @@ A card is not required for: a direct question, reading a file to answer, a one-l
 
 ## 9. Current state
 
-No development cards may be started yet. M1 requires owner approval of Phase 1 Exit (OD-15) plus stack and ADR decisions (OD-11/OD-12). The first development cards will be proposed only after those decisions are recorded.
+Phase 1 Exit is approved (2026-12-06) and M1 is authorized. Every M1 card is still subject to the **manual start gate**: the main window proposes (one or several independent cards), the owner clicks each card to start it. M1's issues form a dependency chain, so they are proposed sequentially; parallel cards become possible when a milestone contains genuinely independent work.

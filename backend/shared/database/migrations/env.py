@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import backend.identity.models  # noqa: F401  (registers models on Base.metadata)
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment
 

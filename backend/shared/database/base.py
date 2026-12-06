@@ -16,8 +16,8 @@ NAMING_CONVENTION = {
 class Base(DeclarativeBase):
     """Base class for every mapped model.
 
-    No models are declared in M1. Alembic reads ``Base.metadata`` and will pick
-    up domain tables as they are added.
+    Each domain module declares its tables against this metadata. Alembic's
+    ``env.py`` imports those modules so migrations can discover them.
     """
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)

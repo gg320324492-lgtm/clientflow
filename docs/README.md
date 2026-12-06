@@ -11,7 +11,7 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 | `reviews/` | Audit, review and evidence reports (CF-001, CF-002, CF-003) | Evidence |
 | `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
 | `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
-| `engineering/` | Stack recommendation, issue index, CI baseline plan, milestone dependencies, local development guide | Working |
+| `engineering/` | Stack recommendation, issue index, CI baseline plan, CI/CD optimization rules, milestone dependencies, local development guide | Working |
 | `handoff/` | Archived handoff authorization, execution orders and templates | Provenance |
 
 ## Read order for a new contributor

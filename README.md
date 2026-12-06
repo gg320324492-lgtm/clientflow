@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved and tenant-foundation implementation is beginning. The M1 engineering scaffold (API health endpoints, database foundation, Stage 0 CI) is in review; tenant-foundation domain code has not started. A documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved. The M1 engineering scaffold (FastAPI API, PostgreSQL foundation, Stage 0 CI) is merged; tenant-foundation domain work starts next. A documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 
@@ -130,7 +130,7 @@ M1 is **authorized** (2026-12-06); M2–M9 remain blocked behind their milestone
 
 ## Development
 
-The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision record](docs/decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)): Next.js/React/TypeScript, FastAPI/Pydantic, PostgreSQL/SQLAlchemy/Alembic, modular monolith, application-level tenant scoping, **WorkOS AuthKit** behind a replaceable adapter. Worker framework (M4), CRM/email vendors and production hosting remain deferred to their milestones. M1 activates the FastAPI project, local PostgreSQL Compose environment, migrations, session/auth, TenantContext, RBAC and cross-tenant tests.
+The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision record](docs/decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)): Next.js/React/TypeScript, FastAPI/Pydantic, PostgreSQL/SQLAlchemy/Alembic, modular monolith, application-level tenant scoping, **WorkOS AuthKit** behind a replaceable adapter. Worker framework (M4), CRM/email vendors and production hosting remain deferred to their milestones. M1 activates the FastAPI project, local PostgreSQL Compose environment, migrations, session/auth, TenantContext, RBAC and cross-tenant tests. CI/CD changes follow the evidence-first optimization rule in [`docs/engineering/ci-optimization-rules.md`](docs/engineering/ci-optimization-rules.md): collect real configs, logs and timings before changing the pipeline; non-blocking by default.
 
 ## Work protocol
 

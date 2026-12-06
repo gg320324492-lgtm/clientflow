@@ -1,23 +1,24 @@
 # CF-003 CI Baseline Plan
 
 - **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
-- **Proposed stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (Proposed, unapproved)
+- **Stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (approved 2026-12-06)
 - **Date:** 2026-12-06
-- **Status:** **Stage 0 approved for activation on 2026-12-06** (OD-13); Stage 1 added incrementally as real engineering lands. **No workflow is active yet** — activation is a tracked M1 engineering task (CF-121).
+- **Status:** **Stage 0 active** since 2026-12-06 (PR #87); Stage 1 added incrementally as real engineering lands.
+- **Optimization rule:** before adding or expanding stages, follow [`ci-optimization-rules.md`](ci-optimization-rules.md) — collect real configs, logs and timings first; default rollout is non-blocking.
 
-> **Audited reality first:** the repository currently has **no application code, no dependencies, no test scripts and no CI**. Every application-level check below is therefore a *proposed* check that only becomes runnable after M1 scaffolding. Only the documentation-level checks (§2, Stage 0) can run against the repository as it exists today. This plan does not claim any check currently passes.
+> **Current state:** Stage 0 workflows are **active and green** on PR and `main`. Stage 1 checks remain proposals until their commands and manifests land; this plan does not claim any Stage 1 check passes yet.
 
 ## 1. Current CI inventory
 
 | Workflow | Trigger | Checks | Permissions | Gaps |
 |---|---|---|---|---|
-| _(none)_ | — | — | — | No `.github/workflows/` directory exists. `.github/` contains issue templates and a PR template only. |
+| `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | Stage 1 not active; required-check enforcement not yet configured; job runtimes ~5–20s |
 
-**Existing checks: none.** The baseline probes in CF-001 (`pytest -q`, `npm test`, `pnpm build`, `ruff check`, `mypy`) confirmed no scripts or manifests exist.
+**Existing checks: Stage 0 only** (four jobs). Stage 1 checks: none yet. The CF-001 probes below were the pre-scaffold baseline.
 
 ## 2. Proposed CI stages
 
-### Stage 0 — documentation & repository hygiene (runnable today, no stack required)
+### Stage 0 — documentation & repository hygiene (active; no stack required)
 
 | # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Cost / security notes |
 |---|---|---|---|---|---|---|---|
@@ -125,9 +126,9 @@ Do not copy these into `.github/workflows/` until the owner approves OD-13 **and
 
 | Step | Gate | Acceptance |
 |---|---|---|
-| 1 | Owner approves OD-13 (plan) | This document reviewed |
-| 2 | Owner approves OD-11/OD-12 (stack/ADRs) | M1 authorized |
-| 3 | Activate Stage 0 workflows | Workflows run green on a docs-only PR; branch protection requires them |
+| 1 | Owner approves OD-13 (plan) | **Done 2026-12-06** |
+| 2 | Owner approves OD-11/OD-12 (stack/ADRs) | **Done 2026-12-06** |
+| 3 | Activate Stage 0 workflows | **Done via PR #87** — four jobs green on PR and `main`; required-check enforcement pending |
 | 4 | M1 scaffolding adds manifests/scripts | Every Stage 1 command exists and runs locally |
 | 5 | Activate Stage 1 jobs incrementally | Each job green on a PR; then made required |
 | 6 | Enable required status checks on `main` | Merge blocked on failure |
@@ -150,7 +151,7 @@ Branch protection target (after activation):
 
 ## 8. Confirmation
 
-- No active CI workflow was created or modified.
+- Stage 0 was activated by CF-121 (PR #87); no Stage 1 workflow is active.
 - No production deployment step exists in this plan.
 - No secrets or credentials are referenced.
 - Every Stage 1 command is **proposed** and depends on scaffolding that does not yet exist; the plan will be re-validated at M1 against the actual scripts.

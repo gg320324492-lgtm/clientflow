@@ -1,0 +1,73 @@
+cf_id,github_issue_number,github_issue_url,title,epic,milestone,priority,status,blocked_by
+CF-001,1,https://github.com/gg320324492-lgtm/clientflow/issues/1,Audit existing repository and runtime,E00,M0,P0,ready,
+CF-002,2,https://github.com/gg320324492-lgtm/clientflow/issues/2,Confirm stack and ADRs,E00,M0,P0,ready,CF-001
+CF-003,3,https://github.com/gg320324492-lgtm/clientflow/issues/3,Establish CI baseline,E00,M0,P0,ready,"CF-001, CF-002"
+CF-010,4,https://github.com/gg320324492-lgtm/clientflow/issues/4,Workspace and membership schema,E01,M1,P0,blocked,M0 / Phase 1 Exit
+CF-011,5,https://github.com/gg320324492-lgtm/clientflow/issues/5,Authentication/session integration,E01,M1,P0,blocked,CF-010; OD-04
+CF-012,6,https://github.com/gg320324492-lgtm/clientflow/issues/6,Server-derived tenant context,E01,M1,P0,blocked,"CF-010, CF-011"
+CF-013,7,https://github.com/gg320324492-lgtm/clientflow/issues/7,Role and object authorization,E01,M1,P0,blocked,CF-012
+CF-014,8,https://github.com/gg320324492-lgtm/clientflow/issues/8,Tenant isolation test suite,E01,M1,P0,blocked,"CF-012, CF-013"
+CF-020,9,https://github.com/gg320324492-lgtm/clientflow/issues/9,Canonical Contact and Lead schema,E02,M2,P0,blocked,M1
+CF-021,10,https://github.com/gg320324492-lgtm/clientflow/issues/10,Webhook endpoint and authentication,E02,M2,P0,blocked,CF-020
+CF-022,11,https://github.com/gg320324492-lgtm/clientflow/issues/11,Transactional outbox,E02,M2,P0,blocked,CF-021
+CF-023,12,https://github.com/gg320324492-lgtm/clientflow/issues/12,Event idempotency and deduplication,E02,M2,P0,blocked,"CF-021, CF-022"
+CF-024,13,https://github.com/gg320324492-lgtm/clientflow/issues/13,Lead inbox API,E02,M2,P0,blocked,CF-020
+CF-030,14,https://github.com/gg320324492-lgtm/clientflow/issues/14,Provider-neutral CRM contract,E03,M3a,P0,blocked,"M1, M2"
+CF-031,15,https://github.com/gg320324492-lgtm/clientflow/issues/15,GoHighLevel sandbox feasibility spike,E03,M3a,P0,blocked,CF-030; OD-01
+CF-032,16,https://github.com/gg320324492-lgtm/clientflow/issues/16,Secure HighLevel connection storage,E03,M3a,P0,blocked,"CF-030, CF-031"
+CF-033,17,https://github.com/gg320324492-lgtm/clientflow/issues/17,Contact upsert and field mapping,E03,M3b,P0,blocked,"CF-032, CF-034; M4"
+CF-034,18,https://github.com/gg320324492-lgtm/clientflow/issues/18,External operation ledger and reconciliation,E04,M4,P0,blocked,M2
+CF-040,19,https://github.com/gg320324492-lgtm/clientflow/issues/19,Workflow definition/version model,E04,M4,P0,blocked,"M1, M2"
+CF-041,20,https://github.com/gg320324492-lgtm/clientflow/issues/20,Workflow run/step state machine,E04,M4,P0,blocked,CF-040
+CF-042,21,https://github.com/gg320324492-lgtm/clientflow/issues/21,Worker and scheduler,E04,M4,P0,blocked,CF-040
+CF-043,22,https://github.com/gg320324492-lgtm/clientflow/issues/22,Typed node registry,E04,M4,P0,blocked,CF-041
+CF-044,23,https://github.com/gg320324492-lgtm/clientflow/issues/23,"Retry, cancellation and reconciliation",E04,M4,P0,blocked,"CF-034, CF-041"
+CF-045,24,https://github.com/gg320324492-lgtm/clientflow/issues/24,Run history and activity API,E04,M4,P0,blocked,CF-041
+CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway and schema,E05,M5,P0,blocked,"M2, M4"
+CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,blocked,CF-050
+CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,blocked,CF-050
+CF-053,28,https://github.com/gg320324492-lgtm/clientflow/issues/28,Confidence and human-review routing,E05,M5,P0,blocked,"CF-051, CF-052"
+CF-054,29,https://github.com/gg320324492-lgtm/clientflow/issues/29,Review queue and manual overrides,E05,M5,P0,blocked,CF-053
+CF-055,30,https://github.com/gg320324492-lgtm/clientflow/issues/30,AI evaluation harness,E05,M5,P0,blocked,CF-050
+CF-056,31,https://github.com/gg320324492-lgtm/clientflow/issues/31,Prompt-injection red-team suite,E05,M5,P0,blocked,CF-050
+CF-060,32,https://github.com/gg320324492-lgtm/clientflow/issues/32,Communication policy model,E06,M6,P0,blocked,"M2, M4; OD-06, OD-10"
+CF-061,33,https://github.com/gg320324492-lgtm/clientflow/issues/33,Suppression and unsubscribe service,E06,M6,P0,blocked,CF-060
+CF-062,34,https://github.com/gg320324492-lgtm/clientflow/issues/34,Email provider selection spike,E06,M6,P0,blocked,"M2, M4; OD-03"
+CF-063,35,https://github.com/gg320324492-lgtm/clientflow/issues/35,Email adapter,E06,M6,P0,blocked,"CF-061, CF-062"
+CF-064,36,https://github.com/gg320324492-lgtm/clientflow/issues/36,Send-time policy gate,E06,M6,P0,blocked,"CF-060, CF-061"
+CF-065,37,https://github.com/gg320324492-lgtm/clientflow/issues/37,Stop conditions and reply handling,E06,M6,P0,blocked,"CF-063, CF-064"
+CF-070,38,https://github.com/gg320324492-lgtm/clientflow/issues/38,App shell and navigation,E07,M7,P0,blocked,M1–M6 APIs
+CF-071,39,https://github.com/gg320324492-lgtm/clientflow/issues/39,Dashboard,E07,M7,P0,blocked,"CF-024, CF-045"
+CF-072,40,https://github.com/gg320324492-lgtm/clientflow/issues/40,Leads Inbox,E07,M7,P0,blocked,CF-024
+CF-073,41,https://github.com/gg320324492-lgtm/clientflow/issues/41,Lead Detail,E07,M7,P0,blocked,CF-024
+CF-074,42,https://github.com/gg320324492-lgtm/clientflow/issues/42,Review Queue,E07,M7,P0,blocked,CF-054
+CF-075,43,https://github.com/gg320324492-lgtm/clientflow/issues/43,Automations status,E07,M7,P0,blocked,"CF-044, CF-113"
+CF-076,44,https://github.com/gg320324492-lgtm/clientflow/issues/44,Activity and Run Detail,E07,M7,P0,blocked,CF-045
+CF-077,45,https://github.com/gg320324492-lgtm/clientflow/issues/45,Integrations and Settings,E07,M7,P0,blocked,"CF-032, CF-063"
+CF-080,46,https://github.com/gg320324492-lgtm/clientflow/issues/46,Read-only Assistant queries,E08,M8,P1,blocked,"M4, M7"
+CF-081,47,https://github.com/gg320324492-lgtm/clientflow/issues/47,Typed Assistant action proposals,E08,M8,P1,blocked,CF-080
+CF-082,48,https://github.com/gg320324492-lgtm/clientflow/issues/48,Confirmation and action audit,E08,M8,P1,blocked,CF-081
+CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red-team and evaluation,E08,M8,P1,blocked,"CF-080, CF-056"
+CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,blocked,"M4, M7"
+CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow editor UI,E09,M8,P1,blocked,"CF-090, CF-111"
+CF-092,52,https://github.com/gg320324492-lgtm/clientflow/issues/52,"Validate, test, publish and rollback",E09,M8,P1,blocked,CF-091
+CF-100,53,https://github.com/gg320324492-lgtm/clientflow/issues/53,Staging deployment,E10,M9,P0,blocked,"M3b, M5, M6, M7"
+CF-101,54,https://github.com/gg320324492-lgtm/clientflow/issues/54,End-to-end pilot scenario,E10,M9,P0,blocked,CF-100
+CF-102,55,https://github.com/gg320324492-lgtm/clientflow/issues/55,Security and reliability release candidate,E10,M9,P0,blocked,CF-100
+CF-103,56,https://github.com/gg320324492-lgtm/clientflow/issues/56,Pilot onboarding and support runbook,E10,M9,P0,blocked,CF-100
+CF-104,57,https://github.com/gg320324492-lgtm/clientflow/issues/57,Production outbound enablement approval,E10,M9,P0,blocked,"CF-101, CF-102"
+CF-105,58,https://github.com/gg320324492-lgtm/clientflow/issues/58,Onboarding readiness + WebhookEndpoint lifecycle APIs,E02,M2,P0,blocked,M1
+CF-106,59,https://github.com/gg320324492-lgtm/clientflow/issues/59,Overview summary + Lead activity timeline APIs,E07,M7,P0,blocked,"CF-024, CF-045"
+CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,blocked,"CF-060, CF-061"
+CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,blocked,"CF-061, CF-063"
+CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,blocked,"CF-033, CF-034; M4"
+CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,blocked,CF-044
+CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,blocked,CF-043
+CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,blocked,CF-081
+CF-113,66,https://github.com/gg320324492-lgtm/clientflow/issues/66,Automation pause/in-flight/emergency outbound pause semantics,E04,M4,P0,blocked,"CF-044, CF-064"
+CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05"
+CF-115,68,https://github.com/gg320324492-lgtm/clientflow/issues/68,Notification scope decision,E06,M6,P2,blocked,P2 approval
+CF-116,69,https://github.com/gg320324492-lgtm/clientflow/issues/69,Booking event normalization and stop-condition contract,E06,M6,P1,blocked,CF-065; CRM webhook verified
+CF-117,70,https://github.com/gg320324492-lgtm/clientflow/issues/70,AI dataset manifest and canonical acceptance metrics,E05,M5,P0,blocked,CF-055
+CF-118,71,https://github.com/gg320324492-lgtm/clientflow/issues/71,Email provider connection + sender identity configuration API,E06,M6,P0,blocked,CF-062; OD-03
+CF-119,72,https://github.com/gg320324492-lgtm/clientflow/issues/72,Enforce stable webhook event identity and auth-mode storage,E02,M2,P0,blocked,"CF-021, CF-022"

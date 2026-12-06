@@ -76,7 +76,7 @@
 All from [`docs/decisions/OPEN_DECISIONS.md`](../decisions/OPEN_DECISIONS.md):
 
 - OD-01 GoHighLevel account/auth mode · OD-02 CRM field mapping · OD-03 email provider · OD-04 auth provider · OD-05 retention · OD-06 jurisdictions · OD-07 hosting · OD-08 license · OD-09 release timing · OD-10 email legal classification.
-- New: OD-11 stack approval · OD-12 ADR approval · OD-13 CI approval · OD-14 worker framework · OD-15 Phase 1 Exit.
+- New: OD-11 stack approval · OD-12 ADR approval · OD-13 CI approval · OD-14 worker framework · OD-15 Phase 1 Exit · OD-16 AI model provider.
 
 Blocking severity:
 
@@ -141,4 +141,5 @@ The agent does not declare Phase 1 Exit approved; that remains an owner decision
 | Milestone dependencies | `docs/engineering/milestone-dependencies.md` |
 | Open decisions | `docs/decisions/OPEN_DECISIONS.md` |
 | Public safety scan | `docs/reviews/public_content_safety_scan.md` |
+| Owner discussion brief | `docs/decisions/OWNER_DISCUSSION_BRIEF.md` |
 | This report | `docs/reviews/AGENT_STARTUP_COMPLETION_REPORT.md` |

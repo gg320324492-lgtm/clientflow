@@ -1,0 +1,476 @@
+"""Workflow run/step state transitions and attempt history (CF-041).
+
+Invariants enforced here, not merely documented:
+
+* a run binds one immutable, published ``workflow_version_id`` and never
+  changes it; the run's ``workflow_id`` is derived from that version;
+* the run and step state-machine tables are the only authority for state
+  changes; an illegal edge raises before anything is persisted;
+* a terminal run accepts no new step; a terminal step accepts no new attempt;
+* every attempt appends a row with ``attempt_number = max + 1``; a terminal
+  attempt is never rewritten, and a retry keeps the previous attempts;
+* run state and step state move independently;
+* only references and bounded flat summaries are accepted. Raw payloads,
+  credentials and PII are rejected by shape and size.
+
+This service never executes a node, calls a provider, schedules work or
+performs an external side effect.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from backend.workflows.definitions.models import WorkflowVersionStatus
+from backend.workflows.runtime.errors import (
+    ActiveAttemptError,
+    DuplicateStepNodeError,
+    InvalidRuntimeInputError,
+    InvalidStepTransitionError,
+    NoActiveAttemptError,
+    WorkflowRunNotActiveError,
+    WorkflowRunNotFoundError,
+    WorkflowStepRunNotFoundError,
+    WorkflowVersionNotRunnableError,
+)
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepAttempt,
+    WorkflowStepAttemptState,
+    WorkflowStepRun,
+    WorkflowStepRunState,
+)
+from backend.workflows.runtime.repository import WorkflowRuntimeRepository
+from backend.workflows.runtime.state_machine import (
+    ATTEMPT_STARTABLE_STEP_STATES,
+    RUN_QUEUED,
+    RUN_RUNNING,
+    STEP_RUNNING,
+    TERMINAL_RUN_STATES,
+    TERMINAL_STEP_STATES,
+    ensure_attempt_transition,
+    ensure_run_transition,
+    ensure_step_transition,
+)
+
+Clock = Callable[[], datetime]
+
+_MAX_LIST_LIMIT = 200
+_MAX_SUMMARY_BYTES = 2048
+_MAX_SUMMARY_KEYS = 32
+_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+_NODE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
+_NODE_TYPE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9.]{0,119}$")
+_ERROR_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,79}$")
+
+#: The only step outcomes a caller may set through ``finish_step_attempt``.
+_FINISHABLE_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
+    {
+        WorkflowStepRunState.SUCCEEDED,
+        WorkflowStepRunState.RETRYABLE_FAILED,
+        WorkflowStepRunState.PERMANENTLY_FAILED,
+        WorkflowStepRunState.CANCELLED,
+    }
+)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _new_correlation_id() -> str:
+    return uuid4().hex
+
+
+def _normalize_identifier(value: str | None, field: str) -> str | None:
+    """Accept opaque request/correlation ids only, never free text."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _ID_PATTERN.fullmatch(value):
+        raise InvalidRuntimeInputError(
+            f"{field} must be 1-64 characters of letters, digits, '.', '_', ':' or '-'."
+        )
+    return value
+
+
+def _normalize_node_value(value: str, field: str, pattern: re.Pattern[str]) -> str:
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise InvalidRuntimeInputError(f"{field} is not a valid node identifier.")
+    return value
+
+
+def _normalize_summary(value: Any, field: str) -> dict[str, Any] | None:
+    """Accept a small flat reference object, not a payload or PII dump.
+
+    Nested objects and lists are rejected on purpose: execution input belongs
+    in a referenced record, and the run history must stay safe to log. Values
+    may be strings, numbers, booleans or ``None`` only.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise InvalidRuntimeInputError(f"{field} must be an object or null.")
+    if len(value) > _MAX_SUMMARY_KEYS:
+        raise InvalidRuntimeInputError(f"{field} has too many keys.")
+    for key, item in value.items():
+        if not isinstance(key, str) or not key or len(key) > 64:
+            raise InvalidRuntimeInputError(f"{field} keys must be short strings.")
+        if isinstance(item, (dict, list, tuple, set)):
+            raise InvalidRuntimeInputError(
+                f"{field} must hold flat reference values, not nested payloads."
+            )
+        if item is not None and not isinstance(item, (str, int, float, bool)):
+            raise InvalidRuntimeInputError(f"{field} values must be scalar.")
+        if isinstance(item, str) and len(item) > 512:
+            raise InvalidRuntimeInputError(f"{field} string values must be short references.")
+    try:
+        encoded = json.dumps(value, allow_nan=False, separators=(",", ":")).encode()
+    except (TypeError, ValueError) as exc:
+        raise InvalidRuntimeInputError(f"{field} must be JSON-serializable.") from exc
+    if len(encoded) > _MAX_SUMMARY_BYTES:
+        raise InvalidRuntimeInputError(
+            f"{field} must be <= {_MAX_SUMMARY_BYTES} bytes; store a reference instead."
+        )
+    return value
+
+
+def _normalize_error_code(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _ERROR_CODE_PATTERN.fullmatch(value):
+        raise InvalidRuntimeInputError("error_code must be a short stable code.")
+    return value
+
+
+def _normalize_provider_request_id(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value or len(value) > 255:
+        raise InvalidRuntimeInputError("provider_request_id must be 1-255 characters.")
+    return value
+
+
+def _normalize_ref(value: str | None, field: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value or len(value) > 255:
+        raise InvalidRuntimeInputError(f"{field} must be 1-255 characters.")
+    return value
+
+
+class WorkflowRuntimeService:
+    """Create runs, move states through the tables and append attempts."""
+
+    def __init__(
+        self,
+        repository: WorkflowRuntimeRepository,
+        *,
+        clock: Clock = _utc_now,
+        correlation_id_factory: Callable[[], str] = _new_correlation_id,
+    ) -> None:
+        self._repository = repository
+        self._clock = clock
+        self._correlation_id_factory = correlation_id_factory
+
+    # -- reads ---------------------------------------------------------
+
+    async def list_runs(
+        self,
+        tenant_id: UUID,
+        *,
+        state: WorkflowRunState | None = None,
+        workflow_id: UUID | None = None,
+        limit: int = 50,
+    ) -> list[WorkflowRun]:
+        """Return the tenant's runs, newest first."""
+        if limit < 1 or limit > _MAX_LIST_LIMIT:
+            raise InvalidRuntimeInputError(f"limit must be between 1 and {_MAX_LIST_LIMIT}.")
+        return list(
+            await self._repository.list_runs(
+                tenant_id,
+                state=state,
+                workflow_id=workflow_id,
+                limit=limit,
+            )
+        )
+
+    async def get_run(self, tenant_id: UUID, run_id: UUID) -> WorkflowRun:
+        """Return one tenant-owned run or raise not-found."""
+        run = await self._repository.get_run(tenant_id, run_id)
+        if run is None:
+            raise WorkflowRunNotFoundError(run_id)
+        return run
+
+    async def list_steps(self, tenant_id: UUID, run_id: UUID) -> list[WorkflowStepRun]:
+        """Return the run's steps oldest first."""
+        await self.get_run(tenant_id, run_id)
+        return list(await self._repository.list_steps(tenant_id, run_id))
+
+    async def get_step(self, tenant_id: UUID, step_run_id: UUID) -> WorkflowStepRun:
+        """Return one tenant-owned step run or raise not-found."""
+        step = await self._repository.get_step(tenant_id, step_run_id)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        return step
+
+    async def list_attempts(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> list[WorkflowStepAttempt]:
+        """Return the step's append-only attempt history, oldest first."""
+        await self.get_step(tenant_id, step_run_id)
+        return list(await self._repository.list_attempts(tenant_id, step_run_id))
+
+    # -- run creation and transitions ----------------------------------
+
+    async def create_run(
+        self,
+        tenant_id: UUID,
+        *,
+        workflow_version_id: UUID,
+        lead_id: UUID | None = None,
+        source_event_id: UUID | None = None,
+        correlation_id: str | None = None,
+        request_id: str | None = None,
+        input_summary: dict[str, Any] | None = None,
+    ) -> WorkflowRun:
+        """Create a queued run bound to one immutable published version."""
+        version = await self._repository.get_version(tenant_id, workflow_version_id)
+        if version is None or version.status is not WorkflowVersionStatus.PUBLISHED:
+            raise WorkflowVersionNotRunnableError(workflow_version_id)
+
+        normalized_correlation = _normalize_identifier(correlation_id, "correlation_id")
+        if normalized_correlation is None:
+            normalized_correlation = _normalize_identifier(
+                self._correlation_id_factory(), "correlation_id"
+            )
+            if normalized_correlation is None:
+                raise InvalidRuntimeInputError("correlation id factory returned no value.")
+
+        run = WorkflowRun(
+            tenant_id=tenant_id,
+            workflow_id=version.workflow_id,
+            workflow_version_id=version.id,
+            lead_id=lead_id,
+            source_event_id=source_event_id,
+            state=RUN_QUEUED,
+            correlation_id=normalized_correlation,
+            request_id=_normalize_identifier(request_id, "request_id"),
+            input_summary=_normalize_summary(input_summary, "input_summary"),
+        )
+        await self._repository.add_run(run)
+        await self._repository.commit()
+        return run
+
+    async def transition_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        target: WorkflowRunState,
+    ) -> WorkflowRun:
+        """Apply one legal V0.2.1 §5 transition, with timestamps."""
+        run = await self._repository.get_run(tenant_id, run_id, for_update=True)
+        if run is None:
+            raise WorkflowRunNotFoundError(run_id)
+        ensure_run_transition(run.state, target)
+
+        now = self._clock()
+        if target is RUN_RUNNING:
+            if run.started_at is None:
+                run.started_at = now
+            run.finished_at = None
+        elif target in TERMINAL_RUN_STATES:
+            run.finished_at = now
+        elif target is RUN_QUEUED:
+            # A retry re-queues the same run; prior attempt history remains.
+            run.finished_at = None
+        run.state = target
+        await self._repository.commit()
+        return run
+
+    # -- step creation and transitions ---------------------------------
+
+    async def create_step_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        *,
+        node_id: str,
+        node_type: str,
+        input_summary: dict[str, Any] | None = None,
+    ) -> WorkflowStepRun:
+        """Create a ``pending`` step run for one node inside a run."""
+        normalized_node_id = _normalize_node_value(node_id, "node_id", _NODE_ID_PATTERN)
+        normalized_node_type = _normalize_node_value(node_type, "node_type", _NODE_TYPE_PATTERN)
+
+        run = await self._repository.get_run(tenant_id, run_id, for_update=True)
+        if run is None:
+            raise WorkflowRunNotFoundError(run_id)
+        if run.state in TERMINAL_RUN_STATES:
+            raise WorkflowRunNotActiveError(run_id, run.state)
+        if await self._repository.get_step_by_node(tenant_id, run_id, normalized_node_id):
+            raise DuplicateStepNodeError(normalized_node_id)
+
+        step = WorkflowStepRun(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            node_id=normalized_node_id,
+            node_type=normalized_node_type,
+            state=WorkflowStepRunState.PENDING,
+            attempt_count=0,
+            input_summary=_normalize_summary(input_summary, "input_summary"),
+        )
+        await self._repository.add_step(step)
+        await self._repository.commit()
+        return step
+
+    async def transition_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        target: WorkflowStepRunState,
+        *,
+        error_code: str | None = None,
+        output_summary: dict[str, Any] | None = None,
+    ) -> WorkflowStepRun:
+        """Apply one legal V0.2.1 §6 transition that is not an attempt finish.
+
+        A terminal target is rejected while an attempt is ``started``: a
+        caller must close that attempt through :meth:`finish_step_attempt` so
+        the attempt history cannot be left open.
+        """
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        ensure_step_transition(step.state, target)
+        if target in TERMINAL_STEP_STATES:
+            active = await self._repository.get_active_attempt(tenant_id, step_run_id)
+            if active is not None:
+                raise ActiveAttemptError(step_run_id)
+
+        now = self._clock()
+        step.state = target
+        if target is STEP_RUNNING:
+            if step.started_at is None:
+                step.started_at = now
+            step.finished_at = None
+        elif target in TERMINAL_STEP_STATES:
+            step.finished_at = now
+        normalized_error = _normalize_error_code(error_code)
+        if normalized_error is not None:
+            step.error_code = normalized_error
+        normalized_summary = _normalize_summary(output_summary, "output_summary")
+        if normalized_summary is not None:
+            step.output_summary = normalized_summary
+        await self._repository.commit()
+        return step
+
+    # -- append-only attempts ------------------------------------------
+
+    async def begin_step_attempt(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        input_summary_ref: str | None = None,
+    ) -> WorkflowStepAttempt:
+        """Open the next attempt and move the step to ``running``."""
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
+            raise InvalidStepTransitionError(step.state, STEP_RUNNING)
+
+        now = self._clock()
+        ensure_step_transition(step.state, STEP_RUNNING)
+        attempt_number = await self._repository.max_attempt_number(tenant_id, step_run_id) + 1
+        attempt = WorkflowStepAttempt(
+            tenant_id=tenant_id,
+            workflow_step_run_id=step_run_id,
+            attempt_number=attempt_number,
+            state=WorkflowStepAttemptState.STARTED,
+            started_at=now,
+            input_summary_ref=_normalize_ref(input_summary_ref, "input_summary_ref"),
+        )
+        step.state = STEP_RUNNING
+        if step.started_at is None:
+            step.started_at = now
+        step.finished_at = None
+        step.error_code = None
+        step.attempt_count = attempt_number
+        await self._repository.add_attempt(attempt)
+        await self._repository.commit()
+        return attempt
+
+    async def finish_step_attempt(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        outcome: WorkflowStepRunState,
+        error_code: str | None = None,
+        output_summary: dict[str, Any] | None = None,
+        output_summary_ref: str | None = None,
+        external_operation_id: UUID | None = None,
+        provider_request_id: str | None = None,
+    ) -> tuple[WorkflowStepAttempt, WorkflowStepRun]:
+        """Close the active attempt and apply its step transition once.
+
+        ``outcome`` must be one of ``succeeded``, ``retryable_failed``,
+        ``permanently_failed`` or ``cancelled``. The attempt becomes terminal
+        and immutable; a later retry appends a new attempt row.
+        """
+        if outcome not in _FINISHABLE_STEP_STATES:
+            raise InvalidRuntimeInputError(
+                "outcome must be succeeded, retryable_failed, permanently_failed or cancelled."
+            )
+        normalized_error = _normalize_error_code(error_code)
+        normalized_summary = _normalize_summary(output_summary, "output_summary")
+        normalized_output_ref = _normalize_ref(output_summary_ref, "output_summary_ref")
+        normalized_provider_id = _normalize_provider_request_id(provider_request_id)
+
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        attempt = await self._repository.get_active_attempt(tenant_id, step_run_id, for_update=True)
+        if attempt is None:
+            raise NoActiveAttemptError()
+
+        ensure_step_transition(step.state, outcome)
+        attempt_target = (
+            WorkflowStepAttemptState.SUCCEEDED
+            if outcome is WorkflowStepRunState.SUCCEEDED
+            else (
+                WorkflowStepAttemptState.CANCELLED
+                if outcome is WorkflowStepRunState.CANCELLED
+                else WorkflowStepAttemptState.FAILED
+            )
+        )
+        ensure_attempt_transition(attempt.state, attempt_target)
+
+        now = self._clock()
+        attempt.state = attempt_target
+        attempt.finished_at = now
+        attempt.safe_error_code = normalized_error
+        attempt.output_summary_ref = normalized_output_ref
+        attempt.provider_request_id = normalized_provider_id
+        if external_operation_id is not None:
+            attempt.external_operation_id = external_operation_id
+
+        step.state = outcome
+        if outcome in TERMINAL_STEP_STATES:
+            step.finished_at = now
+        if normalized_summary is not None:
+            step.output_summary = normalized_summary
+        step.error_code = (
+            normalized_error if outcome is not WorkflowStepRunState.SUCCEEDED else None
+        )
+        await self._repository.commit()
+        return attempt, step

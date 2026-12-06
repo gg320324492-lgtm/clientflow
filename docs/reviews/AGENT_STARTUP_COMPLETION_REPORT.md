@@ -14,7 +14,7 @@
 | Default branch | `main` |
 | Initial commit SHA | `40529d733fbe16355eff391436349abb06b1992e` |
 | Commit at CF-001 audit | `84de6ae50cc989dccb9fcfa2b44be66c650329da` |
-| Final documentation commit (at submission) | `bcc755d53f37ff0139709b3c8e3b2cae9418f083` |
+| M0 deliverable commit (reports + plan) | `619f959ec67ea1dc06f6b467a9c2021ce1f4070a` |
 | License | None (OD-08) |
 | Topics | `ai`, `crm`, `lead-management`, `workflow-automation`, `human-in-the-loop`, `saas` |
 

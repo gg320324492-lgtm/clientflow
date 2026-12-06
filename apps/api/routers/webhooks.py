@@ -1,11 +1,12 @@
-"""Inbound webhook ingress router (CF-021).
+"""Inbound webhook ingress router (CF-021, CF-022).
 
 ``POST /api/v1/webhooks/inbound/{endpoint_key}`` authenticates a delivery,
-applies timestamp/replay checks and validates the payload schema. It returns
-``202 Accepted`` with the resolved source event identity when one is available.
+applies timestamp/replay checks and validates the payload schema. CF-022 then
+commits the source event and its outbox row in one transaction; the ``202`` is
+returned only after that durable commit succeeds.
 
-Not implemented here by design: event persistence, deduplication/conflict
-semantics (CF-023), lead inbox reads (CF-024) and endpoint lifecycle
+Not implemented here by design: duplicate-delivery/conflict semantics (CF-023),
+lead inbox reads (CF-024), worker execution (M4) and endpoint lifecycle
 management (CF-105).
 """
 
@@ -15,6 +16,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api.problems import ApiProblem
 from backend.leads.intake.errors import (
@@ -25,6 +27,12 @@ from backend.leads.intake.errors import (
     WebhookIntakeError,
 )
 from backend.leads.intake.models import WebhookEndpoint
+from backend.leads.intake.outbox_repository import (
+    AcceptedSourceEvent,
+    SourceEventWriter,
+    SqlSourceEventWriter,
+    fingerprint_payload,
+)
 from backend.leads.intake.repository import (
     SqlWebhookEndpointRepository,
     WebhookEndpointRepository,
@@ -67,6 +75,33 @@ async def get_webhook_endpoint_repository(
         await session.close()
 
 
+async def get_webhook_event_writer(
+    request: Request,
+) -> AsyncIterator[SourceEventWriter]:
+    """Use an injected writer when present, else a request-scoped session.
+
+    The writer owns the ingest transaction: it commits the source event and its
+    outbox row together. The route must not acknowledge before it returns.
+    """
+    override = getattr(request.app.state, "webhook_event_writer", None)
+    if override is not None:
+        yield override
+        return
+
+    factory = request.app.state.session_factory
+    if factory is None:
+        raise ApiProblem(
+            status_code=503,
+            code="database_unavailable",
+            detail="The database is not configured.",
+        )
+    session = factory()
+    try:
+        yield SqlSourceEventWriter(session)
+    finally:
+        await session.close()
+
+
 def get_webhook_intake_service(request: Request) -> WebhookIntakeService:
     service: WebhookIntakeService = request.app.state.webhook_intake_service
     return service
@@ -105,13 +140,23 @@ async def receive_inbound_webhook(
         Depends(get_webhook_endpoint_repository),
     ],
     service: Annotated[WebhookIntakeService, Depends(get_webhook_intake_service)],
+    writer: Annotated[SourceEventWriter, Depends(get_webhook_event_writer)],
 ) -> dict[str, object]:
-    """Accept one authenticated inbound delivery."""
+    """Accept one authenticated inbound delivery after a durable commit."""
     settings = request.app.state.settings
+    request_id = request.headers.get("X-Request-ID")
+    correlation_id = request.headers.get("X-Correlation-ID")
     try:
         if not endpoint_key or len(endpoint_key) > MAX_ENDPOINT_KEY_LENGTH:
             raise UnknownEndpointError()
-        endpoint: WebhookEndpoint | None = await repository.find_active(endpoint_key)
+        try:
+            endpoint: WebhookEndpoint | None = await repository.find_active(endpoint_key)
+        except SQLAlchemyError as exc:
+            raise ApiProblem(
+                status_code=503,
+                code="database_unavailable",
+                detail="The database is not available.",
+            ) from exc
         if endpoint is None:
             raise UnknownEndpointError()
 
@@ -120,10 +165,23 @@ async def receive_inbound_webhook(
         raw_body = await _read_limited_body(request, settings.webhook_max_payload_bytes)
         service.authenticate(endpoint, raw_body=raw_body, headers=request.headers)
         event = service.parse_payload(raw_body)
-        source_event_id = service.source_event_identity(
+        identity = service.source_event_identity(
             endpoint,
             event,
             headers=request.headers,
+        )
+        recorded = await writer.record_accepted(
+            AcceptedSourceEvent(
+                tenant_id=endpoint.tenant_id,
+                endpoint_id=endpoint.id,
+                source=endpoint.source,
+                payload_hash=fingerprint_payload(raw_body),
+                idempotency_key=identity,
+                source_event_id=event.event_id,
+                identity_mode=endpoint.idempotency_mode.value,
+                request_id=request_id,
+                correlation_id=correlation_id,
+            )
         )
     except WebhookIntakeError as exc:
         raise ApiProblem(
@@ -135,10 +193,10 @@ async def receive_inbound_webhook(
     response: dict[str, object] = {
         "status": "accepted",
         "endpoint_key": endpoint.endpoint_key,
+        "event_id": str(recorded.event_id),
     }
-    if source_event_id is not None:
-        response["source_event_id"] = source_event_id
-    request_id = request.headers.get("X-Request-ID")
+    if identity is not None:
+        response["source_event_id"] = identity
     if request_id:
         response["request_id"] = request_id
     return response

@@ -129,3 +129,18 @@ class RateLimitedError(WebhookIntakeError):
 
     def __init__(self) -> None:
         super().__init__("Too many webhook deliveries for this endpoint.")
+
+
+class EventPersistenceError(WebhookIntakeError):
+    """The source event and its outbox row could not be committed together.
+
+    The message is deliberately generic: callers must not learn whether the
+    failure was a constraint conflict, an unavailable database or an outbox
+    insert problem. Conflict semantics are owned by CF-023.
+    """
+
+    status_code = 503
+    code = "event_persistence_failed"
+
+    def __init__(self) -> None:
+        super().__init__("The event could not be durably accepted.")

@@ -11,7 +11,7 @@ All architecture decision records for ClientFlow. Specification-level ADRs (ADR-
 | [ADR-100](../adr/ADR-100-application-topology.md) | Application topology — modular monolith + worker/scheduler | **Accepted** | 2026-12-06 | Microservices prohibited |
 | [ADR-101](../adr/ADR-101-frontend-backend-boundary.md) | Frontend/backend boundary and frontend stack | **Accepted** | 2026-12-06 | Full frontend not in M1 |
 | [ADR-102](../adr/ADR-102-database-orm-migrations.md) | Database, ORM and migration tooling | **Accepted** | 2026-12-06 | — |
-| [ADR-103](../adr/ADR-103-durable-execution.md) | Durable execution — outbox, broker, worker, scheduler | **Accepted** (architecture) | 2026-12-06 | Worker framework deferred to M4 spike (OD-14); Redis/Celery not in M1 |
+| [ADR-103](../adr/ADR-103-durable-execution.md) | Durable execution — outbox, broker, worker, scheduler | **Accepted** | 2026-12-06 | OD-14 resolved to PostgreSQL-only dispatcher/scheduler; Redis/Celery not introduced in M4 |
 | [ADR-104](../adr/ADR-104-auth-session.md) | Authentication and session architecture | **Accepted** | 2026-12-06 | Provider: **WorkOS AuthKit**; replaceable adapter; server-managed session |
 | [ADR-105](../adr/ADR-105-tenant-context-authorization.md) | Tenant context and authorization enforcement | **Accepted** | 2026-12-06 | RLS not enabled in M1 |
 | [ADR-106](../adr/ADR-106-provider-adapters.md) | Provider adapter abstraction (CRM/email) | **Accepted** | 2026-12-06 | Vendors deferred (OD-01/OD-03) |
@@ -43,7 +43,7 @@ All architecture decision records for ClientFlow. Specification-level ADRs (ADR-
 
 | Item | ADR | Decision point |
 |---|---|---|
-| Worker framework (Celery vs Dramatiq vs Arq) | ADR-103 | Bounded M4 spike (OD-14) |
+| Worker framework | ADR-103 | **Resolved — PostgreSQL-only dispatcher/scheduler (OD-14)** |
 | GoHighLevel account/auth mode | ADR-106 | M3a (OD-01) |
 | Email provider and sender identity | ADR-106 | M6 (OD-03) |
 | Production hosting and region | ADR-111 | M9 (OD-07) |

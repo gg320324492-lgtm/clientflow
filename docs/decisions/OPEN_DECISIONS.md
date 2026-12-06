@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** M4 — Workflow Runtime & Operation Ledger authorized on 2026-12-06 — see [`DECISION-20261206-06`](DECISION-20261206-06-m4-authorization.md). M3a is complete.
+**Latest approval:** OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
 
 ## Open decisions (blocking future milestones)
 
@@ -30,7 +30,7 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 | OD-11 | Approve/reject the CF-002 stack recommendation | **Approved** | 2026-12-06 | Decision record §2(1) |
 | OD-12 | Approve ADR-100…ADR-111 | **Approved** under the recorded conditions | 2026-12-06 | Decision record §2; ADR register |
 | OD-13 | Approve the CF-003 CI baseline | **Approved — Stage 0 activation**; Stage 1 incremental | 2026-12-06 | Decision record §2(7) |
-| OD-14 | Worker framework (Celery vs Dramatiq vs Arq) | **Deferred to a bounded M4 spike** | 2026-12-06 | Decision record §2(10); ADR-103 |
+| OD-14 | Worker framework | **Approved — PostgreSQL-only dispatcher/scheduler**; Redis/Celery/Dramatiq/Arq not introduced | 2026-12-06 | `DECISION-20261206-07` |
 | OD-15 | Approve Phase 1 Exit and authorize M1 | **Approved — M1 completed and accepted** | 2026-12-06 | Decision record |
 | OD-18 | Authorize M2 — Durable Lead Intake | **Approved and completed** | 2026-12-06 | `DECISION-20261206-02` |
 | OD-19 | Authorize M3a — CRM Feasibility & Contract | **Approved and completed** | 2026-12-06 | `DECISION-20261206-03` |

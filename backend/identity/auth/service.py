@@ -44,6 +44,7 @@ def _session_snapshot(record: AuthSession) -> SessionSnapshot:
         idle_expires_at=record.idle_expires_at,
         revoked_at=record.revoked_at,
         revoked_reason=record.revoked_reason,
+        selected_membership_id=record.selected_membership_id,
     )
 
 
@@ -141,6 +142,24 @@ class AuthenticationService:
         )
         await self._db.commit()
         return resolved
+
+    async def set_selected_membership(
+        self,
+        session_id: UUID,
+        membership_id: UUID,
+    ) -> SessionSnapshot | None:
+        """Persist the tenant membership explicitly chosen for a live session.
+
+        The caller validates that the membership belongs to the session user
+        and is currently active; this method only owns the session record.
+        Returns ``None`` when the session no longer exists or was revoked.
+        """
+        record = await self._db.get(AuthSession, session_id)
+        if record is None or record.revoked_at is not None:
+            return None
+        record.selected_membership_id = membership_id
+        await self._db.commit()
+        return _session_snapshot(record)
 
     async def revoke(
         self,

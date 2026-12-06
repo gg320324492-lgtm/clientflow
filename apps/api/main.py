@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
-from apps.api.routers import auth, health
+from apps.api.routers import auth, health, tenant
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
 from backend.shared.database.engine import (
@@ -71,6 +71,7 @@ def create_app(
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(tenant.router)
     return app
 
 

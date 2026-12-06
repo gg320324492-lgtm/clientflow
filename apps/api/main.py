@@ -15,6 +15,7 @@ from apps.api.routers import (
     highlevel_connections,
     leads,
     onboarding,
+    operations,
     tenant,
     webhook_endpoints,
     webhooks,
@@ -31,6 +32,7 @@ from backend.shared.database.engine import (
     create_session_factory,
 )
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
+from backend.workflows.operations.errors import OperationLedgerError
 
 API_VERSION = "0.1.0"
 
@@ -115,6 +117,10 @@ def create_app(
         highlevel_connections.ConnectionLifecycleError,
         highlevel_connections.highlevel_connection_problem_handler,
     )
+    app.add_exception_handler(
+        OperationLedgerError,
+        operations.operation_ledger_problem_handler,
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
@@ -122,6 +128,7 @@ def create_app(
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
+    app.include_router(operations.router)
     app.include_router(onboarding.router)
     return app
 

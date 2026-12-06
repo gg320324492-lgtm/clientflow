@@ -26,8 +26,13 @@ Status values: `Open` · `Proposed` · `Approved` · `Rejected` · `Deferred`.
 | OD-11 | Approve or reject the CF-002 stack recommendation | `docs/engineering/stack-recommendation.md` | Proposed |
 | OD-12 | Approve ADR-100…ADR-110 | `docs/adr/` | Proposed |
 | OD-13 | Approve the CF-003 CI baseline and authorize workflow activation | `docs/engineering/ci-baseline-plan.md` | Proposed |
-| OD-14 | Choose worker framework (Celery vs Dramatiq vs Arq) | ADR-104 — engineering-level, may be decided during M1 spike | Proposed |
+| OD-14 | Choose worker framework (Celery vs Dramatiq vs Arq) | ADR-103 — engineering-level, may be decided during M4 spike | Proposed |
 | OD-15 | Approve Phase 1 Exit and authorize M1 | This completion report | Open |
+| OD-16 | AI model provider, region and data-processing terms | Not in the original register; required before real lead text is sent to a model | Open |
+
+## Discussion brief
+
+The decisions above, with options and missing evidence for a review with ChatGPT or a research lead: [`OWNER_DISCUSSION_BRIEF.md`](OWNER_DISCUSSION_BRIEF.md).
 
 ## Recording a decision
 

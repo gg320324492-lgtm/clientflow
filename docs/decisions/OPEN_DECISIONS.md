@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** GoHighLevel PIT-only path with webhook deferred, approved 2026-12-06 — see [`DECISION-20261206-05`](DECISION-20261206-05-ghl-pit-webhook-deferred.md). M3a remains authorized.
+**Latest approval:** M4 — Workflow Runtime & Operation Ledger authorized on 2026-12-06 — see [`DECISION-20261206-06`](DECISION-20261206-06-m4-authorization.md). M3a is complete.
 
 ## Open decisions (blocking future milestones)
 
@@ -33,7 +33,8 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 | OD-14 | Worker framework (Celery vs Dramatiq vs Arq) | **Deferred to a bounded M4 spike** | 2026-12-06 | Decision record §2(10); ADR-103 |
 | OD-15 | Approve Phase 1 Exit and authorize M1 | **Approved — M1 completed and accepted** | 2026-12-06 | Decision record |
 | OD-18 | Authorize M2 — Durable Lead Intake | **Approved and completed** | 2026-12-06 | `DECISION-20261206-02` |
-| OD-19 | Authorize M3a — CRM Feasibility & Contract | **Approved** | 2026-12-06 | `DECISION-20261206-03` |
+| OD-19 | Authorize M3a — CRM Feasibility & Contract | **Approved and completed** | 2026-12-06 | `DECISION-20261206-03` |
+| OD-20 | Authorize M4 — Workflow Runtime & Operation Ledger | **Approved** | 2026-12-06 | `DECISION-20261206-06` |
 
 ## Additional decisions raised by this bootstrap
 

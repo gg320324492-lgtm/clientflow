@@ -1,4 +1,4 @@
-"""Webhook endpoint configuration (CF-021).
+"""Webhook endpoint configuration (CF-021, extended by CF-105).
 
 The row is the server-side source of truth for *which tenant* an inbound
 endpoint belongs to. A request body can never select or override its tenant.
@@ -6,28 +6,32 @@ endpoint belongs to. A request body can never select or override its tenant.
 Credential storage choices (see ADR-109 and the WP6 threat model §4.5):
 
 - ``bearer_token``: only a SHA-256 digest is stored. The raw token is shown
-  once at creation time by the future lifecycle API (CF-105).
-- ``hmac_sha256``: verification requires the original signing key, so the row
-  stores an opaque *reference* to a secret resolved from process configuration.
-  Encrypted-at-rest storage under an application/KMS key is the CF-032/CF-105
-  boundary; no plaintext signing key ever enters the database in CF-021.
+  once at creation/rotation time by the lifecycle API (CF-105).
+- ``hmac_sha256``: verification requires the original signing key, so CF-105
+  stores it AES-256-GCM encrypted (``signing_secret_ciphertext``). Legacy rows
+  may still reference a process-environment secret through
+  ``signing_secret_ref``; that resolver path remains supported.
 
-The endpoint lifecycle API (create/rotate/revoke) is CF-105. CF-021 only reads
-active rows provisioned by that future API or by an operator.
+Rotation may keep the previous credential valid for an explicit overlap window
+(``previous_*`` columns). Revocation sets ``status='revoked'`` and clears all
+credential material so the key fails immediately.
 """
 
 from datetime import datetime
 from enum import Enum as PyEnum
 from enum import StrEnum
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -86,7 +90,8 @@ class WebhookEndpoint(Base):
         ),
         CheckConstraint(
             "(auth_mode = 'bearer_token' AND token_hash IS NOT NULL)"
-            " OR (auth_mode = 'hmac_sha256' AND signing_secret_ref IS NOT NULL)",
+            " OR (auth_mode = 'hmac_sha256' AND (signing_secret_ciphertext IS NOT NULL"
+            " OR signing_secret_ref IS NOT NULL))",
             name="auth_credentials_present",
         ),
         CheckConstraint(
@@ -120,6 +125,12 @@ class WebhookEndpoint(Base):
     )
     token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     signing_secret_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    signing_secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    previous_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    previous_signing_secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    previous_secret_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     idempotency_mode: Mapped[WebhookIdempotencyMode] = mapped_column(
         Enum(
             WebhookIdempotencyMode,
@@ -144,6 +155,52 @@ class WebhookEndpoint(Base):
         nullable=False,
         server_default=text("'active'"),
     )
+    created_by_membership_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("membership.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WebhookEndpointAudit(Base):
+    """Append-only lifecycle audit trail (CF-105).
+
+    Records create/rotate/revoke/test actions with the acting membership. The
+    ``detail`` JSON column never contains plaintext secrets, only counts and
+    an explicit secret-expiry timestamp for rotations.
+    """
+
+    __tablename__ = "webhook_endpoint_audit"
+    __table_args__ = (
+        Index("ix_webhook_endpoint_audit_tenant_id", "tenant_id"),
+        Index("ix_webhook_endpoint_audit_endpoint_id", "endpoint_id"),
+        CheckConstraint(
+            "action IN ('created', 'rotated', 'revoked', 'tested')",
+            name="action_valid",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    endpoint_id: Mapped[UUID] = mapped_column(
+        ForeignKey("webhook_endpoint.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_membership_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("membership.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    detail: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

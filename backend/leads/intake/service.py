@@ -41,6 +41,7 @@ from backend.leads.intake.payload import InboundEvent
 from backend.leads.intake.rate_limit import FixedWindowRateLimiter
 from backend.leads.intake.replay import ReplayGuard
 from backend.leads.intake.secrets import SigningSecretResolver
+from backend.shared.security.secret_box import SecretBox, SecretBoxError
 from backend.shared.security.webhooks import (
     WebhookTimestampError,
     parse_timestamp,
@@ -66,6 +67,7 @@ class WebhookIntakeService:
         rate_limiter: FixedWindowRateLimiter | None,
         timestamp_tolerance: timedelta,
         clock: Callable[[], datetime] | None = None,
+        secret_box: SecretBox | None = None,
     ) -> None:
         if timestamp_tolerance <= timedelta(0):
             raise ValueError("The timestamp tolerance must be positive.")
@@ -74,6 +76,7 @@ class WebhookIntakeService:
         self._rate_limiter = rate_limiter
         self._timestamp_tolerance = timestamp_tolerance
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._secret_box = secret_box
 
     def enforce_rate_limit(self, endpoint: WebhookEndpoint) -> None:
         """Reject the delivery when this endpoint's window is exhausted."""
@@ -159,8 +162,47 @@ class WebhookIntakeService:
             raise MissingCredentialsError("A bearer token is required.")
         if scheme.lower() != "bearer" or not token:
             raise InvalidCredentialsError()
-        if not verify_bearer_token(token.strip(), endpoint.token_hash):
-            raise InvalidCredentialsError()
+        presented = token.strip()
+        if verify_bearer_token(presented, endpoint.token_hash):
+            return
+        if self._previous_credential_is_live(endpoint) and verify_bearer_token(
+            presented, endpoint.previous_token_hash or ""
+        ):
+            return
+        raise InvalidCredentialsError()
+
+    def _previous_credential_is_live(self, endpoint: WebhookEndpoint) -> bool:
+        """Whether an explicit rotation overlap still accepts the old key."""
+        expires_at = endpoint.previous_secret_expires_at
+        return expires_at is not None and self._clock() < expires_at
+
+    def _hmac_candidates(self, endpoint: WebhookEndpoint) -> list[str]:
+        """Return usable signing keys, newest first, without logging them."""
+        candidates: list[str] = []
+        if endpoint.signing_secret_ciphertext:
+            if self._secret_box is None:
+                raise EndpointUnavailableError()
+            try:
+                candidates.append(self._secret_box.decrypt(endpoint.signing_secret_ciphertext))
+            except SecretBoxError as exc:
+                raise EndpointUnavailableError() from exc
+        elif endpoint.signing_secret_ref:
+            resolved = self._signing_secrets.resolve(endpoint.signing_secret_ref)
+            if resolved is not None:
+                candidates.append(resolved)
+
+        if endpoint.previous_signing_secret_ciphertext and self._previous_credential_is_live(
+            endpoint
+        ):
+            if self._secret_box is None:
+                raise EndpointUnavailableError()
+            try:
+                candidates.append(
+                    self._secret_box.decrypt(endpoint.previous_signing_secret_ciphertext)
+                )
+            except SecretBoxError as exc:
+                raise EndpointUnavailableError() from exc
+        return candidates
 
     def _authenticate_hmac(
         self,
@@ -169,7 +211,7 @@ class WebhookIntakeService:
         raw_body: bytes,
         headers: Mapping[str, str],
     ) -> None:
-        if not endpoint.signing_secret_ref:
+        if not endpoint.signing_secret_ref and not endpoint.signing_secret_ciphertext:
             raise EndpointUnavailableError()
         signature = headers.get(SIGNATURE_HEADER, "").strip()
         timestamp_header = headers.get(TIMESTAMP_HEADER, "").strip()
@@ -187,10 +229,10 @@ class WebhookIntakeService:
         ):
             raise ExpiredTimestampError()
 
-        secret = self._signing_secrets.resolve(endpoint.signing_secret_ref)
-        if secret is None:
+        candidates = self._hmac_candidates(endpoint)
+        if not candidates:
             raise EndpointUnavailableError()
-        if not verify_hmac_sha256(secret, raw_body, signature):
+        if not any(verify_hmac_sha256(secret, raw_body, signature) for secret in candidates):
             raise InvalidSignatureError()
 
         # Register only after the signature is proven valid, so unauthenticated

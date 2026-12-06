@@ -266,6 +266,14 @@ Rules:
 | Scratch scripts, handoff source | `_local/` (ignored) |
 | Secrets, real customer data | **nowhere** |
 
+### 10.1 No project files on the C drive
+
+All files produced by development — source, tests, fixtures, logs, databases, coverage, caches, temp files, exports and scratch scripts — must stay under the project folder (`E:\ClientFlow`) or inside its ignored `_local/` and `deliverables/` directories. Do **not** leave any project-generated file on the C drive.
+
+Short-lived testing on C is permitted only when unavoidable and only if the temp directory is deleted immediately after the test. The preferred approach is to test entirely under `E:\ClientFlow`.
+
+**Owner deliverables** explicitly requested on the Desktop (e.g. the standalone rules Word document and the ChatGPT discussion zip) are artifacts, not development files; they are allowed by explicit owner request. Everything else must not be created or left on C.
+
 ## 11. Lifecycle rules
 
 1. **Create:** a directory appears with its first real file in the milestone authorized to produce it.

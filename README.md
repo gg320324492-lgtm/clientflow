@@ -109,6 +109,7 @@ Rules that apply from the first commit:
 4. **Normative specs are never edited in place**; changes create a new version directory plus changelog.
 5. **No secrets, real customer data or machine paths** — ever.
 6. **Generated artifacts are not committed**, except the OpenAPI client (with a CI drift check).
+7. **No project files on the C drive** — development files stay under `E:\ClientFlow` (or ignored `_local/` / `deliverables/`). Temporary C-drive tests must be deleted immediately; Desktop artifacts are allowed only when the owner explicitly requests them.
 
 ## Roadmap summary
 

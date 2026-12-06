@@ -14,6 +14,7 @@ import backend.identity.models  # noqa: F401  (registers models on Base.metadata
 import backend.leads.contacts.models  # noqa: F401  (registers contact, contact_identifier)
 import backend.leads.domain.models  # noqa: F401  (registers lead, source and activity events)
 import backend.leads.intake.models  # noqa: F401  (registers webhook_endpoint)
+import backend.leads.intake.outbox  # noqa: F401  (registers outbox_event)
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment
 

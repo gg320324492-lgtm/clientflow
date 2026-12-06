@@ -9,10 +9,15 @@ from httpx import ASGITransport, AsyncClient
 
 from apps.api.main import create_app
 from apps.api.settings import Settings
+from backend.leads.intake.errors import EventPersistenceError
 from backend.leads.intake.models import (
     WebhookAuthMode,
     WebhookEndpoint,
     WebhookIdempotencyMode,
+)
+from backend.leads.intake.outbox_repository import (
+    AcceptedSourceEvent,
+    RecordedSourceEvent,
 )
 from backend.shared.security.webhooks import hash_bearer_token, sign_hmac_sha256
 
@@ -40,6 +45,22 @@ class FakeEndpointRepository:
 
     async def find_active(self, endpoint_key: str) -> WebhookEndpoint | None:
         return self._endpoints.get(endpoint_key)
+
+
+class FakeSourceEventWriter:
+    """In-memory durable writer recording what the route committed."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.records: list[AcceptedSourceEvent] = []
+        self.calls = 0
+        self.fail = fail
+
+    async def record_accepted(self, accepted: AcceptedSourceEvent) -> RecordedSourceEvent:
+        self.calls += 1
+        if self.fail:
+            raise EventPersistenceError()
+        self.records.append(accepted)
+        return RecordedSourceEvent(event_id=uuid4(), outbox_id=uuid4())
 
 
 def _endpoint(
@@ -70,6 +91,7 @@ def _build_app(
     *,
     rate_limit: int = 60,
     max_payload_bytes: int = 64 * 1024,
+    writer: FakeSourceEventWriter | None = None,
 ) -> FastAPI:
     settings = Settings(
         environment="test",
@@ -80,6 +102,7 @@ def _build_app(
     )
     app = create_app(settings=settings, readiness_probe=StubReadinessProbe())
     app.state.webhook_endpoint_repository = FakeEndpointRepository(endpoints)
+    app.state.webhook_event_writer = writer or FakeSourceEventWriter()
     return app
 
 
@@ -147,7 +170,43 @@ async def test_valid_hmac_delivery_is_accepted() -> None:
     assert status == 202
     assert payload["status"] == "accepted"
     assert payload["endpoint_key"] == "wh_hmac"
+    assert payload["event_id"]
     assert SECRET not in text
+
+
+async def test_accepted_delivery_is_written_before_acknowledgement() -> None:
+    writer = FakeSourceEventWriter()
+    endpoint = _hmac_endpoint()
+    app = _build_app([endpoint], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_hmac",
+        headers=dict(_signed_headers(), **{"X-Request-ID": "req-42"}),
+    )
+
+    assert status == 202
+    assert writer.calls == 1
+    accepted = writer.records[0]
+    assert accepted.tenant_id == endpoint.tenant_id
+    assert accepted.endpoint_id == endpoint.id
+    assert accepted.source == endpoint.source
+    assert accepted.request_id == "req-42"
+    assert accepted.source_event_id == "evt-1"
+    assert len(accepted.payload_hash) == 64
+    assert "Alex Morgan" not in accepted.payload_hash
+
+
+async def test_persistence_failure_returns_503_and_no_acknowledgement() -> None:
+    writer = FakeSourceEventWriter(fail=True)
+    app = _build_app([_hmac_endpoint()], writer=writer)
+
+    status, payload, _ = await _post(app, "wh_hmac", headers=_signed_headers())
+
+    assert status == 503
+    assert payload["code"] == "event_persistence_failed"
+    assert writer.calls == 1
+    assert writer.records == []
 
 
 async def test_valid_bearer_delivery_is_accepted_and_secret_is_not_echoed() -> None:

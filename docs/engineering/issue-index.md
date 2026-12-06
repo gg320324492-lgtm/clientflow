@@ -82,7 +82,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | blocked | CF-062; OD-03 |
 | CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | blocked | CF-021, CF-022 |
 | CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
-| CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | ready | — |
+| CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | completed | — |
 
 ## Epic map
 
@@ -103,5 +103,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **74**
-- Ready: **3** (CF-003, CF-010, CF-121) · completed: **3** (CF-001, CF-002, CF-120)
+- Ready: **2** (CF-003, CF-010) · completed: **4** (CF-001, CF-002, CF-120, CF-121)
 - Blocked behind milestone sequencing: **68**

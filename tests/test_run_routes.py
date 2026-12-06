@@ -205,7 +205,7 @@ async def test_step_must_belong_to_the_named_run() -> None:
     assert own_run.status_code == 200
 
 
-async def test_runs_surface_is_read_only() -> None:
+async def test_runs_surface_is_reads_plus_explicit_control_posts() -> None:
     service, _ = _service()
     app = _build_app(service, MembershipRole.OWNER)
 
@@ -215,9 +215,12 @@ async def test_runs_surface_is_read_only() -> None:
         patch = await client.patch("/api/v1/runs/not-a-uuid", json={})
 
     paths = schema.json()["paths"]
-    methods = {
-        method for path, item in paths.items() if path.startswith("/api/v1/runs") for method in item
-    }
-    assert methods == {"get"}
+    run_paths = {path: set(item) for path, item in paths.items() if path.startswith("/api/v1/runs")}
+    # CF-041 reads plus the explicit CF-044 control posts; there is no generic
+    # create/update route on the collection.
+    assert {method for methods in run_paths.values() for method in methods} == {"get", "post"}
+    assert run_paths["/api/v1/runs"] == {"get"}
+    for suffix in ("retry-preview", "retry", "cancel", "reconcile-preview"):
+        assert run_paths[f"/api/v1/runs/{{run_id}}/{suffix}"] == {"post"}
     assert post.status_code == 405
     assert patch.status_code == 405

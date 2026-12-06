@@ -70,6 +70,69 @@ def classify_http_status(status_code: int) -> OperationErrorClass:
     return OperationErrorClass.UNKNOWN
 
 
+#: Stable, provider-neutral error-code prefixes understood by
+#: :func:`classify_error_code`. Adapters translate their own codes into these
+#: prefixes; an unrecognised code stays ``UNKNOWN`` so it cannot auto-retry.
+_ERROR_CODE_CLASSES: tuple[tuple[tuple[str, ...], OperationErrorClass], ...] = (
+    (
+        (
+            "timeout",
+            "timed_out",
+            "outcome_unknown",
+            "ambiguous",
+            "lost_response",
+            "unknown",
+        ),
+        OperationErrorClass.UNKNOWN,
+    ),
+    (
+        (
+            "connection",
+            "rate_limited",
+            "rate_limit",
+            "throttled",
+            "server_error",
+            "unavailable",
+            "transient",
+        ),
+        OperationErrorClass.TRANSIENT,
+    ),
+    (
+        (
+            "invalid",
+            "validation",
+            "rejected",
+            "unauthorized",
+            "forbidden",
+            "permission",
+            "revoked",
+            "policy",
+            "unsupported",
+            "permanent",
+        ),
+        OperationErrorClass.PERMANENT,
+    ),
+)
+
+
+def classify_error_code(error_code: str | None) -> OperationErrorClass:
+    """Classify a bounded runtime error code by its stable prefix.
+
+    Matching is case-insensitive and prefix-based so ``rate_limited.429`` and
+    ``server_error`` both map to ``TRANSIENT``. Unknown or missing codes are
+    ``UNKNOWN``: the conservative default that forbids a blind retry.
+    """
+    if error_code is None:
+        return OperationErrorClass.UNKNOWN
+    normalized = error_code.strip().lower()
+    if not normalized:
+        return OperationErrorClass.UNKNOWN
+    for prefixes, error_class in _ERROR_CODE_CLASSES:
+        if any(normalized.startswith(prefix) for prefix in prefixes):
+            return error_class
+    return OperationErrorClass.UNKNOWN
+
+
 def classify_exception(exc: BaseException) -> OperationErrorClass:
     """Classify a provider exception without importing a vendor SDK."""
     if isinstance(exc, ProviderTimeoutError):

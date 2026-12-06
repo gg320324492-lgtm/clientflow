@@ -1,0 +1,66 @@
+name: Feature request
+description: Propose a product or engineering capability
+title: "[Feature] "
+labels: ["type:feature"]
+body:
+  - type: input
+    id: cf-id
+    attributes:
+      label: CF-ID
+      description: Existing backlog identifier, if one applies.
+      placeholder: CF-000
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: User / business problem
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed outcome
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Explicit non-goals
+      description: State what this request deliberately does not cover.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: data-impact
+    attributes:
+      label: Data / API / state impact
+    validations:
+      required: true
+  - type: textarea
+    id: security-privacy
+    attributes:
+      label: Security and privacy implications
+      description: Tenant isolation, authorization, PII handled, retention, logging.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and required owner approvals
+    validations:
+      required: true

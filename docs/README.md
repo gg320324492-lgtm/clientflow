@@ -1,0 +1,41 @@
+# ClientFlow Documentation Index
+
+All documentation for the ClientFlow project. The specification under `specs/` is **normative and immutable**; everything else is working documentation.
+
+## Structure
+
+| Path | Purpose | Authority |
+|---|---|---|
+| `specs/v0.2.1/` | Approved product/UX/architecture/security/QA specification | **Normative** — do not edit in place |
+| `plans/` | Master execution plan, roadmap and milestone plans | Working |
+| `reviews/` | Audit, review and evidence reports (CF-001, CF-002, CF-003) | Evidence |
+| `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
+| `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
+| `engineering/` | Stack recommendation, issue index, CI baseline plan, milestone dependencies | Working |
+
+## Read order for a new contributor
+
+1. [`../README.md`](../README.md) — what ClientFlow is and is not.
+2. [`specs/README.md`](specs/README.md) — what the specification covers.
+3. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
+4. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
+5. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
+6. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
+
+## Document status legend
+
+| Status | Meaning |
+|---|---|
+| **Normative** | Approved baseline. Changes require a versioned change proposal. |
+| **Proposed** | Recommendation awaiting owner approval. Not binding. |
+| **Accepted** | Approved by the owner and recorded in `decisions/`. |
+| **Draft** | Work in progress, not authoritative. |
+| **Evidence** | Captured output of a real inspection or command run. |
+
+## Spec versioning
+
+- Current baseline: **V0.2.1** (2026-12-06).
+- V0.1 and V0.2 are superseded but are retained by the handoff package owners; V0.2.1 is the only version imported here.
+- Any normative change creates V0.2.2 or later, with a changelog entry and a change note.
+
+See [`specs/README.md`](specs/README.md) for the file manifest and hash verification procedure.

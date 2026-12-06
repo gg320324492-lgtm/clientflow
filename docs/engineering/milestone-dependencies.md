@@ -1,0 +1,25 @@
+# Milestone Dependencies
+
+| Milestone | Name | Key work | Depends on | Current state |
+|---|---|---|---|---|
+| M0 | Repo & Engineering Readiness | Repository bootstrap, CF-001 audit, CF-002 ADR proposal, CF-003 CI plan | None | **Authorized now** |
+| M1 | Tenant Foundation | Auth/session, tenant context, membership, roles, migrations | M0 + explicit Phase 1 Exit | Blocked |
+| M2 | Durable Lead Intake | Webhook endpoint, source event, outbox, Contact/Lead semantics | M1 | Blocked |
+| M3a | CRM Feasibility & Contract | Sandbox auth/read/test, provider contract, mapping feasibility; no unattended writes | M1/M2 contracts | Blocked |
+| M4 | Workflow Runtime & Operation Ledger | Durable state machine, ExternalOperation, reconciliation, attempts | M1/M2 | Blocked |
+| M3b | Safe CRM Writes | CRM upsert and ExternalRecordMapping through completed runtime/ledger | M3a + M4 | Blocked; must not precede M4 |
+| M5 | AI Qualification | Extraction, deterministic rules, human review, evaluation | M2 + M4 | Blocked |
+| M6 | Safe Communication | Permission evidence, suppression, provider webhooks, unsubscribe, send-time gate | M2 + M4 + provider/legal decisions | Blocked |
+| M7 | P0 Product UI | Dashboard, inbox, detail, review, activity, integrations | Stable APIs from M1–M6 | Blocked |
+| M8 | Assistant & Limited Workflow Editor | Safe proposals, allowlist, typed nodes | M4 + M7 | Blocked |
+| M9 | Pilot Release | Deployment, monitoring, restore, support, controlled pilot | M3b + M5 + M6 + M7 + owner approval | Blocked |
+
+## Critical ordering rule
+
+CRM provider feasibility (M3a) may be researched early, but CRM write integration (M3b) **must not start** before M4's operation ledger and reconciliation are accepted.
+
+M4 is a prerequisite for every safe external side effect. Never invert this dependency.
+
+## Why the ordering matters
+
+M3b writes to a customer's CRM. Without the operation ledger (CF-034) and reconciliation semantics, a timeout after a remote commit would be indistinguishable from a failure, and a retry could duplicate a CRM record. The specification treats `outcome_unknown` as a first-class state for exactly this reason.

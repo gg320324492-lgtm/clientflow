@@ -1,0 +1,53 @@
+name: Engineering task or spike
+description: Bounded engineering work, audit or technical spike
+title: "[Task] "
+labels: ["type:spike"]
+body:
+  - type: input
+    id: cf-id
+    attributes:
+      label: CF-ID
+      placeholder: CF-000
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence to inspect
+      description: Paths, documents, provider docs, endpoints or commands.
+    validations:
+      required: true
+  - type: dropdown
+    id: authorization
+    attributes:
+      label: Authorization
+      options:
+        - Read-only (no code or config changes)
+        - Change authorized (bounded implementation)
+    validations:
+      required: true
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: blockers
+    attributes:
+      label: Blockers and stop conditions
+      description: Approval gates, missing provider access, open decisions.
+    validations:
+      required: true

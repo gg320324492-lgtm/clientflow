@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a defect in ClientFlow
+title: "[Bug] "
+labels: ["type:bug"]
+body:
+  - type: input
+    id: cf-id
+    attributes:
+      label: CF-ID
+      description: Existing backlog identifier, if one applies (e.g. CF-023).
+      placeholder: CF-000
+    validations:
+      required: false
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing the defect.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment / runtime version
+      placeholder: e.g. local, commit SHA, browser or Python/Node version
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Remove secrets, tokens, personal data and real lead/contact records before pasting.
+    validations:
+      required: false
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - "S1 — data loss, cross-tenant leak or unsafe external side effect"
+        - "S2 — major workflow blocked"
+        - "S3 — degraded but workable"
+        - "S4 — cosmetic"
+    validations:
+      required: true
+  - type: textarea
+    id: security-impact
+    attributes:
+      label: Tenant / security impact
+      description: Could this affect tenant isolation, authorization, audit integrity or external side effects?
+    validations:
+      required: true

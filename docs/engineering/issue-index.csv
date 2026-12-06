@@ -1,7 +1,7 @@
 cf_id,github_issue_number,github_issue_url,title,epic,milestone,priority,status,blocked_by
-CF-001,1,https://github.com/gg320324492-lgtm/clientflow/issues/1,Audit existing repository and runtime,E00,M0,P0,ready,
-CF-002,2,https://github.com/gg320324492-lgtm/clientflow/issues/2,Confirm stack and ADRs,E00,M0,P0,ready,CF-001
-CF-003,3,https://github.com/gg320324492-lgtm/clientflow/issues/3,Establish CI baseline,E00,M0,P0,ready,"CF-001, CF-002"
+CF-001,1,https://github.com/gg320324492-lgtm/clientflow/issues/1,Audit existing repository and runtime,E00,M0,P0,completed,
+CF-002,2,https://github.com/gg320324492-lgtm/clientflow/issues/2,Confirm stack and ADRs,E00,M0,P0,needs-review,CF-001
+CF-003,3,https://github.com/gg320324492-lgtm/clientflow/issues/3,Establish CI baseline,E00,M0,P0,needs-review,"CF-001, CF-002"
 CF-010,4,https://github.com/gg320324492-lgtm/clientflow/issues/4,Workspace and membership schema,E01,M1,P0,blocked,M0 / Phase 1 Exit
 CF-011,5,https://github.com/gg320324492-lgtm/clientflow/issues/5,Authentication/session integration,E01,M1,P0,blocked,CF-010; OD-04
 CF-012,6,https://github.com/gg320324492-lgtm/clientflow/issues/6,Server-derived tenant context,E01,M1,P0,blocked,"CF-010, CF-011"

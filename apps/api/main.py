@@ -17,6 +17,7 @@ from apps.api.routers import (
     onboarding,
     operations,
     runs,
+    runtime,
     tenant,
     webhook_endpoints,
     webhooks,
@@ -143,6 +144,7 @@ def create_app(
     app.include_router(operations.router)
     app.include_router(workflows.router)
     app.include_router(runs.router)
+    app.include_router(runtime.router)
     app.include_router(onboarding.router)
     return app
 

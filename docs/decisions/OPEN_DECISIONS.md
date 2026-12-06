@@ -39,6 +39,7 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 |---|---|---|---|
 | — | RLS as defense in depth | ADR-105; application scoping first, RLS not enabled in M1 | Deferred (owner decision 2026-12-06) |
 | — | Branch protection strictness | `main-protection` ruleset kept (PR, no force-push/deletion) | Approved by decision record §2(8) |
+| — | Stage 1 CI required checks | Python quality and Database/integration jobs promoted to required checks on `main` | Approved by owner 2026-12-06 |
 
 ## Rule for new decisions
 

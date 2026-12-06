@@ -134,7 +134,7 @@ The original frontend-inclusive draft remains in [`ci-drafts/`](ci-drafts/) as t
 | 3 | Activate Stage 0 workflows | **Done via PR #87** — four jobs green on PR and `main`; required-check enforcement pending |
 | 4 | M1 scaffolding adds manifests/scripts | Every Stage 1 command exists and runs locally |
 | 5 | Activate Stage 1 jobs incrementally | **Python/DB jobs activated non-blocking via CF-122**; promotion to required is an Owner decision |
-| 6 | Enable required status checks on `main` | Merge blocked on failure |
+| 6 | Enable required status checks on `main` | **Done 2026-12-06** — Stage 1 Python and Database checks added to `main-protection`; merge blocked on failure and branch must be up to date |
 | 7 | Add Stage 1.16/1.17 gates at M5/M7 | Nightly green; release gate recorded |
 
 Branch protection target (after activation):

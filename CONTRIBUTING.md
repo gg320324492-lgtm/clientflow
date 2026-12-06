@@ -11,6 +11,16 @@
 
 Only M0 work (repository setup, engineering readiness) is authorized. Product implementation issues are `status:blocked` with the reason `Waiting for explicit Phase 1 Exit approval`.
 
+## Agent task protocol
+
+All development work — including every subtask and every separate dimension — is proposed as a **task card** by the main window and started by the owner. Every card begins with a task-type header, for example:
+
+```markdown
+## Task type: CODE_DEVELOPMENT
+```
+
+Task types (`CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA`, `READ_ONLY_AUDIT`, `REVIEW`, `RESEARCH`, `DOCUMENTATION`, `DATA_EVAL`, `SECURITY_PRIVACY`), the card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one task type and one outcome.
+
 ## Branches
 
 - Feature: `feat/CF-###-short-name`

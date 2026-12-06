@@ -19,6 +19,7 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 1. [`../README.md`](../README.md) — what ClientFlow is and is not.
 2. [`plans/roadmap.md`](plans/roadmap.md) — milestones and the directories each one introduces.
 3. [`engineering/repository-structure.md`](engineering/repository-structure.md) — directory levels and placement rules.
+4. [`engineering/agent-task-protocol.md`](engineering/agent-task-protocol.md) — task cards and task types.
 4. [`specs/README.md`](specs/README.md) — what the specification covers.
 5. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
 6. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.

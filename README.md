@@ -131,6 +131,10 @@ All milestones after M0 are **blocked** pending explicit Phase 1 Exit approval. 
 
 The implementation stack is **not yet approved**. Candidates are recorded as *Proposed* ADRs in [`docs/adr/`](docs/adr/); nothing in this repository installs, pins or ships a runtime yet. Do not assume a framework, provider or deployment target until the corresponding decision is marked *Accepted* in [`docs/decisions/`](docs/decisions/).
 
+## Work protocol
+
+Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension, and a task agent executes a single card. Every card begins with a task-type header such as `## Task type: CODE_DEVELOPMENT`; read-only, review, UI, API, testing, CI, research, documentation, data-evaluation and security tasks have separate types and write scopes. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
+
 ## Contributing
 
 All work links to a GitHub issue using its `CF-*` identifier. Pull requests must state tests actually run, security/tenant impact, migration/rollback notes and known limitations. See [CONTRIBUTING.md](CONTRIBUTING.md).

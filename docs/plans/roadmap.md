@@ -4,7 +4,7 @@
 - **Date:** 2026-12-06
 - **Source of truth:** `docs/specs/v0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md`
 - **Structure rules:** [`docs/engineering/repository-structure.md`](../engineering/repository-structure.md)
-- **Authorization:** M1 completed and accepted 2026-12-06; **M2 authorized**. M3a–M9 remain blocked behind their milestone gates.
+- **Authorization:** M1 and M2 completed and accepted 2026-12-06; **M3a–M9 remain blocked** behind their milestone gates.
 
 > This roadmap adds one thing the normative roadmap does not: **which directory levels appear at which milestone**. It does not change milestone scope, ordering or gates.
 

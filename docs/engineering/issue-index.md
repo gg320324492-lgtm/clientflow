@@ -19,9 +19,9 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-014 | [#8](https://github.com/gg320324492-lgtm/clientflow/issues/8) | E01 | M1 | P0 | completed | —|
 | CF-020 | [#9](https://github.com/gg320324492-lgtm/clientflow/issues/9) | E02 | M2 | P0 | completed | M1 |
 | CF-021 | [#10](https://github.com/gg320324492-lgtm/clientflow/issues/10) | E02 | M2 | P0 | completed | CF-020 |
-| CF-022 | [#11](https://github.com/gg320324492-lgtm/clientflow/issues/11) | E02 | M2 | P0 | ready | CF-021 |
-| CF-023 | [#12](https://github.com/gg320324492-lgtm/clientflow/issues/12) | E02 | M2 | P0 | ready | CF-021, CF-022 |
-| CF-024 | [#13](https://github.com/gg320324492-lgtm/clientflow/issues/13) | E02 | M2 | P0 | ready | CF-020 |
+| CF-022 | [#11](https://github.com/gg320324492-lgtm/clientflow/issues/11) | E02 | M2 | P0 | completed | CF-021 |
+| CF-023 | [#12](https://github.com/gg320324492-lgtm/clientflow/issues/12) | E02 | M2 | P0 | completed | CF-021, CF-022 |
+| CF-024 | [#13](https://github.com/gg320324492-lgtm/clientflow/issues/13) | E02 | M2 | P0 | completed | CF-020 |
 | CF-030 | [#14](https://github.com/gg320324492-lgtm/clientflow/issues/14) | E03 | M3a | P0 | blocked | M1, M2 |
 | CF-031 | [#15](https://github.com/gg320324492-lgtm/clientflow/issues/15) | E03 | M3a | P0 | blocked | CF-030; OD-01 |
 | CF-032 | [#16](https://github.com/gg320324492-lgtm/clientflow/issues/16) | E03 | M3a | P0 | blocked | CF-030, CF-031 |
@@ -66,7 +66,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-102 | [#55](https://github.com/gg320324492-lgtm/clientflow/issues/55) | E10 | M9 | P0 | blocked | CF-100 |
 | CF-103 | [#56](https://github.com/gg320324492-lgtm/clientflow/issues/56) | E10 | M9 | P0 | blocked | CF-100 |
 | CF-104 | [#57](https://github.com/gg320324492-lgtm/clientflow/issues/57) | E10 | M9 | P0 | blocked | CF-101, CF-102 |
-| CF-105 | [#58](https://github.com/gg320324492-lgtm/clientflow/issues/58) | E02 | M2 | P0 | ready | M1 |
+| CF-105 | [#58](https://github.com/gg320324492-lgtm/clientflow/issues/58) | E02 | M2 | P0 | completed | M1 |
 | CF-106 | [#59](https://github.com/gg320324492-lgtm/clientflow/issues/59) | E07 | M7 | P0 | blocked | CF-024, CF-045 |
 | CF-107 | [#60](https://github.com/gg320324492-lgtm/clientflow/issues/60) | E06 | M6 | P0 | blocked | CF-060, CF-061 |
 | CF-108 | [#61](https://github.com/gg320324492-lgtm/clientflow/issues/61) | E06 | M6 | P0 | blocked | CF-061, CF-063 |
@@ -80,7 +80,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | blocked | CF-055 |
 | CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | blocked | CF-062; OD-03 |
-| CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | ready | CF-021, CF-022 |
+| CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | completed | CF-021, CF-022 |
 | CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
 | CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | completed | — |
 | CF-122 | [#104](https://github.com/gg320324492-lgtm/clientflow/issues/104) | E00 | M1 | P0 | completed | — |
@@ -104,5 +104,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **75**
-- Ready: **6** (CF-003, CF-022…CF-024, CF-105, CF-119) · completed: **12** (CF-001, CF-002, CF-010…CF-014, CF-020, CF-021, CF-120…CF-122)
+- Ready: **1** (CF-003) · completed: **17** (CF-001, CF-002, CF-010…CF-014, CF-020…CF-024, CF-105, CF-119, CF-120…CF-122)
 - Blocked behind milestone sequencing: **56**

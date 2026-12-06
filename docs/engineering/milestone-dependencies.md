@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | M0 | Repo & Engineering Readiness | Repository bootstrap, CF-001 audit, CF-002 ADR proposal, CF-003 CI plan | None | **Done** |
 | M1 | Tenant Foundation | Auth/session (WorkOS adapter), tenant context, membership, roles, migrations | M0 + Phase 1 Exit | **Done — merged and gates passed (2026-12-06)** |
-| M2 | Durable Lead Intake | Webhook endpoint, source event, outbox, Contact/Lead semantics | M1 | **Authorized — in progress (2026-12-06)** |
+| M2 | Durable Lead Intake | Webhook endpoint, source event, outbox, Contact/Lead semantics | M1 | **Done — merged and gates passed (2026-12-06)** |
 | M3a | CRM Feasibility & Contract | Sandbox auth/read/test, provider contract, mapping feasibility; no unattended writes | M1/M2 contracts | Blocked |
 | M4 | Workflow Runtime & Operation Ledger | Durable state machine, ExternalOperation, reconciliation, attempts | M1/M2 | Blocked |
 | M3b | Safe CRM Writes | CRM upsert and ExternalRecordMapping through completed runtime/ledger | M3a + M4 | Blocked; must not precede M4 |

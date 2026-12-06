@@ -12,13 +12,16 @@ from ``started`` to a terminal result; it never deletes or renumbers one.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.workflows.definitions.models import WorkflowVersion
+from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
@@ -119,6 +122,19 @@ class WorkflowRuntimeRepository(Protocol):
 
     async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
         """Insert one append-only attempt row."""
+        ...
+
+    async def enqueue_retry_job(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        step_run_id: UUID,
+        *,
+        available_at: datetime,
+        correlation_id: str | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        """(Re)schedule the due worker job for a manual step retry."""
         ...
 
     async def commit(self) -> None:
@@ -269,6 +285,62 @@ class SqlWorkflowRuntimeRepository:
 
     async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
         self._session.add(attempt)
+
+    async def enqueue_retry_job(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        step_run_id: UUID,
+        *,
+        available_at: datetime,
+        correlation_id: str | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        """Schedule (or reactivate) the durable execute job for the step.
+
+        The unique ``(tenant, job_type, aggregate_id)`` key makes this
+        idempotent. A terminal row is reset so a later manual retry always has
+        a due job; a ``processing`` row is left alone because a worker owns it.
+        """
+        await self._session.execute(
+            pg_insert(DurableJob)
+            .values(
+                tenant_id=tenant_id,
+                job_type=str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+                aggregate_type="workflow_step",
+                aggregate_id=step_run_id,
+                payload_ref=f"workflow_step:{step_run_id}",
+                status=DurableJobStatus.PENDING,
+                attempts=0,
+                available_at=available_at,
+                correlation_id=correlation_id,
+                request_id=request_id,
+            )
+            .on_conflict_do_nothing(constraint="uq_durable_job_tenant_type_aggregate")
+        )
+        result = await self._session.execute(
+            select(DurableJob)
+            .where(
+                DurableJob.tenant_id == tenant_id,
+                DurableJob.job_type == str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+                DurableJob.aggregate_id == step_run_id,
+            )
+            .with_for_update()
+        )
+        job = result.scalar_one_or_none()
+        if job is None:
+            raise RuntimeError("durable retry job insert did not converge")
+        if job.status in (DurableJobStatus.COMPLETED, DurableJobStatus.FAILED):
+            job.status = DurableJobStatus.PENDING
+            job.attempts = 0
+            job.available_at = available_at
+            job.completed_at = None
+            job.last_error_code = None
+            job.lease_owner = None
+            job.lease_expires_at = None
+            job.correlation_id = correlation_id
+            job.request_id = request_id
+        await self._session.flush()
 
     async def commit(self) -> None:
         await self._session.commit()

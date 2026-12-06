@@ -137,3 +137,41 @@ class ActiveAttemptError(WorkflowRuntimeError):
             f"Step run {step_run_id} has a started attempt; finish it through finish_step_attempt."
         )
         self.step_run_id = step_run_id
+
+
+class RetryNotAllowedError(WorkflowRuntimeError):
+    """A manual retry was requested for a step that is not safely retryable.
+
+    The reason is a stable ``RetryReason`` value so the API can explain the
+    block without exposing provider internals.
+    """
+
+    status_code = 409
+    code = "retry_not_allowed"
+
+    def __init__(self, step_run_id: object, reason: str, detail: str = "") -> None:
+        message = f"Step run {step_run_id} is not retryable: {reason}."
+        if detail:
+            message = f"{message} {detail}"
+        super().__init__(message)
+        self.step_run_id = step_run_id
+        self.reason = reason
+
+
+class CancellationNotAllowedError(WorkflowRuntimeError):
+    """The run or one of its steps cannot be cancelled in its current state."""
+
+    status_code = 409
+    code = "cancellation_not_allowed"
+
+    def __init__(self, run_id: object, state: WorkflowRunState) -> None:
+        super().__init__(f"Workflow run {run_id} in state {state.value} cannot be cancelled.")
+        self.run_id = run_id
+        self.state = state
+
+
+class ReconciliationNotAllowedError(WorkflowRuntimeError):
+    """No linked operation is in a state that reconciliation can resolve."""
+
+    status_code = 409
+    code = "reconciliation_not_allowed"

@@ -77,6 +77,28 @@ class FakeOperationRepository:
             matches = [item for item in matches if item.provider == provider]
         return matches[:limit]
 
+    async def list_for_run(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        return [
+            operation
+            for operation in self.operations
+            if operation.tenant_id == tenant_id and operation.run_id == run_id
+        ]
+
+    async def list_for_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> Sequence[ExternalOperation]:
+        return [
+            operation
+            for operation in self.operations
+            if operation.tenant_id == tenant_id and operation.step_run_id == step_run_id
+        ]
+
     async def list_attempts(
         self, tenant_id: UUID, operation_id: UUID
     ) -> Sequence[ExternalOperationAttempt]:
@@ -224,6 +246,7 @@ class FakeRuntimeRepository:
         self.steps: dict[UUID, WorkflowStepRun] = {}
         self.attempts: dict[UUID, WorkflowStepAttempt] = {}
         self.versions = {version.id: version for version in (versions or ())}
+        self.retry_jobs: list[dict[str, object]] = []
         self.commits = 0
         self.rollbacks = 0
 
@@ -339,6 +362,27 @@ class FakeRuntimeRepository:
     async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
         _ensure_identity(attempt)
         self.attempts[attempt.id] = attempt
+
+    async def enqueue_retry_job(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        step_run_id: UUID,
+        *,
+        available_at: object,
+        correlation_id: str | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        self.retry_jobs.append(
+            {
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "step_run_id": step_run_id,
+                "available_at": available_at,
+                "correlation_id": correlation_id,
+                "request_id": request_id,
+            }
+        )
 
     async def commit(self) -> None:
         self.commits += 1

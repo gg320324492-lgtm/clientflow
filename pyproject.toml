@@ -54,6 +54,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: requires a live PostgreSQL instance",
     "tenant: tenant-isolation checks",
+    "authorization: role and object authorization checks",
     "reliability: fault-injection and resilience checks",
 ]
 pythonpath = ["."]

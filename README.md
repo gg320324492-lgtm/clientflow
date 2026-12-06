@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved and tenant-foundation implementation is beginning. No application code is committed yet; a documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved and tenant-foundation implementation is beginning. The M1 engineering scaffold (API health endpoints, database foundation, Stage 0 CI) is in review; tenant-foundation domain code has not started. A documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 
@@ -68,6 +68,7 @@ These are design constraints taken from the specification, not claims about exis
 | [`docs/reviews/`](docs/reviews/) | Audit and review reports (CF-001/002/003) |
 | [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md) | **Directory levels and placement rules** |
 | [`docs/engineering/`](docs/engineering/) | Stack recommendation, issue index, CI baseline plan |
+| [`docs/engineering/local-development.md`](docs/engineering/local-development.md) | Reproducible local setup, quality commands and migrations |
 | [`docs/adr/`](docs/adr/) | Proposed architecture decision records |
 | [`docs/decisions/`](docs/decisions/) | Owner decision register and approval records |
 | [`docs/handoff/`](docs/handoff/) | Archived handoff authorization and templates |

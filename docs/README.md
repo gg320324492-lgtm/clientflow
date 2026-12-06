@@ -11,7 +11,7 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 | `reviews/` | Audit, review and evidence reports (CF-001, CF-002, CF-003) | Evidence |
 | `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
 | `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
-| `engineering/` | Stack recommendation, issue index, CI baseline plan, milestone dependencies | Working |
+| `engineering/` | Stack recommendation, issue index, CI baseline plan, milestone dependencies, local development guide | Working |
 | `handoff/` | Archived handoff authorization, execution orders and templates | Provenance |
 
 ## Read order for a new contributor
@@ -20,11 +20,12 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 2. [`plans/roadmap.md`](plans/roadmap.md) — milestones and the directories each one introduces.
 3. [`engineering/repository-structure.md`](engineering/repository-structure.md) — directory levels and placement rules.
 4. [`engineering/agent-task-protocol.md`](engineering/agent-task-protocol.md) — task cards and task types.
-4. [`specs/README.md`](specs/README.md) — what the specification covers.
-5. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
-6. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
-7. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
-8. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
+5. [`engineering/local-development.md`](engineering/local-development.md) — reproducible local setup and quality commands.
+6. [`specs/README.md`](specs/README.md) — what the specification covers.
+7. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
+8. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
+9. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
+10. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
 
 ## Directory levels and naming
 

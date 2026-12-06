@@ -50,8 +50,16 @@ async def tenants(
 def _graph(node_id: str = "send") -> dict[str, object]:
     return {
         "schema_version": 1,
-        "nodes": [{"id": node_id, "type": "SendEmail", "version": 1}],
-        "edges": [],
+        "nodes": [
+            {"id": "trigger", "type": "InboundWebhookTrigger", "version": 1},
+            {
+                "id": node_id,
+                "type": "SendEmail",
+                "version": 1,
+                "config": {"template_ref": "welcome", "from_alias_ref": "hello"},
+            },
+        ],
+        "edges": [{"from": "trigger", "to": node_id}],
     }
 
 

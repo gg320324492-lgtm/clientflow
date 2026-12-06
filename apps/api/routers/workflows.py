@@ -7,9 +7,9 @@ Routes are tenant-scoped through the server-derived ``TenantContext``.
   ``workflow:manage`` (Admin+).
 * Publishing a version or rolling back requires ``workflow:publish`` (Owner).
 
-The validate route is a pure dry run: it persists nothing and executes no
-workflow. Nothing in this router runs a workflow, calls a provider or exposes
-credentials.
+The registry route is static typed metadata. The validate route is a pure dry
+run against the registry: it persists nothing and executes no workflow. Nothing
+in this router runs a workflow, calls a provider or exposes credentials.
 """
 
 from __future__ import annotations
@@ -36,6 +36,12 @@ from backend.workflows.definitions.models import (
 )
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from backend.workflows.nodes.registry import (
+    APPROVED_NODE_TYPES,
+    NODE_REGISTRY_VERSION,
+    TRIGGER_NODE_TYPE,
+    iter_node_definitions,
+)
 
 router = APIRouter(prefix="/api/v1/workflows", tags=["workflows"])
 
@@ -135,6 +141,29 @@ class ValidateGraphResponse(BaseModel):
     checksum: str
 
 
+class NodeSchemaSummary(BaseModel):
+    """One approved node type exposed by the read-only registry."""
+
+    type: str
+    version: int
+    role: str
+    editable: bool
+    durability: str
+    side_effect: str
+    description: str
+    config_schema: dict[str, Any]
+    output_schema: dict[str, Any]
+
+
+class NodeRegistryResponse(BaseModel):
+    """Canonical P0/P1 node registry, without any runtime or provider data."""
+
+    registry_version: int
+    trigger_type: str
+    approved_node_types: list[str]
+    nodes: list[NodeSchemaSummary]
+
+
 class RollbackRequest(BaseModel):
     """Point the definition at an earlier published version."""
 
@@ -231,6 +260,42 @@ async def create_workflow(
         graph=payload.graph,
     )
     return await _definition_detail(service, authz.context.tenant_id, definition)
+
+
+@router.get(
+    "/node-registry",
+    response_model=NodeRegistryResponse,
+    summary="Read the canonical typed node registry (read-only)",
+)
+async def get_node_registry(
+    authz: Annotated[AuthorizationService, Depends(require_workflow_read)],
+) -> NodeRegistryResponse:
+    """Return the approved node types and their typed schemas.
+
+    The route is static metadata: it persists nothing, executes no node and
+    exposes no credential. The ``workflow:read`` permission is still enforced so
+    the registry is not anonymously enumerable.
+    """
+    nodes = [
+        NodeSchemaSummary(
+            type=definition.type_value,
+            version=definition.versions[0],
+            role=definition.role.value,
+            editable=definition.editable,
+            durability=definition.durability.value,
+            side_effect=definition.side_effect.value,
+            description=definition.description,
+            config_schema=definition.config_model.model_json_schema(),
+            output_schema=definition.output_model.model_json_schema(),
+        )
+        for definition in iter_node_definitions()
+    ]
+    return NodeRegistryResponse(
+        registry_version=NODE_REGISTRY_VERSION,
+        trigger_type=TRIGGER_NODE_TYPE.value,
+        approved_node_types=[kind.value for kind in APPROVED_NODE_TYPES],
+        nodes=nodes,
+    )
 
 
 @router.get(

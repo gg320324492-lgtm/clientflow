@@ -1,6 +1,7 @@
 # ADR-111: Deployment topology
 
-- Status: **Proposed** (hosting provider deferred — OD-07)
+- Status: **Accepted** (topology) — owner approval 2026-12-06; production hosting deferred (OD-07)
+- **Approval note:** the pilot Docker Compose topology is approved; production hosting and region remain deferred (OD-07).
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-100–CF-104
@@ -64,6 +65,6 @@ Production topology remains **undecided** (OD-07) and no production deployment i
 
 ## Approval record
 
-- Owner: _pending_ (topology and OD-07 hosting)
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

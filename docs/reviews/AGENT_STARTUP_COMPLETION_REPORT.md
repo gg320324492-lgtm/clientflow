@@ -4,6 +4,7 @@
 - **Baseline:** V0.2.1 (2026-12-06)
 - **Scope executed:** M0 — repository bootstrap, specification import, project tracking, CF-001, CF-002, CF-003
 - **Phase 1 Exit recommendation:** **Ready with conditions** (see §8)
+- **Post-submission update (2026-12-06):** Phase 1 Exit **approved**; M1 authorized. See [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md).
 
 ## 1. Repository
 

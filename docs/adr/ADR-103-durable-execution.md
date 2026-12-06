@@ -1,6 +1,7 @@
 # ADR-103: Durable execution — outbox, broker, worker and scheduler
 
-- Status: **Proposed**
+- Status: **Accepted** (architecture) — owner approval 2026-12-06; worker framework deferred to M4 (OD-14)
+- **Approval note:** the outbox/ledger architecture is approved; worker-framework selection stays deferred to a bounded M4 spike (OD-14).
 - Date: 2026-12-06
 - Decision owner: Project owner (architecture); worker framework may be delegated to Engineering (OD-14)
 - Related issues: CF-002, CF-022, CF-034, CF-040–CF-045, CF-110, CF-113
@@ -71,6 +72,6 @@ Adopt option 1. Concrete rules:
 
 ## Approval record
 
-- Owner: _pending_
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

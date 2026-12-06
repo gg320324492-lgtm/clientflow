@@ -10,10 +10,10 @@ Legend: Statuses: **ready** = authorized and unblocked · **blocked** = `Waiting
 | CF-ID | Issue | Epic | Milestone | Priority | Status | Blocked by |
 |---|---|---|---|---|---|---|
 | CF-001 | [#1](https://github.com/gg320324492-lgtm/clientflow/issues/1) | E00 | M0 | P0 | completed | — |
-| CF-002 | [#2](https://github.com/gg320324492-lgtm/clientflow/issues/2) | E00 | M0 | P0 | needs-review | CF-001 |
-| CF-003 | [#3](https://github.com/gg320324492-lgtm/clientflow/issues/3) | E00 | M0 | P0 | needs-review | CF-001, CF-002 |
-| CF-010 | [#4](https://github.com/gg320324492-lgtm/clientflow/issues/4) | E01 | M1 | P0 | blocked | M0 / Phase 1 Exit |
-| CF-011 | [#5](https://github.com/gg320324492-lgtm/clientflow/issues/5) | E01 | M1 | P0 | blocked | CF-010; OD-04 |
+| CF-002 | [#2](https://github.com/gg320324492-lgtm/clientflow/issues/2) | E00 | M0 | P0 | completed | — |
+| CF-003 | [#3](https://github.com/gg320324492-lgtm/clientflow/issues/3) | E00 | M0 | P0 | ready | — |
+| CF-010 | [#4](https://github.com/gg320324492-lgtm/clientflow/issues/4) | E01 | M1 | P0 | ready | — |
+| CF-011 | [#5](https://github.com/gg320324492-lgtm/clientflow/issues/5) | E01 | M1 | P0 | blocked | CF-010 |
 | CF-012 | [#6](https://github.com/gg320324492-lgtm/clientflow/issues/6) | E01 | M1 | P0 | blocked | CF-010, CF-011 |
 | CF-013 | [#7](https://github.com/gg320324492-lgtm/clientflow/issues/7) | E01 | M1 | P0 | blocked | CF-012 |
 | CF-014 | [#8](https://github.com/gg320324492-lgtm/clientflow/issues/8) | E01 | M1 | P0 | blocked | CF-012, CF-013 |
@@ -81,7 +81,8 @@ Legend: Statuses: **ready** = authorized and unblocked · **blocked** = `Waiting
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | blocked | CF-055 |
 | CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | blocked | CF-062; OD-03 |
 | CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | blocked | CF-021, CF-022 |
-| CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | ready | — |
+| CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
+| CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | ready | — |
 
 ## Epic map
 
@@ -101,6 +102,6 @@ Legend: Statuses: **ready** = authorized and unblocked · **blocked** = `Waiting
 
 ## Totals
 
-- Issues: **73**
-- Ready: **1** (CF-120) · needs review: **2** (CF-002, CF-003) · completed: **1** (CF-001)
-- Blocked pending Phase 1 Exit: **69**
+- Issues: **74**
+- Ready: **3** (CF-003, CF-010, CF-121) · completed: **3** (CF-001, CF-002, CF-120)
+- Blocked behind milestone sequencing: **68**

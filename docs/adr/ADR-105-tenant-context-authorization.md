@@ -1,6 +1,6 @@
 # ADR-105: Tenant context and authorization enforcement
 
-- Status: **Proposed**
+- Status: **Accepted** — owner approval 2026-12-06 (OD-11/OD-12; see decision record)
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-010, CF-012, CF-013, CF-014
@@ -67,6 +67,6 @@ This ADR **is** the tenant-isolation control. The cross-tenant suite (CF-014) mu
 
 ## Approval record
 
-- Owner: _pending_
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

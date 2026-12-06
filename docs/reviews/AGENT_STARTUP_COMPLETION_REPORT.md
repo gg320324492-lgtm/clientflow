@@ -21,7 +21,7 @@
 
 | Item | Value |
 |---|---|
-| Version | V0.2.1 (21 documents + changelog + `SHA256SUMS.txt` = 23 files) |
+| Version | V0.2.1 (22 documents + `SHA256SUMS.txt` = 23 files) |
 | Import path | `docs/specs/v0.2.1/` |
 | SHA-256 verification | **22/22 OK** via `sha256sum -c SHA256SUMS.txt` |
 | Handoff package verification | **45/45 files** match `PACKAGE_MANIFEST.json` (size + SHA-256) |

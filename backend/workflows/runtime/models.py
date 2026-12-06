@@ -92,6 +92,20 @@ class WorkflowStepAttemptState(StrEnum):
     CANCELLED = "cancelled"
 
 
+class ActionProposalStatus(StrEnum):
+    """Lifecycle of a short-lived, single-use confirmation proposal.
+
+    ``proposed`` is the only state in which a confirmation token can be
+    redeemed. ``confirmed``, ``cancelled`` and ``expired`` are terminal for
+    this proposal; a new user action creates a new proposal.
+    """
+
+    PROPOSED = "proposed"
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+
+
 def _enum_values(enum_type: type[PyEnum]) -> list[str]:
     """Persist lowercase values rather than Python member names."""
     return [member.value for member in enum_type]
@@ -100,6 +114,7 @@ def _enum_values(enum_type: type[PyEnum]) -> list[str]:
 _RUN_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowRunState)
 _STEP_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepRunState)
 _ATTEMPT_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepAttemptState)
+_PROPOSAL_STATUS_LIST = ", ".join(f"'{state.value}'" for state in ActionProposalStatus)
 
 _TERMINAL_RUN_STATE_LIST = ", ".join(
     f"'{state.value}'"
@@ -369,6 +384,94 @@ class WorkflowStepAttempt(Base):
     safe_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     input_summary_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     output_summary_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ActionProposal(Base):
+    """A short-lived, single-use confirmation for one privileged action.
+
+    CF-110 persists the confirmation step that CF-044 previously kept only in
+    the request body. The row stores a *hash* of the one-time token, never the
+    token itself; the plaintext value is returned exactly once by the propose
+    route. Confirmation re-reads the current run/step/ledger state and only
+    then appends a new attempt.
+
+    ``target_id`` is the workflow step run for the ``workflow_step.retry``
+    action. The composite ``(tenant_id, target_id)`` foreign key makes a
+    cross-tenant target impossible at the database level.
+    """
+
+    __tablename__ = "action_proposal"
+    __table_args__ = (
+        # Expected lookup key for a follow-up confirmation by id.
+        UniqueConstraint("tenant_id", "id", name="uq_action_proposal_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_id"],
+            ["workflow_step_run.tenant_id", "workflow_step_run.id"],
+            name="fk_action_proposal_target_step_run",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_membership_id"],
+            ["membership.tenant_id", "membership.id"],
+            name="fk_action_proposal_actor_membership",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(f"status IN ({_PROPOSAL_STATUS_LIST})", name="status_valid"),
+        CheckConstraint("action_type <> ''", name="action_type_present"),
+        CheckConstraint("target_type <> ''", name="target_type_present"),
+        CheckConstraint("payload_fingerprint <> ''", name="payload_fingerprint_present"),
+        CheckConstraint(
+            "status <> 'proposed' OR confirmation_token_hash IS NOT NULL",
+            name="proposed_requires_token_hash",
+        ),
+        CheckConstraint("expires_at > created_at", name="expires_after_created"),
+        Index(
+            "ix_action_proposal_tenant_status_expires",
+            "tenant_id",
+            "status",
+            "expires_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_membership_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    scope_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    payload_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[ActionProposalStatus] = mapped_column(
+        Enum(
+            ActionProposalStatus,
+            native_enum=False,
+            length=24,
+            values_callable=_enum_values,
+            validate_strings=True,
+            create_constraint=False,
+        ),
+        nullable=False,
+        default=ActionProposalStatus.PROPOSED,
+        server_default=ActionProposalStatus.PROPOSED.value,
+    )
+    confirmation_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    confirmed_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

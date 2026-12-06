@@ -152,6 +152,8 @@ class Membership(Base):
     __tablename__ = "membership"
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id", name="uq_membership_tenant_user"),
+        # Composite key target for tenant-aware foreign keys added by CF-020.
+        UniqueConstraint("tenant_id", "id", name="uq_membership_tenant_id_id"),
         CheckConstraint("role IN ('owner', 'admin', 'operator', 'viewer')", name="role_valid"),
         CheckConstraint("status IN ('invited', 'active', 'suspended')", name="status_valid"),
         Index("ix_membership_user_id", "user_id"),

@@ -19,6 +19,7 @@ from apps.api.routers import (
     tenant,
     webhook_endpoints,
     webhooks,
+    workflows,
 )
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
@@ -32,6 +33,7 @@ from backend.shared.database.engine import (
     create_session_factory,
 )
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
+from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
 
 API_VERSION = "0.1.0"
@@ -121,6 +123,10 @@ def create_app(
         OperationLedgerError,
         operations.operation_ledger_problem_handler,
     )
+    app.add_exception_handler(
+        WorkflowDefinitionError,
+        workflows.workflow_problem_handler,
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
@@ -129,6 +135,7 @@ def create_app(
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
     app.include_router(operations.router)
+    app.include_router(workflows.router)
     app.include_router(onboarding.router)
     return app
 

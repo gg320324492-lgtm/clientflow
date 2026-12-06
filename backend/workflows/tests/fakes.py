@@ -1,16 +1,22 @@
-"""In-memory ledger repository and provider port for unit tests.
+"""In-memory ledger and workflow repositories for unit tests.
 
-The fake repository mirrors the SQL repository's tenant scoping and append-only
-attempt semantics without a database. It is deliberately small: if a service
-test passes here but fails against PostgreSQL, the integration test should say
-why.
+The fakes mirror the SQL repositories' tenant scoping and append-only
+semantics without a database. They are deliberately small: if a service test
+passes here but fails against PostgreSQL, the integration test should say why.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from uuid import UUID
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
+from backend.workflows.definitions.models import (
+    WorkflowDefinition,
+    WorkflowDefinitionAudit,
+    WorkflowDefinitionStatus,
+    WorkflowVersion,
+)
 from backend.workflows.operations.models import (
     ExternalOperation,
     ExternalOperationAttempt,
@@ -95,3 +101,121 @@ class FakeOperationRepository:
 
     async def rollback(self) -> None:
         self.rollbacks += 1
+
+
+class FakeWorkflowRepository:
+    """In-memory implementation of the workflow definition repository protocol.
+
+    Rows get their ids and timestamps when staged, mirroring a flush. Reads are
+    tenant-scoped exactly like the SQL repository.
+    """
+
+    def __init__(self) -> None:
+        self.definitions: dict[UUID, WorkflowDefinition] = {}
+        self.versions: dict[UUID, WorkflowVersion] = {}
+        self.audits: list[WorkflowDefinitionAudit] = []
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def get_definition(
+        self, tenant_id: UUID, workflow_id: UUID, *, for_update: bool = False
+    ) -> WorkflowDefinition | None:
+        definition = self.definitions.get(workflow_id)
+        if definition is None or definition.tenant_id != tenant_id:
+            return None
+        return definition
+
+    async def get_definition_by_key(self, tenant_id: UUID, key: str) -> WorkflowDefinition | None:
+        return next(
+            (
+                definition
+                for definition in self.definitions.values()
+                if definition.tenant_id == tenant_id and definition.key == key
+            ),
+            None,
+        )
+
+    async def list_definitions(
+        self,
+        tenant_id: UUID,
+        *,
+        status: WorkflowDefinitionStatus | None = None,
+        limit: int = 50,
+    ) -> list[WorkflowDefinition]:
+        matches = [
+            definition
+            for definition in self.definitions.values()
+            if definition.tenant_id == tenant_id and (status is None or definition.status == status)
+        ]
+        return matches[:limit]
+
+    async def list_versions(self, tenant_id: UUID, workflow_id: UUID) -> list[WorkflowVersion]:
+        return sorted(
+            (
+                version
+                for version in self.versions.values()
+                if version.tenant_id == tenant_id and version.workflow_id == workflow_id
+            ),
+            key=lambda version: version.version_number,
+        )
+
+    async def get_version(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        version_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowVersion | None:
+        version = self.versions.get(version_id)
+        if version is None or version.tenant_id != tenant_id or version.workflow_id != workflow_id:
+            return None
+        return version
+
+    async def get_version_by_number(
+        self, tenant_id: UUID, workflow_id: UUID, version_number: int
+    ) -> WorkflowVersion | None:
+        return next(
+            (
+                version
+                for version in self.versions.values()
+                if version.tenant_id == tenant_id
+                and version.workflow_id == workflow_id
+                and version.version_number == version_number
+            ),
+            None,
+        )
+
+    async def latest_version(self, tenant_id: UUID, workflow_id: UUID) -> WorkflowVersion | None:
+        versions = await self.list_versions(tenant_id, workflow_id)
+        return versions[-1] if versions else None
+
+    async def add_definition(self, definition: WorkflowDefinition) -> None:
+        _ensure_identity(definition)
+        self.definitions[definition.id] = definition
+
+    async def add_version(self, version: WorkflowVersion) -> None:
+        _ensure_identity(version)
+        self.versions[version.id] = version
+
+    async def add_audit(self, audit: WorkflowDefinitionAudit) -> None:
+        _ensure_identity(audit)
+        self.audits.append(audit)
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1
+
+
+def _ensure_identity(row: object) -> None:
+    if getattr(row, "id", None) is None:
+        row.id = uuid4()  # type: ignore[attr-defined]
+    if isinstance(row, (WorkflowDefinition, WorkflowVersion)):
+        if getattr(row, "created_at", None) is None:
+            row.created_at = datetime.now(UTC)
+        if isinstance(row, WorkflowDefinition) and row.updated_at is None:
+            row.updated_at = datetime.now(UTC)
+    if isinstance(row, WorkflowDefinitionAudit) and row.occurred_at is None:
+        row.occurred_at = datetime.now(UTC)

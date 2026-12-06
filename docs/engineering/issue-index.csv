@@ -14,7 +14,7 @@ CF-023,12,https://github.com/gg320324492-lgtm/clientflow/issues/12,Event idempot
 CF-024,13,https://github.com/gg320324492-lgtm/clientflow/issues/13,Lead inbox API,E02,M2,P0,completed,
 CF-030,14,https://github.com/gg320324492-lgtm/clientflow/issues/14,Provider-neutral CRM contract,E03,M3a,P0,ready,
 CF-031,15,https://github.com/gg320324492-lgtm/clientflow/issues/15,GoHighLevel sandbox feasibility spike,E03,M3a,P0,blocked,CF-030
-CF-032,16,https://github.com/gg320324492-lgtm/clientflow/issues/16,Secure HighLevel connection storage,E03,M3a,P0,blocked,"CF-030, CF-031"
+CF-032,16,https://github.com/gg320324492-lgtm/clientflow/issues/16,Secure HighLevel connection storage,E03,M3a,P0,ready,
 CF-033,17,https://github.com/gg320324492-lgtm/clientflow/issues/17,Contact upsert and field mapping,E03,M3b,P0,blocked,"CF-032, CF-034; M4"
 CF-034,18,https://github.com/gg320324492-lgtm/clientflow/issues/18,External operation ledger and reconciliation,E04,M4,P0,blocked,M2
 CF-040,19,https://github.com/gg320324492-lgtm/clientflow/issues/19,Workflow definition/version model,E04,M4,P0,blocked,"M1, M2"

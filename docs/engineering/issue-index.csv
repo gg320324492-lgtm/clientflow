@@ -2,11 +2,11 @@ cf_id,github_issue_number,github_issue_url,title,epic,milestone,priority,status,
 CF-001,1,https://github.com/gg320324492-lgtm/clientflow/issues/1,Audit existing repository and runtime,E00,M0,P0,completed,
 CF-002,2,https://github.com/gg320324492-lgtm/clientflow/issues/2,Confirm stack and ADRs,E00,M0,P0,completed,
 CF-003,3,https://github.com/gg320324492-lgtm/clientflow/issues/3,Establish CI baseline,E00,M0,P0,ready,
-CF-010,4,https://github.com/gg320324492-lgtm/clientflow/issues/4,Workspace and membership schema,E01,M1,P0,ready,
-CF-011,5,https://github.com/gg320324492-lgtm/clientflow/issues/5,Authentication/session integration,E01,M1,P0,blocked,CF-010
-CF-012,6,https://github.com/gg320324492-lgtm/clientflow/issues/6,Server-derived tenant context,E01,M1,P0,blocked,"CF-010, CF-011"
-CF-013,7,https://github.com/gg320324492-lgtm/clientflow/issues/7,Role and object authorization,E01,M1,P0,blocked,CF-012
-CF-014,8,https://github.com/gg320324492-lgtm/clientflow/issues/8,Tenant isolation test suite,E01,M1,P0,blocked,"CF-012, CF-013"
+CF-010,4,https://github.com/gg320324492-lgtm/clientflow/issues/4,Workspace and membership schema,E01,M1,P0,completed,
+CF-011,5,https://github.com/gg320324492-lgtm/clientflow/issues/5,Authentication/session integration,E01,M1,P0,completed,
+CF-012,6,https://github.com/gg320324492-lgtm/clientflow/issues/6,Server-derived tenant context,E01,M1,P0,completed,
+CF-013,7,https://github.com/gg320324492-lgtm/clientflow/issues/7,Role and object authorization,E01,M1,P0,completed,
+CF-014,8,https://github.com/gg320324492-lgtm/clientflow/issues/8,Tenant isolation test suite,E01,M1,P0,completed,
 CF-020,9,https://github.com/gg320324492-lgtm/clientflow/issues/9,Canonical Contact and Lead schema,E02,M2,P0,blocked,M1
 CF-021,10,https://github.com/gg320324492-lgtm/clientflow/issues/10,Webhook endpoint and authentication,E02,M2,P0,blocked,CF-020
 CF-022,11,https://github.com/gg320324492-lgtm/clientflow/issues/11,Transactional outbox,E02,M2,P0,blocked,CF-021

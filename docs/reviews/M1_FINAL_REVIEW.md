@@ -105,4 +105,4 @@ M1 contains: no frontend, Lead/CRM business logic, real CRM integration, real em
 
 ## 9. Final status
 
-**Ready with conditions.** The implementation and test evidence for CF-010…CF-014 are complete and independently verified. M1 is not yet accepted because the stacked PRs are unmerged and Stage 1 CI is inactive. After the owner authorizes the ordered merge and the gates are re-run on `main`, M1 can be declared accepted.
+**M1 merge and gates completed (2026-12-06).** All five PRs were merged into `main` in order (#90, #98, #99, #100, #101). The original stacked PRs #95/#96 were closed as superseded by replay PRs. Post-merge gates on `main` `ad7000052423d22939113691de790d913af1438e`: `uv sync --frozen`, `ruff format --check` (134 files), `ruff check`, `mypy apps backend` (47 files), `pytest` (155 passed), and Alembic `downgrade base → upgrade head → check` (head `0004_session_tenant_selection`, no drift). Stage 1 CI remains inactive; this is the only outstanding M1 condition.

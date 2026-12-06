@@ -43,7 +43,7 @@ All architecture decision records for ClientFlow. Specification-level ADRs (ADR-
 
 | Item | ADR | Decision point |
 |---|---|---|
-| Worker framework (Celery vs Dramatiq vs Arq) | ADR-103 | Bounded M4 spike (OD-14) |
+| Worker framework | ADR-103 | **Resolved — PostgreSQL-only dispatcher/scheduler (OD-14)** |
 | GoHighLevel account/auth mode | ADR-106 | M3a (OD-01) |
 | Email provider and sender identity | ADR-106 | M6 (OD-03) |
 | Production hosting and region | ADR-111 | M9 (OD-07) |

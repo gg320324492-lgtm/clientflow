@@ -3,6 +3,7 @@
 - **Status:** Active — owner-requested rule, applies from 2026-12-06 onward
 - **Owner:** Project owner
 - **Applies to:** all project development work, including every subtask and every task dimension
+- **Scope note:** the rule itself is **project-agnostic**. This document records its application to ClientFlow; a standalone generic version is kept by the owner.
 - **Related:** [CONTRIBUTING.md](../../CONTRIBUTING.md) · [Repository structure](repository-structure.md) · [Roadmap](../plans/roadmap.md)
 
 ## 1. Roles

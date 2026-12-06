@@ -31,6 +31,7 @@ from backend.leads.intake.errors import (
     RateLimitedError,
     ReplayedRequestError,
 )
+from backend.leads.intake.idempotency import require_event_identity
 from backend.leads.intake.models import (
     WebhookAuthMode,
     WebhookEndpoint,
@@ -117,10 +118,11 @@ class WebhookIntakeService:
         *,
         headers: Mapping[str, str],
     ) -> str | None:
-        """Extract the configured event identity without enforcing its presence.
+        """Extract the configured event identity, returning ``None`` if absent.
 
-        Presence enforcement and fingerprint/conflict semantics are CF-119 and
-        CF-023. Returning ``None`` here lets those cards own the rejection.
+        The ingress router calls :meth:`require_source_event_identity`, which
+        enforces presence; this method stays a pure extractor for callers that
+        need to inspect the raw value.
         """
         if endpoint.idempotency_mode == WebhookIdempotencyMode.HEADER:
             header_value = headers.get(IDEMPOTENCY_HEADER)
@@ -129,6 +131,20 @@ class WebhookIntakeService:
         if endpoint.idempotency_mode == WebhookIdempotencyMode.PAYLOAD_FIELD:
             return _resolve_path(event.model_dump(mode="json"), endpoint.source_event_id_path)
         return None
+
+    def require_source_event_identity(
+        self,
+        endpoint: WebhookEndpoint,
+        event: InboundEvent,
+        *,
+        headers: Mapping[str, str],
+    ) -> str:
+        """Return the stable source event identity or reject the delivery.
+
+        Missing identities raise ``422 IDEMPOTENCY_KEY_REQUIRED`` and
+        over-long ones are rejected before they can reach storage (CF-023).
+        """
+        return require_event_identity(self.source_event_identity(endpoint, event, headers=headers))
 
     def _authenticate_bearer(
         self,

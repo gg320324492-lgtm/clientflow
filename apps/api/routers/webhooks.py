@@ -1,13 +1,18 @@
-"""Inbound webhook ingress router (CF-021, CF-022).
+"""Inbound webhook ingress router (CF-021, CF-022, CF-023).
 
 ``POST /api/v1/webhooks/inbound/{endpoint_key}`` authenticates a delivery,
 applies timestamp/replay checks and validates the payload schema. CF-022 then
 commits the source event and its outbox row in one transaction; the ``202`` is
 returned only after that durable commit succeeds.
 
-Not implemented here by design: duplicate-delivery/conflict semantics (CF-023),
-lead inbox reads (CF-024), worker execution (M4) and endpoint lifecycle
-management (CF-105).
+CF-023 makes the commit idempotent: a stable source event identity is required
+(``422`` when absent), a repeat with the same fingerprint returns ``200`` with
+the existing event reference, and a changed fingerprint returns ``409`` without
+creating anything. Event deduplication never resolves contacts or merges
+enquiries; those stay separate operations.
+
+Not implemented here by design: lead inbox reads (CF-024), worker execution
+(M4) and endpoint lifecycle management (CF-105).
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api.problems import ApiProblem
@@ -135,6 +140,7 @@ def _require_json_content_type(request: Request) -> None:
 async def receive_inbound_webhook(
     endpoint_key: str,
     request: Request,
+    response: Response,
     repository: Annotated[
         WebhookEndpointRepository,
         Depends(get_webhook_endpoint_repository),
@@ -165,7 +171,7 @@ async def receive_inbound_webhook(
         raw_body = await _read_limited_body(request, settings.webhook_max_payload_bytes)
         service.authenticate(endpoint, raw_body=raw_body, headers=request.headers)
         event = service.parse_payload(raw_body)
-        identity = service.source_event_identity(
+        identity = service.require_source_event_identity(
             endpoint,
             event,
             headers=request.headers,
@@ -190,13 +196,19 @@ async def receive_inbound_webhook(
             detail=exc.detail,
         ) from exc
 
-    response: dict[str, object] = {
-        "status": "accepted",
+    # A replay is a successful duplicate, not a new acceptance: the contract
+    # returns 200 and the existing event reference without side effects.
+    response.status_code = 200 if recorded.duplicate else 202
+    payload: dict[str, object] = {
+        "status": "already_accepted" if recorded.duplicate else "accepted",
+        "duplicate": recorded.duplicate,
         "endpoint_key": endpoint.endpoint_key,
         "event_id": str(recorded.event_id),
     }
-    if identity is not None:
-        response["source_event_id"] = identity
+    if recorded.source_event_id is not None:
+        payload["source_event_id"] = recorded.source_event_id
+    if recorded.lead_id is not None:
+        payload["lead_id"] = str(recorded.lead_id)
     if request_id:
-        response["request_id"] = request_id
-    return response
+        payload["request_id"] = request_id
+    return payload

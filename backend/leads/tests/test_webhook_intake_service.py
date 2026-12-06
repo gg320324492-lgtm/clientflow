@@ -9,12 +9,15 @@ from backend.leads.intake.errors import (
     EndpointUnavailableError,
     ExpiredTimestampError,
     InvalidCredentialsError,
+    InvalidIdempotencyKeyError,
     InvalidPayloadError,
     InvalidSignatureError,
     MissingCredentialsError,
+    MissingIdempotencyKeyError,
     RateLimitedError,
     ReplayedRequestError,
 )
+from backend.leads.intake.idempotency import MAX_EVENT_IDENTITY_LENGTH
 from backend.leads.intake.models import (
     WebhookAuthMode,
     WebhookEndpoint,
@@ -265,3 +268,45 @@ def test_source_identity_uses_configured_mode() -> None:
         source_event_id_path="metadata.form_id",
     )
     assert service.source_event_identity(payload_endpoint, event, headers={}) == "contact-us"
+
+
+def test_required_source_identity_rejects_missing_header() -> None:
+    service = _service()
+    event = service.parse_payload(BODY)
+    endpoint = _endpoint(auth_mode=WebhookAuthMode.BEARER_TOKEN)
+
+    with pytest.raises(MissingIdempotencyKeyError):
+        service.require_source_event_identity(endpoint, event, headers={})
+
+    with pytest.raises(MissingIdempotencyKeyError):
+        service.require_source_event_identity(
+            endpoint,
+            event,
+            headers={"idempotency-key": "   "},
+        )
+
+
+def test_required_source_identity_enforces_the_storage_bound() -> None:
+    service = _service()
+    event = service.parse_payload(BODY)
+    endpoint = _endpoint(auth_mode=WebhookAuthMode.BEARER_TOKEN)
+
+    with pytest.raises(InvalidIdempotencyKeyError):
+        service.require_source_event_identity(
+            endpoint,
+            event,
+            headers={"idempotency-key": "x" * (MAX_EVENT_IDENTITY_LENGTH + 1)},
+        )
+
+
+def test_required_source_identity_rejects_empty_payload_field() -> None:
+    service = _service()
+    event = service.parse_payload(b'{"metadata":{"form_id":""},"lead":{"name":"Alex Morgan"}}')
+    endpoint = _endpoint(
+        auth_mode=WebhookAuthMode.BEARER_TOKEN,
+        idempotency_mode=WebhookIdempotencyMode.PAYLOAD_FIELD,
+        source_event_id_path="metadata.form_id",
+    )
+
+    with pytest.raises(MissingIdempotencyKeyError):
+        service.require_source_event_identity(endpoint, event, headers={})

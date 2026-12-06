@@ -9,7 +9,10 @@ from httpx import ASGITransport, AsyncClient
 
 from apps.api.main import create_app
 from apps.api.settings import Settings
-from backend.leads.intake.errors import EventPersistenceError
+from backend.leads.intake.errors import (
+    EventPersistenceError,
+    IdempotencyKeyConflictError,
+)
 from backend.leads.intake.models import (
     WebhookAuthMode,
     WebhookEndpoint,
@@ -50,17 +53,32 @@ class FakeEndpointRepository:
 class FakeSourceEventWriter:
     """In-memory durable writer recording what the route committed."""
 
-    def __init__(self, *, fail: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        fail: bool = False,
+        duplicate: bool = False,
+        conflict: bool = False,
+    ) -> None:
         self.records: list[AcceptedSourceEvent] = []
         self.calls = 0
         self.fail = fail
+        self.duplicate = duplicate
+        self.conflict = conflict
 
     async def record_accepted(self, accepted: AcceptedSourceEvent) -> RecordedSourceEvent:
         self.calls += 1
         if self.fail:
             raise EventPersistenceError()
+        if self.conflict:
+            raise IdempotencyKeyConflictError()
         self.records.append(accepted)
-        return RecordedSourceEvent(event_id=uuid4(), outbox_id=uuid4())
+        return RecordedSourceEvent(
+            event_id=uuid4(),
+            outbox_id=None if self.duplicate else uuid4(),
+            duplicate=self.duplicate,
+            source_event_id=accepted.idempotency_key,
+        )
 
 
 def _endpoint(
@@ -130,13 +148,17 @@ def _signed_headers(
     *,
     timestamp: datetime | None = None,
     signature: str | None = None,
+    idempotency_key: str | None = "evt-1",
 ) -> dict[str, str]:
     issued_at = timestamp or datetime.now(UTC)
-    return {
+    headers = {
         "content-type": "application/json",
         "x-clientflow-signature": signature or f"sha256={sign_hmac_sha256(SECRET, BODY)}",
         "x-clientflow-timestamp": issued_at.isoformat(),
     }
+    if idempotency_key is not None:
+        headers["idempotency-key"] = idempotency_key
+    return headers
 
 
 async def _post(
@@ -215,7 +237,10 @@ async def test_valid_bearer_delivery_is_accepted_and_secret_is_not_echoed() -> N
     status, payload, text = await _post(
         app,
         "wh_bearer",
-        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-1",
+        },
     )
 
     assert status == 202
@@ -340,12 +365,18 @@ async def test_rate_limit_is_enforced_per_endpoint() -> None:
     first_status, _, _ = await _post(
         app,
         "wh_bearer",
-        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-1",
+        },
     )
     second_status, payload, _ = await _post(
         app,
         "wh_bearer",
-        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-1",
+        },
     )
 
     assert first_status == 202
@@ -362,7 +393,10 @@ async def test_payload_tenant_id_is_ignored_for_endpoint_tenant_resolution() -> 
         app,
         "wh_bearer",
         body=body,
-        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-tenant",
+        },
     )
 
     assert status == 202
@@ -390,3 +424,96 @@ async def test_payload_field_identity_is_returned_when_configured() -> None:
 
     assert status == 202
     assert payload["source_event_id"] == "contact-us"
+
+
+async def test_missing_idempotency_key_is_rejected_before_persistence() -> None:
+    writer = FakeSourceEventWriter()
+    app = _build_app([_bearer_endpoint()], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_bearer",
+        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+    )
+
+    assert status == 422
+    assert payload["code"] == "IDEMPOTENCY_KEY_REQUIRED"
+    assert writer.calls == 0
+
+
+async def test_blank_idempotency_key_is_rejected() -> None:
+    writer = FakeSourceEventWriter()
+    app = _build_app([_bearer_endpoint()], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_bearer",
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "   ",
+        },
+    )
+
+    assert status == 422
+    assert payload["code"] == "IDEMPOTENCY_KEY_REQUIRED"
+    assert writer.calls == 0
+
+
+async def test_missing_payload_field_identity_is_rejected() -> None:
+    endpoint = _endpoint(
+        endpoint_key="wh_payload_id",
+        auth_mode=WebhookAuthMode.BEARER_TOKEN,
+        token_hash=hash_bearer_token(BEARER_TOKEN),
+        idempotency_mode=WebhookIdempotencyMode.PAYLOAD_FIELD,
+        source_event_id_path="metadata.form_id",
+    )
+    writer = FakeSourceEventWriter()
+    app = _build_app([endpoint], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_payload_id",
+        body=b'{"metadata":{},"lead":{"name":"Alex Morgan"}}',
+        headers={"authorization": f"Bearer {BEARER_TOKEN}"},
+    )
+
+    assert status == 422
+    assert payload["code"] == "IDEMPOTENCY_KEY_REQUIRED"
+    assert writer.calls == 0
+
+
+async def test_duplicate_delivery_returns_existing_event_reference() -> None:
+    writer = FakeSourceEventWriter(duplicate=True)
+    app = _build_app([_bearer_endpoint()], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_bearer",
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-1",
+        },
+    )
+
+    assert status == 200
+    assert payload["status"] == "already_accepted"
+    assert payload["duplicate"] is True
+    assert payload["event_id"]
+
+
+async def test_changed_fingerprint_for_same_key_is_a_conflict() -> None:
+    writer = FakeSourceEventWriter(conflict=True)
+    app = _build_app([_bearer_endpoint()], writer=writer)
+
+    status, payload, _ = await _post(
+        app,
+        "wh_bearer",
+        headers={
+            "authorization": f"Bearer {BEARER_TOKEN}",
+            "idempotency-key": "evt-1",
+        },
+    )
+
+    assert status == 409
+    assert payload["code"] == "IDEMPOTENCY_KEY_CONFLICT"
+    assert writer.records == []

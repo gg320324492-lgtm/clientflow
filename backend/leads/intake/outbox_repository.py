@@ -1,9 +1,16 @@
-"""Transactional writer and lease reader for the outbox (CF-022).
+"""Transactional writer and lease reader for the outbox (CF-022, CF-023).
 
 ``SqlSourceEventWriter`` is the only place ingest persistence happens. It adds
 the immutable ``lead_source_event`` row and the matching ``outbox_event`` row to
 one session and commits once. If the commit (or flush) fails, it rolls both back
 and raises a generic ``EventPersistenceError``; the API must not acknowledge.
+
+Since CF-023 the writer is also the deduplication boundary. A delivery is
+identified by ``(tenant_id, endpoint_id, idempotency_key)``. Existing rows are
+returned as a replay only when their payload fingerprint matches; a changed
+fingerprint raises ``IdempotencyKeyConflictError``. A concurrent insert that
+loses the unique-constraint race is re-read and resolved the same way, so the
+outcome never depends on timing.
 
 ``SqlOutboxRepository`` is the worker-facing read/lease boundary. CF-022 ships
 the interface so a later dispatcher (M4) can recover pending work from
@@ -19,11 +26,18 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.leads.domain.models import LeadSourceEvent, SourceEventProcessingState
-from backend.leads.intake.errors import EventPersistenceError
+from backend.leads.intake.errors import (
+    EventPersistenceError,
+    IdempotencyKeyConflictError,
+)
+from backend.leads.intake.idempotency import (
+    fingerprint_conflicts,
+    require_event_identity,
+)
 from backend.leads.intake.outbox import (
     OutboxAggregateType,
     OutboxEvent,
@@ -58,27 +72,52 @@ class AcceptedSourceEvent:
 
 @dataclass(frozen=True, slots=True)
 class RecordedSourceEvent:
-    """Identifiers committed by :meth:`SourceEventWriter.record_accepted`."""
+    """Outcome of one idempotent acceptance (CF-023).
+
+    ``duplicate`` is ``True`` when an existing source event matched the stable
+    identity and fingerprint; no second event, outbox row or lead was created
+    and ``outbox_id`` is therefore ``None``. ``source_event_id`` echoes the
+    stable identity the caller supplied (header value or configured payload
+    field), never a personal identifier. ``lead_id`` is the existing enquiry
+    reference when the event has already been processed, which is always
+    ``None`` at ingest time today (lead creation is CF-024/CF-119).
+    """
 
     event_id: UUID
-    outbox_id: UUID
+    outbox_id: UUID | None = None
+    duplicate: bool = False
+    source_event_id: str | None = None
+    lead_id: UUID | None = None
 
 
 class SourceEventWriter(Protocol):
-    """Commits the source event and outbox row in one transaction."""
+    """Commits one event idempotently, or returns the existing replay."""
 
     async def record_accepted(self, accepted: AcceptedSourceEvent) -> RecordedSourceEvent:
-        """Persist acceptance durably or raise ``EventPersistenceError``."""
+        """Persist acceptance durably or raise a typed intake failure.
+
+        Repeated deliveries with the same identity and fingerprint return the
+        existing event instead of inserting. A changed fingerprint raises
+        ``IdempotencyKeyConflictError``; missing identity raises
+        ``MissingIdempotencyKeyError``; storage failure raises
+        ``EventPersistenceError``.
+        """
         ...
 
 
 class SqlSourceEventWriter:
-    """SQLAlchemy implementation of the ingest unit of work."""
+    """SQLAlchemy implementation of the idempotent ingest unit of work."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def record_accepted(self, accepted: AcceptedSourceEvent) -> RecordedSourceEvent:
+        identity = require_event_identity(accepted.idempotency_key)
+
+        existing = await self._find_existing(accepted, identity)
+        if existing is not None:
+            return _resolved_existing(existing, accepted)
+
         event_id = uuid4()
         outbox_id = uuid4()
         event = LeadSourceEvent(
@@ -88,7 +127,7 @@ class SqlSourceEventWriter:
             source=accepted.source,
             source_event_id=accepted.source_event_id,
             identity_mode=accepted.identity_mode,
-            idempotency_key=accepted.idempotency_key,
+            idempotency_key=identity,
             payload_hash=accepted.payload_hash,
             processing_state=SourceEventProcessingState.RECEIVED,
         )
@@ -107,10 +146,51 @@ class SqlSourceEventWriter:
         self._session.add_all([event, outbox])
         try:
             await self._session.commit()
+        except IntegrityError as exc:
+            # A concurrent delivery won the unique-constraint race. Converge on
+            # the committed row instead of reporting a storage failure.
+            await self._session.rollback()
+            existing = await self._find_existing(accepted, identity)
+            if existing is None:
+                raise EventPersistenceError() from exc
+            return _resolved_existing(existing, accepted)
         except SQLAlchemyError as exc:
             await self._session.rollback()
             raise EventPersistenceError() from exc
-        return RecordedSourceEvent(event_id=event_id, outbox_id=outbox_id)
+        return RecordedSourceEvent(
+            event_id=event_id,
+            outbox_id=outbox_id,
+            source_event_id=identity,
+        )
+
+    async def _find_existing(
+        self,
+        accepted: AcceptedSourceEvent,
+        identity: str,
+    ) -> LeadSourceEvent | None:
+        """Look up the event only inside the caller's tenant and endpoint."""
+        statement = select(LeadSourceEvent).where(
+            LeadSourceEvent.tenant_id == accepted.tenant_id,
+            LeadSourceEvent.endpoint_id == accepted.endpoint_id,
+            LeadSourceEvent.idempotency_key == identity,
+        )
+        return await self._session.scalar(statement)
+
+
+def _resolved_existing(
+    existing: LeadSourceEvent,
+    accepted: AcceptedSourceEvent,
+) -> RecordedSourceEvent:
+    """Return the replay reference, or reject a fingerprint mismatch."""
+    if fingerprint_conflicts(existing.payload_hash, accepted.payload_hash):
+        raise IdempotencyKeyConflictError()
+    return RecordedSourceEvent(
+        event_id=existing.id,
+        outbox_id=None,
+        duplicate=True,
+        source_event_id=existing.idempotency_key,
+        lead_id=existing.lead_id,
+    )
 
 
 class OutboxRepository(Protocol):

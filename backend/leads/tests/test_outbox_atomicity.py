@@ -141,7 +141,7 @@ async def test_worker_outage_does_not_lose_an_accepted_event(
     assert await _count(session_factory, LeadSourceEvent) == 1
 
 
-async def test_duplicate_delivery_does_not_lose_the_first_accepted_event(
+async def test_duplicate_delivery_returns_the_first_accepted_event(
     session: AsyncSession,
     session_factory: async_sessionmaker[AsyncSession],
     tenants: tuple[TenantFixture, TenantFixture],
@@ -152,11 +152,13 @@ async def test_duplicate_delivery_does_not_lose_the_first_accepted_event(
     )
 
     async with session_factory() as duplicate_session:
-        with pytest.raises(EventPersistenceError):
-            await SqlSourceEventWriter(duplicate_session).record_accepted(
-                _accepted(tenants[0], endpoint_id=endpoint_id)
-            )
+        replay = await SqlSourceEventWriter(duplicate_session).record_accepted(
+            _accepted(tenants[0], endpoint_id=endpoint_id)
+        )
 
+    assert replay.duplicate is True
+    assert replay.event_id == first.event_id
+    assert replay.outbox_id is None
     assert await _count(session_factory, LeadSourceEvent) == 1
     assert await _count(session_factory, OutboxEvent) == 1
     async with session_factory() as check:

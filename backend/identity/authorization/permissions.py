@@ -27,6 +27,7 @@ class Permission(StrEnum):
     SETTINGS_READ = "settings:read"
     TEAM_READ = "team:read"
     INTEGRATION_READ = "integration:read"
+    WORKFLOW_READ = "workflow:read"
 
     # Operator：处理线索、评审与可重试操作
     LEAD_WRITE = "lead:write"
@@ -62,6 +63,7 @@ READ_ONLY_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.SETTINGS_READ,
         Permission.TEAM_READ,
         Permission.INTEGRATION_READ,
+        Permission.WORKFLOW_READ,
     }
 )
 

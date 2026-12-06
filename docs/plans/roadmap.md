@@ -4,13 +4,13 @@
 - **Date:** 2026-12-06
 - **Source of truth:** `docs/specs/v0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md`
 - **Structure rules:** [`docs/engineering/repository-structure.md`](../engineering/repository-structure.md)
-- **Authorization:** Phase 1 Exit approved 2026-12-06; **M1 authorized**. M2–M9 remain blocked behind their milestone gates.
+- **Authorization:** M1 completed and accepted 2026-12-06; **M2 authorized**. M3a–M9 remain blocked behind their milestone gates.
 
 > This roadmap adds one thing the normative roadmap does not: **which directory levels appear at which milestone**. It does not change milestone scope, ordering or gates.
 
 ## 1. Rules that govern the roadmap
 
-1. **Phase 1 Exit gate.** Phase 1 Exit was approved on 2026-12-06 (OD-15), together with the stack and ADR decisions (OD-11/OD-12); M1 is authorized. M2–M9 remain blocked behind their own milestone gates.
+1. **Phase 1 Exit gate.** Phase 1 Exit was approved on 2026-12-06 (OD-15), together with stack/ADR decisions (OD-11/OD-12). M1 is complete; M2 is authorized (OD-18). M3a–M9 remain blocked behind their own milestone gates.
 2. **M3b must not precede M4.** CRM writes require the operation ledger and reconciliation.
 3. **One vertical slice at a time.** Do not build a broad shell to "prepare" later milestones.
 4. **Directories appear with their first real file**, never as empty scaffolding.

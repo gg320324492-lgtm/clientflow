@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved. The M1 engineering scaffold (FastAPI API, PostgreSQL foundation, Stage 0 CI) is merged; tenant-foundation domain work starts next. A documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M2 authorized (2026-12-06).** M1 — Tenant Foundation is complete: FastAPI, PostgreSQL schema/migrations, WorkOS adapter, server sessions, TenantContext, RBAC and cross-tenant tests are merged; Stage 1 CI is required. M2 — Durable Lead Intake is now authorized. A documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 
@@ -40,8 +40,8 @@ Inbound lead
 | Specification baseline | **V0.2.1** |
 | Cross-document final review | Conditional Pass (14 findings corrected in V0.2.1) |
 | Phase 1 Exit | **Approved 2026-12-06** |
-| Product implementation | **M1 authorized** — Tenant Foundation |
-| CI activation | **Stage 0 approved**; activation in M1; Stage 1 incremental |
+| Product implementation | **M2 authorized** — Durable Lead Intake |
+| CI activation | Stage 0 + Stage 1 **active**; Stage 1 Python and Database jobs are required checks |
 
 Specification: [`docs/specs/v0.2.1/`](docs/specs/v0.2.1/) — 22 documents plus `SHA256SUMS.txt`, imported byte-for-byte from the approved handoff package.
 
@@ -116,8 +116,8 @@ Rules that apply from the first commit:
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | Repository & engineering readiness | **Done** |
-| M1 | Tenant foundation | **Authorized — in progress** |
-| M2 | Durable lead intake | Blocked by M1 |
+| M1 | Tenant foundation | **Done** |
+| M2 | Durable lead intake | **Authorized — in progress** |
 | M3a | CRM feasibility & contract | Blocked |
 | M4 | Workflow runtime & operation ledger | Blocked |
 | M3b | Safe CRM writes (must follow M4) | Blocked |
@@ -127,7 +127,7 @@ Rules that apply from the first commit:
 | M8 | Assistant & limited workflow editor | Blocked |
 | M9 | Pilot release | Blocked |
 
-M1 is **authorized** (2026-12-06); M2–M9 remain blocked behind their milestone gates. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
+M1 is **done** and M2 is **authorized** (2026-12-06); M3a–M9 remain blocked behind their milestone gates. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
 
 ## Development
 

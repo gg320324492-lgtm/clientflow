@@ -7,20 +7,38 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 | Path | Purpose | Authority |
 |---|---|---|
 | `specs/v0.2.1/` | Approved product/UX/architecture/security/QA specification | **Normative** — do not edit in place |
-| `plans/` | Master execution plan, roadmap and milestone plans | Working |
+| `plans/` | Roadmap, directory evolution and milestone plans | Working |
 | `reviews/` | Audit, review and evidence reports (CF-001, CF-002, CF-003) | Evidence |
 | `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
 | `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
 | `engineering/` | Stack recommendation, issue index, CI baseline plan, milestone dependencies | Working |
+| `handoff/` | Archived handoff authorization, execution orders and templates | Provenance |
 
 ## Read order for a new contributor
 
 1. [`../README.md`](../README.md) — what ClientFlow is and is not.
-2. [`specs/README.md`](specs/README.md) — what the specification covers.
-3. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
-4. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
-5. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
-6. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
+2. [`plans/roadmap.md`](plans/roadmap.md) — milestones and the directories each one introduces.
+3. [`engineering/repository-structure.md`](engineering/repository-structure.md) — directory levels and placement rules.
+4. [`specs/README.md`](specs/README.md) — what the specification covers.
+5. `specs/v0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx` — product scope and requirements.
+6. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
+7. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
+8. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
+
+## Directory levels and naming
+
+The full rules live in [`engineering/repository-structure.md`](engineering/repository-structure.md). Summary:
+
+| Level | Meaning |
+|---|---|
+| **L1** | Fixed allowlist at the repository root: `apps/`, `backend/`, `packages/`, `evals/`, `tests/`, `infra/`, `docs/`, `.github/`; ignored `deliverables/`, `_local/`. New L1 requires an issue + ADR + structure-doc update. |
+| **L2** | One concern per folder: a backend module, a docs category, or a process. No `utils/`, `common/`, `misc/`. |
+| **L3** | A sub-capability (`leads/intake`) or a spec version (`specs/v0.2.1`). |
+| **L4** | Tests, migrations, fixtures and assets for that capability. Hand-written code stops here. |
+
+Document naming: `kebab-case.md` by default; registers `UPPER_SNAKE.md`; ADRs `ADR-NNN-title.md`; reviews `CF-NNN_topic.md` or `YYYY-MM-DD_topic.md`; archived handoff keeps original filenames.
+
+A new document must be added to this index (or the folder README) in the same pull request.
 
 ## Document status legend
 

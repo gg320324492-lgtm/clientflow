@@ -81,6 +81,7 @@ Legend: Statuses: **ready** = authorized and unblocked · **blocked** = `Waiting
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | blocked | CF-055 |
 | CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | blocked | CF-062; OD-03 |
 | CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | blocked | CF-021, CF-022 |
+| CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | ready | — |
 
 ## Epic map
 
@@ -100,6 +101,6 @@ Legend: Statuses: **ready** = authorized and unblocked · **blocked** = `Waiting
 
 ## Totals
 
-- Issues: **72**
-- Executable now: **3** (CF-001, CF-002, CF-003)
+- Issues: **73**
+- Ready: **1** (CF-120) · needs review: **2** (CF-002, CF-003) · completed: **1** (CF-001)
 - Blocked pending Phase 1 Exit: **69**

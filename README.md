@@ -64,10 +64,50 @@ These are design constraints taken from the specification, not claims about exis
 |---|---|
 | [`docs/README.md`](docs/README.md) | Documentation index |
 | [`docs/specs/v0.2.1/`](docs/specs/v0.2.1/) | Approved V0.2.1 specification (immutable) |
-| [`docs/reviews/`](docs/reviews/) | Audit and review reports (CF-001) |
+| [`docs/plans/roadmap.md`](docs/plans/roadmap.md) | Roadmap and directory evolution by milestone |
+| [`docs/reviews/`](docs/reviews/) | Audit and review reports (CF-001/002/003) |
+| [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md) | **Directory levels and placement rules** |
 | [`docs/engineering/`](docs/engineering/) | Stack recommendation, issue index, CI baseline plan |
 | [`docs/adr/`](docs/adr/) | Proposed architecture decision records |
 | [`docs/decisions/`](docs/decisions/) | Owner decision register and approval records |
+| [`docs/handoff/`](docs/handoff/) | Archived handoff authorization and templates |
+
+## Repository layout (levels)
+
+Directories are governed by level, not invented per feature. The full rules — what may exist at L1/L2/L3/L4, naming, lifecycle and the placement decision table — are in [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md).
+
+```text
+clientflow/                     L0  root
+├── README.md, CONTRIBUTING.md, SECURITY.md    root files
+├── .github/                    L1  templates; workflows only after CI approval
+├── docs/                       L1  all documentation
+│   ├── specs/v0.2.1/           L2/L3  normative, immutable
+│   ├── plans/                  L2  roadmap, milestone plans
+│   ├── reviews/                L2  audits and evidence
+│   ├── adr/                    L2  architecture decisions
+│   ├── decisions/              L2  owner decisions and change control
+│   ├── engineering/            L2  stack, CI, issue index, structure rules
+│   └── handoff/                L2  archived handoff artifacts
+├── apps/                       L1  runnable processes (M1; web M7)
+├── backend/                    L1  domain modules (M1+)
+├── packages/                   L1  generated API client (M7)
+├── evals/                      L1  AI datasets and harness (M5)
+├── tests/                      L1  shared fixtures, E2E (M1/M7)
+├── infra/                      L1  Compose, scripts (M1/M9)
+├── deliverables/               L1  IGNORED — zips for third parties
+└── _local/                     L1  IGNORED — scratch and handoff source
+```
+
+**Level rules in one line:** L1 is a fixed allowlist; L2 is one concern per folder; L3 is a capability or a spec version; L4 holds tests/migrations/assets; hand-written code stops at L4.
+
+Rules that apply from the first commit:
+
+1. **No empty scaffolding** — a directory appears with its first real file, in the milestone authorized to produce it.
+2. **No new top-level directory** without an issue, an ADR and an update to the structure document.
+3. **No `utils/` or `common/` dumping ground**; shared helpers live in `backend/shared/<specific-name>/`.
+4. **Normative specs are never edited in place**; changes create a new version directory plus changelog.
+5. **No secrets, real customer data or machine paths** — ever.
+6. **Generated artifacts are not committed**, except the OpenAPI client (with a CI drift check).
 
 ## Roadmap summary
 
@@ -85,7 +125,7 @@ These are design constraints taken from the specification, not claims about exis
 | M8 | Assistant & limited workflow editor |
 | M9 | Pilot release |
 
-All milestones after M0 are **blocked** pending explicit Phase 1 Exit approval. See [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md).
+All milestones after M0 are **blocked** pending explicit Phase 1 Exit approval. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
 
 ## Development
 

@@ -175,3 +175,55 @@ class ReconciliationNotAllowedError(WorkflowRuntimeError):
 
     status_code = 409
     code = "reconciliation_not_allowed"
+
+
+class ActionProposalNotFoundError(WorkflowRuntimeError):
+    """No proposal with that id belongs to the caller's tenant."""
+
+    status_code = 404
+    code = "action_proposal_not_found"
+
+    def __init__(self, proposal_id: object) -> None:
+        super().__init__(f"Action proposal {proposal_id} was not found.")
+        self.proposal_id = proposal_id
+
+
+class ActionProposalExpiredError(WorkflowRuntimeError):
+    """The proposal's confirmation window has closed."""
+
+    status_code = 409
+    code = "action_proposal_expired"
+
+    def __init__(self, proposal_id: object) -> None:
+        super().__init__(f"Action proposal {proposal_id} has expired.")
+        self.proposal_id = proposal_id
+
+
+class ActionProposalNotUsableError(WorkflowRuntimeError):
+    """The proposal was already confirmed or cancelled, or was never proposed."""
+
+    status_code = 409
+    code = "action_proposal_not_usable"
+
+    def __init__(self, proposal_id: object, status: str) -> None:
+        super().__init__(f"Action proposal {proposal_id} is {status} and cannot be used.")
+        self.proposal_id = proposal_id
+        self.status = status
+
+
+class ActionProposalTokenInvalidError(WorkflowRuntimeError):
+    """The supplied one-time token does not match the stored hash."""
+
+    status_code = 403
+    code = "action_proposal_token_invalid"
+
+
+class ActionProposalScopeMismatchError(WorkflowRuntimeError):
+    """The confirmation does not target the run/step the proposal was issued for."""
+
+    status_code = 409
+    code = "action_proposal_scope_mismatch"
+
+    def __init__(self, proposal_id: object) -> None:
+        super().__init__(f"Action proposal {proposal_id} does not match the requested action.")
+        self.proposal_id = proposal_id

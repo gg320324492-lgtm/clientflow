@@ -9,8 +9,8 @@ flag. The routes never call a provider:
 * reconcile-preview is a dry run against the CF-034 ledger;
 * cancel stops future work and does not rewrite an external side effect.
 
-CF-110 (persisted ActionProposal / confirmation token) and CF-113 (emergency
-outbound pause) are explicitly out of scope for this card.
+CF-110 (persisted ActionProposal / confirmation token) adds the proposal and
+confirmation routes. CF-113 (emergency outbound pause) remains out of scope.
 """
 
 from __future__ import annotations
@@ -33,7 +33,13 @@ from backend.workflows.runtime.cancellation import (
     CancellationService,
     CancellationStepResult,
 )
-from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
+from backend.workflows.runtime.models import (
+    ActionProposalStatus,
+    WorkflowRunState,
+    WorkflowStepRunState,
+)
+from backend.workflows.runtime.proposal_repository import SqlActionProposalRepository
+from backend.workflows.runtime.proposal_service import ActionProposalService, ProposalView
 from backend.workflows.runtime.reconciliation import WorkflowReconciliationService
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.retry import RetryPolicy, RetryReason
@@ -56,6 +62,19 @@ def get_retry_service(
         operations,
         ledger=OperationLedgerService(operations),
     )
+
+
+def get_proposal_service(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ActionProposalService:
+    """Build the proposal service against the request transaction."""
+    operations = SqlExternalOperationRepository(db)
+    retry = RetryService(
+        SqlWorkflowRuntimeRepository(db),
+        operations,
+        ledger=OperationLedgerService(operations),
+    )
+    return ActionProposalService(SqlActionProposalRepository(db), retry)
 
 
 def get_cancellation_service(
@@ -118,12 +137,43 @@ class RetryPreviewResponse(BaseModel):
     generated_at: datetime
 
 
-class RetryRequest(BaseModel):
-    """A manual retry confirmation. No proposal or token is persisted (CF-110)."""
+class RetryProposalRequest(BaseModel):
+    """Ask for a short-lived, single-use confirmation for one step retry."""
 
     step_run_id: UUID
-    reason: str = Field(min_length=1, max_length=500)
     acknowledge_review: bool = False
+
+
+class RetryProposalResponse(BaseModel):
+    """The one and only time the plaintext confirmation token is returned."""
+
+    proposal_id: UUID
+    run_id: UUID
+    step_run_id: UUID
+    status: ActionProposalStatus
+    expires_at: datetime
+    confirmation_token: str
+
+
+class RetryRequest(BaseModel):
+    """Redeem a proposal. The server re-checks state before appending an attempt."""
+
+    step_run_id: UUID
+    proposal_id: UUID
+    confirmation_token: str = Field(min_length=16, max_length=200)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ActionProposalView(BaseModel):
+    proposal_id: UUID
+    run_id: UUID
+    step_run_id: UUID
+    status: ActionProposalStatus
+    expires_at: datetime
+    created_at: datetime
+    confirmed_at: datetime | None
+    cancelled_at: datetime | None
+    result_reference: str | None
 
 
 class RetryResponse(BaseModel):
@@ -176,6 +226,20 @@ class ReconcilePreviewResponse(BaseModel):
     reconcilable_count: int
     provider_call_performed: bool
     generated_at: datetime
+
+
+def _proposal_view(view: ProposalView) -> ActionProposalView:
+    return ActionProposalView(
+        proposal_id=view.proposal_id,
+        run_id=view.run_id,
+        step_run_id=view.step_run_id,
+        status=view.status,
+        expires_at=view.expires_at,
+        created_at=view.created_at,
+        confirmed_at=view.confirmed_at,
+        cancelled_at=view.cancelled_at,
+        result_reference=view.result_reference,
+    )
 
 
 def _policy_view(policy: RetryPolicy) -> RetryPolicyView:
@@ -233,22 +297,53 @@ async def retry_preview(
 
 
 @router.post(
+    "/{run_id}/retry-proposal",
+    response_model=RetryProposalResponse,
+    status_code=201,
+    summary="Issue a short-lived, single-use retry confirmation",
+)
+async def propose_retry(
+    run_id: UUID,
+    body: RetryProposalRequest,
+    authz: Annotated[AuthorizationService, Depends(require_operation_retry)],
+    service: Annotated[ActionProposalService, Depends(get_proposal_service)],
+) -> RetryProposalResponse:
+    result = await service.propose(
+        authz.context.tenant_id,
+        authz.context.membership_id,
+        run_id,
+        body.step_run_id,
+        acknowledge_review=body.acknowledge_review,
+    )
+    return RetryProposalResponse(
+        proposal_id=result.proposal_id,
+        run_id=result.run_id,
+        step_run_id=result.step_run_id,
+        status=result.status,
+        expires_at=result.expires_at,
+        confirmation_token=result.confirmation_token,
+    )
+
+
+@router.post(
     "/{run_id}/retry",
     response_model=RetryResponse,
-    summary="Append one safe manual retry attempt",
+    summary="Confirm a proposal and append one safe manual retry attempt",
 )
 async def retry_step(
     run_id: UUID,
     body: RetryRequest,
     authz: Annotated[AuthorizationService, Depends(require_operation_retry)],
-    service: Annotated[RetryService, Depends(get_retry_service)],
+    service: Annotated[ActionProposalService, Depends(get_proposal_service)],
 ) -> RetryResponse:
-    result = await service.retry(
+    result = await service.confirm(
         authz.context.tenant_id,
+        authz.context.membership_id,
         run_id,
         body.step_run_id,
+        body.proposal_id,
+        confirmation_token=body.confirmation_token,
         reason=body.reason,
-        acknowledge_review=body.acknowledge_review,
     )
     return RetryResponse(
         run_id=result.run_id,
@@ -258,6 +353,26 @@ async def retry_step(
         run_state=result.run_state,
         scheduled_at=result.scheduled_at,
     )
+
+
+@router.post(
+    "/{run_id}/retry-proposals/{proposal_id}/cancel",
+    response_model=ActionProposalView,
+    summary="Cancel a pending retry proposal",
+)
+async def cancel_retry_proposal(
+    run_id: UUID,
+    proposal_id: UUID,
+    authz: Annotated[AuthorizationService, Depends(require_operation_retry)],
+    service: Annotated[ActionProposalService, Depends(get_proposal_service)],
+) -> ActionProposalView:
+    view = await service.cancel(
+        authz.context.tenant_id,
+        authz.context.membership_id,
+        run_id,
+        proposal_id,
+    )
+    return _proposal_view(view)
 
 
 @router.post(

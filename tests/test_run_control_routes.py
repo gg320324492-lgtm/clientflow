@@ -17,6 +17,7 @@ from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
 from apps.api.routers.run_control import (
     get_cancellation_service,
+    get_proposal_service,
     get_reconciliation_service,
     get_retry_service,
 )
@@ -35,10 +36,15 @@ from backend.workflows.runtime.models import (
     WorkflowStepRun,
     WorkflowStepRunState,
 )
+from backend.workflows.runtime.proposal_service import ActionProposalService
 from backend.workflows.runtime.reconciliation import WorkflowReconciliationService
 from backend.workflows.runtime.retry import RetryPolicy
 from backend.workflows.runtime.retry_service import RetryService
-from backend.workflows.tests.fakes import FakeOperationRepository, FakeRuntimeRepository
+from backend.workflows.tests.fakes import (
+    FakeActionProposalRepository,
+    FakeOperationRepository,
+    FakeRuntimeRepository,
+)
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -152,6 +158,10 @@ def _build_app(
         clock=lambda: NOW,
     )
     app.dependency_overrides[get_retry_service] = lambda: retry
+    proposal_service = ActionProposalService(
+        FakeActionProposalRepository(), retry, clock=lambda: NOW
+    )
+    app.dependency_overrides[get_proposal_service] = lambda: proposal_service
     app.dependency_overrides[get_cancellation_service] = lambda: CancellationService(
         runtime, operations, clock=lambda: NOW
     )
@@ -173,28 +183,42 @@ async def test_viewer_cannot_preview_or_retry() -> None:
     app = _build_app(runtime, operations, MembershipRole.VIEWER)
     async with _client(app) as client:
         preview = await client.post(f"/api/v1/runs/{run.id}/retry-preview", json={})
-        retry = await client.post(
-            f"/api/v1/runs/{run.id}/retry",
-            json={"step_run_id": str(step.id), "reason": "x"},
+        propose = await client.post(
+            f"/api/v1/runs/{run.id}/retry-proposal",
+            json={"step_run_id": str(step.id)},
         )
     assert preview.status_code == 403
-    assert retry.status_code == 403
+    assert propose.status_code == 403
 
 
-async def test_operator_previews_and_confirms_safe_retry() -> None:
+async def test_operator_proposes_then_confirms_safe_retry() -> None:
     runtime, operations, run, step = _seed()
     app = _build_app(runtime, operations, MembershipRole.OPERATOR)
     async with _client(app) as client:
         preview = await client.post(f"/api/v1/runs/{run.id}/retry-preview", json={})
+        propose = await client.post(
+            f"/api/v1/runs/{run.id}/retry-proposal",
+            json={"step_run_id": str(step.id)},
+        )
+        proposal = propose.json()
         retry = await client.post(
             f"/api/v1/runs/{run.id}/retry",
-            json={"step_run_id": str(step.id), "reason": "provider transient"},
+            json={
+                "step_run_id": str(step.id),
+                "proposal_id": proposal["proposal_id"],
+                "confirmation_token": proposal["confirmation_token"],
+                "reason": "provider transient",
+            },
         )
 
     assert preview.status_code == 200
     item = preview.json()["items"][0]
     assert item["retryable"] is True
     assert item["reason"] == "eligible"
+
+    assert propose.status_code == 201
+    assert proposal["status"] == "proposed"
+    assert "confirmation_token" in proposal
 
     assert retry.status_code == 200
     body = retry.json()
@@ -203,23 +227,55 @@ async def test_operator_previews_and_confirms_safe_retry() -> None:
     assert len(runtime.attempts) == 2
     assert runtime.retry_jobs
 
+    async with _client(app) as client:
+        replay = await client.post(
+            f"/api/v1/runs/{run.id}/retry",
+            json={
+                "step_run_id": str(step.id),
+                "proposal_id": proposal["proposal_id"],
+                "confirmation_token": proposal["confirmation_token"],
+                "reason": "provider transient",
+            },
+        )
+    assert replay.status_code == 409
+    assert replay.json()["code"] == "action_proposal_not_usable"
 
-async def test_outcome_unknown_preview_blocks_confirmation() -> None:
+
+async def test_retry_rejects_unknown_proposal() -> None:
+    runtime, operations, run, step = _seed()
+    app = _build_app(runtime, operations, MembershipRole.OPERATOR)
+    async with _client(app) as client:
+        response = await client.post(
+            f"/api/v1/runs/{run.id}/retry",
+            json={
+                "step_run_id": str(step.id),
+                "proposal_id": str(uuid4()),
+                "confirmation_token": "x" * 40,
+                "reason": "unknown proposal",
+            },
+        )
+    assert response.status_code == 404
+    assert response.json()["code"] == "action_proposal_not_found"
+    assert runtime.retry_jobs == []
+
+
+async def test_outcome_unknown_preview_blocks_proposal() -> None:
     runtime, operations, run, step = _seed(operation_state=ExternalOperationState.OUTCOME_UNKNOWN)
     app = _build_app(runtime, operations, MembershipRole.OPERATOR)
     async with _client(app) as client:
         preview = await client.post(f"/api/v1/runs/{run.id}/retry-preview", json={})
-        retry = await client.post(
-            f"/api/v1/runs/{run.id}/retry",
-            json={"step_run_id": str(step.id), "reason": "just retry"},
+        propose = await client.post(
+            f"/api/v1/runs/{run.id}/retry-proposal",
+            json={"step_run_id": str(step.id)},
         )
 
     assert preview.status_code == 200
     assert preview.json()["items"][0]["retryable"] is False
     assert preview.json()["items"][0]["reason"] == "reconciliation_required"
-    assert retry.status_code == 409
-    assert retry.json()["code"] == "retry_not_allowed"
+    assert propose.status_code == 409
+    assert propose.json()["code"] == "retry_not_allowed"
     assert len(runtime.attempts) == 1
+    assert runtime.retry_jobs == []
 
 
 async def test_tenant_isolation_returns_not_found() -> None:

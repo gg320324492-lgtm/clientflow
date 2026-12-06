@@ -228,8 +228,13 @@ class RetryService:
         reason: str,
         acknowledge_review: bool = False,
         actor: str = "user",
+        commit: bool = True,
     ) -> RetryResult:
-        """Append one new attempt when every safety precondition holds."""
+        """Append one new attempt when every safety precondition holds.
+
+        ``commit=False`` lets a caller (the CF-110 confirmation flow) apply the
+        attempt and the proposal's terminal state in one transaction.
+        """
         _normalize_reason(reason)
         now = self._clock()
 
@@ -285,7 +290,8 @@ class RetryService:
             correlation_id=run.correlation_id,
             request_id=run.request_id,
         )
-        await self._runtime.commit()
+        if commit:
+            await self._runtime.commit()
         return RetryResult(
             run_id=run_id,
             step_run_id=step_run_id,

@@ -4,7 +4,7 @@
 - **Audited commit SHA:** `84de6ae50cc989dccb9fcfa2b44be66c650329da`
 - **Date:** 2026-12-06
 - **Issue:** [#2](https://github.com/gg320324492-lgtm/clientflow/issues/2)
-- **Status:** Proposal only — **Proposed, not approved**
+- **Status:** **Approved 2026-12-06** — see [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md). This file remains the submission snapshot.
 
 ## 1. Recommendation summary
 

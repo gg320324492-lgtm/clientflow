@@ -1,6 +1,6 @@
 # ADR-109: Secret and key management
 
-- Status: **Proposed**
+- Status: **Accepted** — owner approval 2026-12-06 (OD-11/OD-12; see decision record)
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-021, CF-032, CF-061, CF-119
@@ -69,6 +69,6 @@ Adopt option 1 for the pilot, keeping a `KeyProvider` abstraction so option 2 ca
 
 ## Approval record
 
-- Owner: _pending_
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

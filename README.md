@@ -4,7 +4,7 @@
 
 ClientFlow is a lead-operations layer that sits over an existing CRM. It accepts inbound leads, normalizes them, qualifies them with structured AI extraction plus deterministic business rules, routes uncertain cases to human review, synchronizes safely with the CRM, and records every execution so the work is traceable and recoverable.
 
-> **Status: pre-implementation.** This repository currently holds the approved product and engineering specification (V0.2.1). No application code exists yet. A documented capability is a *specified* capability, not an implemented or production-verified one.
+> **Status: M1 authorized (2026-12-06).** Phase 1 Exit is approved and tenant-foundation implementation is beginning. No application code is committed yet; a documented capability is a *specified* capability, not an implemented or production-verified one.
 
 ## What it is
 
@@ -39,9 +39,9 @@ Inbound lead
 |---|---|
 | Specification baseline | **V0.2.1** |
 | Cross-document final review | Conditional Pass (14 findings corrected in V0.2.1) |
-| Phase 1 Exit | **Pending owner approval** |
-| Product implementation | **Not authorized** |
-| CI activation | **Not authorized** (baseline plan only) |
+| Phase 1 Exit | **Approved 2026-12-06** |
+| Product implementation | **M1 authorized** — Tenant Foundation |
+| CI activation | **Stage 0 approved**; activation in M1; Stage 1 incremental |
 
 Specification: [`docs/specs/v0.2.1/`](docs/specs/v0.2.1/) — 22 documents plus `SHA256SUMS.txt`, imported byte-for-byte from the approved handoff package.
 
@@ -111,25 +111,25 @@ Rules that apply from the first commit:
 
 ## Roadmap summary
 
-| Milestone | Scope |
-|---|---|
-| M0 | Repository & engineering readiness (current) |
-| M1 | Tenant foundation |
-| M2 | Durable lead intake |
-| M3a | CRM feasibility & contract |
-| M4 | Workflow runtime & operation ledger |
-| M3b | Safe CRM writes (must follow M4) |
-| M5 | AI qualification |
-| M6 | Safe communication |
-| M7 | P0 product UI |
-| M8 | Assistant & limited workflow editor |
-| M9 | Pilot release |
+| Milestone | Scope | State |
+|---|---|---|
+| M0 | Repository & engineering readiness | **Done** |
+| M1 | Tenant foundation | **Authorized — in progress** |
+| M2 | Durable lead intake | Blocked by M1 |
+| M3a | CRM feasibility & contract | Blocked |
+| M4 | Workflow runtime & operation ledger | Blocked |
+| M3b | Safe CRM writes (must follow M4) | Blocked |
+| M5 | AI qualification | Blocked |
+| M6 | Safe communication | Blocked |
+| M7 | P0 product UI | Blocked |
+| M8 | Assistant & limited workflow editor | Blocked |
+| M9 | Pilot release | Blocked |
 
-All milestones after M0 are **blocked** pending explicit Phase 1 Exit approval. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
+M1 is **authorized** (2026-12-06); M2–M9 remain blocked behind their milestone gates. See [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for the roadmap and the directories each milestone introduces, and [`docs/engineering/milestone-dependencies.md`](docs/engineering/milestone-dependencies.md) for the dependency rules.
 
 ## Development
 
-The implementation stack is **not yet approved**. Candidates are recorded as *Proposed* ADRs in [`docs/adr/`](docs/adr/); nothing in this repository installs, pins or ships a runtime yet. Do not assume a framework, provider or deployment target until the corresponding decision is marked *Accepted* in [`docs/decisions/`](docs/decisions/).
+The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision record](docs/decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)): Next.js/React/TypeScript, FastAPI/Pydantic, PostgreSQL/SQLAlchemy/Alembic, modular monolith, application-level tenant scoping, **WorkOS AuthKit** behind a replaceable adapter. Worker framework (M4), CRM/email vendors and production hosting remain deferred to their milestones. M1 activates the FastAPI project, local PostgreSQL Compose environment, migrations, session/auth, TenantContext, RBAC and cross-tenant tests.
 
 ## Work protocol
 

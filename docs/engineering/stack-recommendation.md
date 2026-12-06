@@ -3,7 +3,7 @@
 - **Based on CF-001 report:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
 - **Audited commit SHA:** `84de6ae50cc989dccb9fcfa2b44be66c650329da`
 - **Date:** 2026-12-06
-- **Status:** **Proposed — not approved.** No dependency was installed, no lockfile created, no application code written.
+- **Status:** **Approved by the owner on 2026-12-06** — see [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md). This document remains the proposal snapshot; approved conditions: WorkOS AuthKit for identity, RLS not in M1, worker framework deferred to M4, providers/hosting deferred to their milestones.
 
 > The V0.2.1 candidate architecture (Next.js/TypeScript, FastAPI, PostgreSQL, Redis, durable worker) is a **comparison baseline**, not a mandate. This recommendation is made against the audited repository state and the V0.2.1 requirements.
 

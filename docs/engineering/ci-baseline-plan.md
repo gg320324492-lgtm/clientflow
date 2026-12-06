@@ -3,7 +3,7 @@
 - **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
 - **Proposed stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (Proposed, unapproved)
 - **Date:** 2026-12-06
-- **Status:** **Plan only. No workflow is active.** No file has been added to `.github/workflows/`.
+- **Status:** **Stage 0 approved for activation on 2026-12-06** (OD-13); Stage 1 added incrementally as real engineering lands. **No workflow is active yet** — activation is a tracked M1 engineering task (CF-121).
 
 > **Audited reality first:** the repository currently has **no application code, no dependencies, no test scripts and no CI**. Every application-level check below is therefore a *proposed* check that only becomes runnable after M1 scaffolding. Only the documentation-level checks (§2, Stage 0) can run against the repository as it exists today. This plan does not claim any check currently passes.
 

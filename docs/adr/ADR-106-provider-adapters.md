@@ -1,6 +1,7 @@
 # ADR-106: Provider adapter abstraction (CRM and email)
 
-- Status: **Proposed**
+- Status: **Accepted** — owner approval 2026-12-06 (OD-11/OD-12; see decision record)
+- **Approval note:** the provider-adapter boundary is approved; specific CRM/email vendors remain per-milestone decisions (OD-01/OD-03).
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-030–CF-034, CF-062/CF-063, CF-109, CF-118
@@ -65,6 +66,6 @@ Adopt option 1. Contracts:
 
 ## Approval record
 
-- Owner: _pending_
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

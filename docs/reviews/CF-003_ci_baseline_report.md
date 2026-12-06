@@ -4,7 +4,7 @@
 - **Proposed stack from CF-002:** [`stack-recommendation.md`](../engineering/stack-recommendation.md) (Proposed)
 - **Date:** 2026-12-06
 - **Issue:** [#3](https://github.com/gg320324492-lgtm/clientflow/issues/3)
-- **Status:** Plan drafted; **no workflow activated**
+- **Status:** **Stage 0 approved for activation 2026-12-06** (OD-13); no workflow is active yet — activation is tracked in CF-121. This file remains the submission snapshot.
 
 ## 1. Current CI inventory
 

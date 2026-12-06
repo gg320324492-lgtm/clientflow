@@ -1,6 +1,7 @@
 # ADR-104: Authentication and session architecture
 
-- Status: **Proposed** (provider selection deferred — OD-04)
+- Status: **Accepted** — owner approval 2026-12-06; provider: WorkOS AuthKit (OD-04)
+- **Approval note:** **WorkOS AuthKit** is the approved first identity provider; the adapter must remain replaceable and the application session is server-managed.
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-011, CF-012, CF-013
@@ -67,6 +68,6 @@ Rejected for now: option 3 (custom password/auth surface is high-risk), option 4
 
 ## Approval record
 
-- Owner: _pending_ (OD-04 provider; approval of this architecture)
-- Date: _pending_
-- Decision: _pending_
+- Owner: Project owner
+- Date: 2026-12-06
+- Decision: **Accepted** — recorded in [`DECISION-20261206-01`](../decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md)

@@ -1,0 +1,23 @@
+"""Declarative base and constraint naming conventions."""
+
+from sqlalchemy import MetaData
+from sqlalchemy.orm import DeclarativeBase
+
+# Stable, deterministic constraint names keep Alembic diffs reviewable.
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    """Base class for every mapped model.
+
+    No models are declared in M1. Alembic reads ``Base.metadata`` and will pick
+    up domain tables as they are added.
+    """
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)

@@ -1,0 +1,24 @@
+name: clientflow
+
+# Local development dependencies. PostgreSQL only — Redis and workers are
+# deliberately deferred (OD-14 / M4). All credentials are fake local values.
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: clientflow
+      POSTGRES_PASSWORD: clientflow_local_only
+      POSTGRES_DB: clientflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - clientflow-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clientflow -d clientflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  clientflow-postgres-data:

@@ -1,0 +1,86 @@
+"""Worker CLI for the PostgreSQL-only dispatcher (CF-042).
+
+Usage::
+
+    python -m apps.worker.main run-once --limit 10
+    python -m apps.worker.main run-once --worker-id worker-a --limit 5
+
+``run-once`` is the default and exits after one tick, which keeps CI and local
+verification offline. ``--forever`` is an explicit opt-in and is intended for a
+deployment process supervisor; this card does not deploy anything.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+from dataclasses import asdict
+from uuid import uuid4
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from apps.api.settings import Settings
+from backend.shared.database.engine import (
+    create_database_engine,
+    create_session_factory,
+)
+from backend.workflows.runtime.dispatcher import (
+    DurableDispatcher,
+    DurableJobQueue,
+    OutboxWorkQueue,
+)
+from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
+
+
+def build_worker(
+    worker_id: str, session_factory: async_sessionmaker[AsyncSession]
+) -> WorkflowWorker:
+    """Construct a worker against an existing session factory."""
+    dispatcher = DurableDispatcher(
+        outbox=OutboxWorkQueue(session_factory),
+        jobs=DurableJobQueue(session_factory),
+    )
+    return WorkflowWorker(
+        dispatcher=dispatcher,
+        handlers=build_default_handlers(session_factory),
+        worker_id=worker_id,
+    )
+
+
+def _default_worker_id() -> str:
+    return f"worker-{os.getpid()}-{uuid4().hex[:8]}"
+
+
+async def _run(args: argparse.Namespace) -> int:
+    settings = Settings()
+    engine = create_database_engine(settings.database_url)
+    try:
+        worker = build_worker(
+            args.worker_id or _default_worker_id(),
+            create_session_factory(engine),
+        )
+        if args.forever:
+            await worker.run_forever(limit=args.limit, idle_seconds=args.idle_seconds)
+            return 0
+        result = await worker.run_once(limit=args.limit)
+        print(json.dumps(asdict(result), default=str))
+        return 0
+    finally:
+        await engine.dispose()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="clientflow-worker")
+    parser.add_argument("command", nargs="?", choices=["run-once"], default="run-once")
+    parser.add_argument("--worker-id", default=None)
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--forever", action="store_true")
+    parser.add_argument("--idle-seconds", type=float, default=5.0)
+    args = parser.parse_args(argv)
+    return asyncio.run(_run(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     webhook_rate_limit_window_seconds: int = 60
     webhook_rate_limit_enabled: bool = True
 
+    # --- Webhook endpoint lifecycle (CF-105) -------------------------------
+    # Encrypts generated HMAC signing secrets at rest. When omitted, a
+    # domain-separated key is derived from ``session_secret`` (local/test only).
+    webhook_secret_encryption_key: SecretStr | None = None
+    webhook_secret_rotation_max_overlap_seconds: int = 24 * 60 * 60
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
@@ -95,4 +101,14 @@ class Settings(BaseSettings):
             raise ValueError("WEBHOOK_RATE_LIMIT_REQUESTS must be positive")
         if self.webhook_rate_limit_window_seconds <= 0:
             raise ValueError("WEBHOOK_RATE_LIMIT_WINDOW_SECONDS must be positive")
+
+        encryption_key = self.webhook_secret_encryption_key
+        if encryption_key is not None:
+            value = encryption_key.get_secret_value()
+            if len(value) < 32:
+                raise ValueError("WEBHOOK_SECRET_ENCRYPTION_KEY must be at least 32 characters")
+        elif self.environment in PROTECTED_ENVIRONMENTS:
+            raise ValueError("WEBHOOK_SECRET_ENCRYPTION_KEY must be set outside local, test and ci")
+        if self.webhook_secret_rotation_max_overlap_seconds < 0:
+            raise ValueError("WEBHOOK_SECRET_ROTATION_MAX_OVERLAP_SECONDS must not be negative")
         return self

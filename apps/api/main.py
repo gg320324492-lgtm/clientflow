@@ -9,9 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
-from apps.api.routers import auth, health, leads, tenant, webhooks
+from apps.api.routers import (
+    auth,
+    health,
+    leads,
+    onboarding,
+    tenant,
+    webhook_endpoints,
+    webhooks,
+)
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
+from backend.leads.intake.lifecycle import EndpointLifecycleError
 from backend.leads.intake.rate_limit import FixedWindowRateLimiter
 from backend.leads.intake.replay import ReplayGuard
 from backend.leads.intake.secrets import EnvironmentSigningSecretResolver
@@ -73,6 +82,8 @@ def create_app(
     app.state.readiness_probe = readiness_probe
     app.state.session_factory = session_factory
     app.state.identity_provider = provider
+    secret_box = webhook_endpoints.build_secret_box(resolved_settings)
+    app.state.webhook_secret_box = secret_box
     app.state.webhook_intake_service = WebhookIntakeService(
         signing_secrets=EnvironmentSigningSecretResolver(),
         replay_guard=ReplayGuard(
@@ -89,13 +100,20 @@ def create_app(
         timestamp_tolerance=timedelta(
             seconds=resolved_settings.webhook_timestamp_tolerance_seconds,
         ),
+        secret_box=secret_box,
     )
     app.add_exception_handler(ApiProblem, api_problem_handler)
+    app.add_exception_handler(
+        EndpointLifecycleError,
+        webhook_endpoints.endpoint_lifecycle_problem_handler,
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
     app.include_router(webhooks.router)
     app.include_router(leads.router)
+    app.include_router(webhook_endpoints.router)
+    app.include_router(onboarding.router)
     return app
 
 

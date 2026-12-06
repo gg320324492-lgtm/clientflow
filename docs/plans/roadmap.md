@@ -15,7 +15,7 @@
 3. **One vertical slice at a time.** Do not build a broad shell to "prepare" later milestones.
 4. **Directories appear with their first real file**, never as empty scaffolding.
 5. **A milestone exit is evidence-based**: tests, reports, security checks and owner approval — not a calendar date.
-6. **Work runs through owner-started task cards.** The main window proposes one card per task type and outcome; a task agent executes it. See [`docs/engineering/agent-task-protocol.md`](../engineering/agent-task-protocol.md).
+6. **Work runs through owner-started task cards.** The main window proposes one card per task type and outcome — several cards at once when the tasks are independent — and each card starts only by the owner's click; a task agent executes it. See [`docs/engineering/agent-task-protocol.md`](../engineering/agent-task-protocol.md).
 
 ## 2. Milestone map
 

@@ -133,7 +133,7 @@ The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision recor
 
 ## Work protocol
 
-Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension, and a task agent executes a single card. Every card begins with a task-type header such as `## Task type: CODE_DEVELOPMENT`; read-only, review, UI, API, testing, CI, research, documentation, data-evaluation and security tasks have separate types and write scopes. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
+Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension (several at once when they are independent), and a task agent executes a single card. **A card starts only when the owner clicks it; the main window never auto-starts.** Every card begins with a task-type header such as `## Task type: CODE_DEVELOPMENT`; read-only, review, UI, API, testing, CI, research, documentation, data-evaluation and security tasks have separate types and write scopes. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
 
 ## Contributing
 

@@ -1,0 +1,200 @@
+"""Provider-neutral inbound webhook authentication and validation (CF-021).
+
+The pipeline is deliberately a pure decision function over an endpoint row, the
+raw body and request headers:
+
+1. enforce the per-endpoint rate limit,
+2. authenticate (bearer digest or HMAC over the raw body),
+3. apply timestamp/replay checks for signed deliveries,
+4. validate the JSON schema.
+
+It does not persist events, resolve contacts/leads, or deduplicate them. Those
+are CF-023/CF-024 and the stable event identity enforcement is CF-119.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from pydantic import ValidationError
+
+from backend.leads.intake.errors import (
+    EndpointUnavailableError,
+    ExpiredTimestampError,
+    InvalidCredentialsError,
+    InvalidPayloadError,
+    InvalidSignatureError,
+    MissingCredentialsError,
+    RateLimitedError,
+    ReplayedRequestError,
+)
+from backend.leads.intake.models import (
+    WebhookAuthMode,
+    WebhookEndpoint,
+    WebhookIdempotencyMode,
+)
+from backend.leads.intake.payload import InboundEvent
+from backend.leads.intake.rate_limit import FixedWindowRateLimiter
+from backend.leads.intake.replay import ReplayGuard
+from backend.leads.intake.secrets import SigningSecretResolver
+from backend.shared.security.webhooks import (
+    WebhookTimestampError,
+    parse_timestamp,
+    timestamp_is_fresh,
+    verify_bearer_token,
+    verify_hmac_sha256,
+)
+
+SIGNATURE_HEADER = "x-clientflow-signature"
+TIMESTAMP_HEADER = "x-clientflow-timestamp"
+IDEMPOTENCY_HEADER = "idempotency-key"
+AUTHORIZATION_HEADER = "authorization"
+
+
+class WebhookIntakeService:
+    """Authenticate and validate one inbound delivery."""
+
+    def __init__(
+        self,
+        *,
+        signing_secrets: SigningSecretResolver,
+        replay_guard: ReplayGuard,
+        rate_limiter: FixedWindowRateLimiter | None,
+        timestamp_tolerance: timedelta,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if timestamp_tolerance <= timedelta(0):
+            raise ValueError("The timestamp tolerance must be positive.")
+        self._signing_secrets = signing_secrets
+        self._replay_guard = replay_guard
+        self._rate_limiter = rate_limiter
+        self._timestamp_tolerance = timestamp_tolerance
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    def enforce_rate_limit(self, endpoint: WebhookEndpoint) -> None:
+        """Reject the delivery when this endpoint's window is exhausted."""
+        if self._rate_limiter is not None and not self._rate_limiter.allow(endpoint.endpoint_key):
+            raise RateLimitedError()
+
+    def authenticate(
+        self,
+        endpoint: WebhookEndpoint,
+        *,
+        raw_body: bytes,
+        headers: Mapping[str, str],
+    ) -> None:
+        """Verify the endpoint credential, timestamp and replay status."""
+        if endpoint.auth_mode == WebhookAuthMode.BEARER_TOKEN:
+            self._authenticate_bearer(endpoint, headers)
+            return
+        if endpoint.auth_mode == WebhookAuthMode.HMAC_SHA256:
+            self._authenticate_hmac(endpoint, raw_body=raw_body, headers=headers)
+            return
+        raise EndpointUnavailableError()
+
+    def parse_payload(self, raw_body: bytes) -> InboundEvent:
+        """Decode and schema-validate the raw JSON body."""
+        if not raw_body:
+            raise InvalidPayloadError()
+        try:
+            decoded = json.loads(raw_body)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise InvalidPayloadError() from exc
+        if not isinstance(decoded, dict):
+            raise InvalidPayloadError()
+        try:
+            return InboundEvent.model_validate(decoded)
+        except ValidationError as exc:
+            raise InvalidPayloadError() from exc
+
+    def source_event_identity(
+        self,
+        endpoint: WebhookEndpoint,
+        event: InboundEvent,
+        *,
+        headers: Mapping[str, str],
+    ) -> str | None:
+        """Extract the configured event identity without enforcing its presence.
+
+        Presence enforcement and fingerprint/conflict semantics are CF-119 and
+        CF-023. Returning ``None`` here lets those cards own the rejection.
+        """
+        if endpoint.idempotency_mode == WebhookIdempotencyMode.HEADER:
+            header_value = headers.get(IDEMPOTENCY_HEADER)
+            candidate = header_value.strip() if header_value else ""
+            return candidate or None
+        if endpoint.idempotency_mode == WebhookIdempotencyMode.PAYLOAD_FIELD:
+            return _resolve_path(event.model_dump(mode="json"), endpoint.source_event_id_path)
+        return None
+
+    def _authenticate_bearer(
+        self,
+        endpoint: WebhookEndpoint,
+        headers: Mapping[str, str],
+    ) -> None:
+        if not endpoint.token_hash:
+            raise EndpointUnavailableError()
+        header = headers.get(AUTHORIZATION_HEADER, "").strip()
+        scheme, _, token = header.partition(" ")
+        if not header:
+            raise MissingCredentialsError("A bearer token is required.")
+        if scheme.lower() != "bearer" or not token:
+            raise InvalidCredentialsError()
+        if not verify_bearer_token(token.strip(), endpoint.token_hash):
+            raise InvalidCredentialsError()
+
+    def _authenticate_hmac(
+        self,
+        endpoint: WebhookEndpoint,
+        *,
+        raw_body: bytes,
+        headers: Mapping[str, str],
+    ) -> None:
+        if not endpoint.signing_secret_ref:
+            raise EndpointUnavailableError()
+        signature = headers.get(SIGNATURE_HEADER, "").strip()
+        timestamp_header = headers.get(TIMESTAMP_HEADER, "").strip()
+        if not signature or not timestamp_header:
+            raise MissingCredentialsError("Signature and timestamp headers are required.")
+
+        try:
+            timestamp = parse_timestamp(timestamp_header)
+        except WebhookTimestampError as exc:
+            raise ExpiredTimestampError() from exc
+        if not timestamp_is_fresh(
+            timestamp,
+            now=self._clock(),
+            tolerance=self._timestamp_tolerance,
+        ):
+            raise ExpiredTimestampError()
+
+        secret = self._signing_secrets.resolve(endpoint.signing_secret_ref)
+        if secret is None:
+            raise EndpointUnavailableError()
+        if not verify_hmac_sha256(secret, raw_body, signature):
+            raise InvalidSignatureError()
+
+        # Register only after the signature is proven valid, so unauthenticated
+        # traffic cannot poison the replay cache.
+        if not self._replay_guard.register(
+            endpoint_key=endpoint.endpoint_key,
+            signature=signature,
+        ):
+            raise ReplayedRequestError()
+
+
+def _resolve_path(document: dict[str, Any], path: str | None) -> str | None:
+    if not path:
+        return None
+    current: Any = document
+    for segment in path.split("."):
+        if not isinstance(current, dict) or segment not in current:
+            return None
+        current = current[segment]
+    if isinstance(current, bool) or not isinstance(current, str | int):
+        return None
+    value = str(current).strip()
+    return value or None

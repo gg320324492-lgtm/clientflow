@@ -81,8 +81,16 @@ async def tenant(tenants: TenantDataFactory):
 def _graph() -> dict[str, object]:
     return {
         "schema_version": 1,
-        "nodes": [{"id": "send", "type": "SendEmail", "version": 1}],
-        "edges": [],
+        "nodes": [
+            {"id": "trigger", "type": "InboundWebhookTrigger", "version": 1},
+            {
+                "id": "send",
+                "type": "SendEmail",
+                "version": 1,
+                "config": {"template_ref": "welcome", "from_alias_ref": "hello"},
+            },
+        ],
+        "edges": [{"from": "trigger", "to": "send"}],
     }
 
 

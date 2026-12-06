@@ -13,8 +13,9 @@ Invariants enforced here, not merely documented:
 * the graph is validated server-side before draft storage and again before
   publication.
 
-No workflow is executed here. The runtime, step state machine and typed node
-registry are later M4 cards.
+No workflow is executed here. Every draft and publication is validated against
+the typed node registry (CF-043), which is the only authority for approved node
+types, versions and configuration.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from backend.workflows.definitions.errors import (
     WorkflowNotFoundError,
     WorkflowVersionNotFoundError,
 )
-from backend.workflows.definitions.graph import GraphValidation, validate_graph
+from backend.workflows.definitions.graph import GraphValidation
 from backend.workflows.definitions.models import (
     WorkflowDefinition,
     WorkflowDefinitionAudit,
@@ -47,6 +48,7 @@ from backend.workflows.definitions.models import (
     WorkflowVersionStatus,
 )
 from backend.workflows.definitions.repository import WorkflowDefinitionRepository
+from backend.workflows.nodes.validator import validate_registered_graph
 
 Clock = Callable[[], datetime]
 _KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{1,119}$")
@@ -312,7 +314,7 @@ class WorkflowDefinitionService:
 
     def _validate_graph(self, graph: Any, *, require_nodes: bool) -> GraphValidation:
         try:
-            return validate_graph(graph, require_nodes=require_nodes)
+            return validate_registered_graph(graph, require_nodes=require_nodes)
         except ValueError as error:
             raise InvalidWorkflowInputError(str(error)) from error
 

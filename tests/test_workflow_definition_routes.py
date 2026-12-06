@@ -324,3 +324,64 @@ async def test_invalid_request_bodies_and_duplicate_keys() -> None:
     assert bad_graph.status_code == 422
     assert bad_key.status_code == 422
     assert missing.status_code == 404
+
+
+async def test_node_registry_route_is_typed_read_only_metadata() -> None:
+    repository = FakeWorkflowRepository()
+    app = _build_app(repository, MembershipRole.VIEWER)
+
+    async with _client(app) as client:
+        response = await client.get("/api/v1/workflows/node-registry")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["registry_version"] == 1
+    assert body["trigger_type"] == "InboundWebhookTrigger"
+    assert set(body["approved_node_types"]) == {
+        "Validate",
+        "Normalize",
+        "ResolveContact",
+        "Qualify",
+        "HumanReview",
+        "CRMUpsert",
+        "SendEmail",
+        "WaitUntil",
+        "StopCondition",
+    }
+    assert "Notify" not in {node["type"] for node in body["nodes"]}
+    wait_until = next(node for node in body["nodes"] if node["type"] == "WaitUntil")
+    assert wait_until["durability"] == "durable"
+    assert "due_field" in wait_until["config_schema"]["properties"]
+    trigger = next(node for node in body["nodes"] if node["type"] == "InboundWebhookTrigger")
+    assert trigger["editable"] is False
+    # The read route persists nothing and exposes no credential material.
+    assert not repository.definitions
+
+
+async def test_registry_rejects_unknown_node_on_create_and_validate() -> None:
+    repository = FakeWorkflowRepository()
+    app = _build_app(repository, MembershipRole.ADMIN)
+    unknown = {
+        "schema_version": 1,
+        "nodes": [{"id": "n", "type": "Notify", "version": 1}],
+        "edges": [],
+    }
+
+    async with _client(app) as client:
+        created = await client.post(
+            "/api/v1/workflows",
+            json={"key": "bad-node", "name": "Bad node", "graph": unknown},
+        )
+    assert created.status_code == 422
+    assert not repository.definitions
+
+    async with _client(app) as client:
+        valid = await client.post(
+            "/api/v1/workflows",
+            json={"key": "good-node", "name": "Good node", "graph": _graph()},
+        )
+        rejected = await client.post(
+            f"/api/v1/workflows/{valid.json()['id']}/versions/validate",
+            json={"graph": unknown},
+        )
+    assert rejected.status_code == 422

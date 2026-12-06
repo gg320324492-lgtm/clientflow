@@ -266,6 +266,13 @@ class FakeRuntimeRepository:
         *,
         state: WorkflowRunState | None = None,
         workflow_id: UUID | None = None,
+        lead_id: UUID | None = None,
+        source: str | None = None,
+        error_code: str | None = None,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+        before_created_at: datetime | None = None,
+        before_id: UUID | None = None,
         limit: int = 50,
     ) -> Sequence[WorkflowRun]:
         matches = [run for run in self.runs.values() if run.tenant_id == tenant_id]
@@ -273,7 +280,44 @@ class FakeRuntimeRepository:
             matches = [run for run in matches if run.state == state]
         if workflow_id is not None:
             matches = [run for run in matches if run.workflow_id == workflow_id]
-        return list(reversed(matches))[:limit]
+        if lead_id is not None:
+            matches = [run for run in matches if run.lead_id == lead_id]
+        if source == "event":
+            matches = [run for run in matches if run.source_event_id is not None]
+        elif source == "manual":
+            matches = [run for run in matches if run.source_event_id is None]
+        if error_code is not None:
+            matching_run_ids = {
+                step.run_id
+                for step in self.steps.values()
+                if step.tenant_id == tenant_id and step.error_code == error_code
+            }
+            matches = [run for run in matches if run.id in matching_run_ids]
+        if started_after is not None:
+            matches = [
+                run
+                for run in matches
+                if run.started_at is not None and run.started_at >= started_after
+            ]
+        if started_before is not None:
+            matches = [
+                run
+                for run in matches
+                if run.started_at is not None and run.started_at <= started_before
+            ]
+        if before_created_at is not None:
+            matches = [
+                run
+                for run in matches
+                if run.created_at < before_created_at
+                or (
+                    before_id is not None
+                    and run.created_at == before_created_at
+                    and run.id < before_id
+                )
+            ]
+        matches.sort(key=lambda run: (run.created_at, run.id), reverse=True)
+        return matches[:limit]
 
     async def get_step(
         self,

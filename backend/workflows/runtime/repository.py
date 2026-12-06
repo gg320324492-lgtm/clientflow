@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,9 +50,22 @@ class WorkflowRuntimeRepository(Protocol):
         *,
         state: WorkflowRunState | None = None,
         workflow_id: UUID | None = None,
+        lead_id: UUID | None = None,
+        source: str | None = None,
+        error_code: str | None = None,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+        before_created_at: datetime | None = None,
+        before_id: UUID | None = None,
         limit: int = 50,
     ) -> Sequence[WorkflowRun]:
-        """Return the tenant's runs, newest first."""
+        """Return the tenant's runs, newest first.
+
+        The optional filters back the CF-045 activity feed. ``source`` is
+        ``"event"`` or ``"manual"``; ``error_code`` matches a run that has a
+        step with that safe error. ``before_created_at``/``before_id`` form
+        the opaque cursor pair.
+        """
         ...
 
     async def get_step(
@@ -173,6 +186,13 @@ class SqlWorkflowRuntimeRepository:
         *,
         state: WorkflowRunState | None = None,
         workflow_id: UUID | None = None,
+        lead_id: UUID | None = None,
+        source: str | None = None,
+        error_code: str | None = None,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+        before_created_at: datetime | None = None,
+        before_id: UUID | None = None,
         limit: int = 50,
     ) -> Sequence[WorkflowRun]:
         statement = select(WorkflowRun).where(WorkflowRun.tenant_id == tenant_id)
@@ -180,6 +200,39 @@ class SqlWorkflowRuntimeRepository:
             statement = statement.where(WorkflowRun.state == state)
         if workflow_id is not None:
             statement = statement.where(WorkflowRun.workflow_id == workflow_id)
+        if lead_id is not None:
+            statement = statement.where(WorkflowRun.lead_id == lead_id)
+        if source == "event":
+            statement = statement.where(WorkflowRun.source_event_id.is_not(None))
+        elif source == "manual":
+            statement = statement.where(WorkflowRun.source_event_id.is_(None))
+        if error_code is not None:
+            statement = statement.where(
+                exists(
+                    select(WorkflowStepRun.id).where(
+                        WorkflowStepRun.tenant_id == tenant_id,
+                        WorkflowStepRun.run_id == WorkflowRun.id,
+                        WorkflowStepRun.error_code == error_code,
+                    )
+                )
+            )
+        if started_after is not None:
+            statement = statement.where(WorkflowRun.started_at >= started_after)
+        if started_before is not None:
+            statement = statement.where(WorkflowRun.started_at <= started_before)
+        if before_created_at is not None:
+            if before_id is None:
+                statement = statement.where(WorkflowRun.created_at < before_created_at)
+            else:
+                statement = statement.where(
+                    or_(
+                        WorkflowRun.created_at < before_created_at,
+                        and_(
+                            WorkflowRun.created_at == before_created_at,
+                            WorkflowRun.id < before_id,
+                        ),
+                    )
+                )
         statement = statement.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
         statement = statement.limit(limit)
         return (await self._session.execute(statement)).scalars().all()

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
+    activity,
     auth,
     health,
     highlevel_connections,
@@ -146,6 +147,7 @@ def create_app(
     app.include_router(workflows.router)
     app.include_router(runs.router)
     app.include_router(run_control.router)
+    app.include_router(activity.router)
     app.include_router(runtime.router)
     app.include_router(onboarding.router)
     return app

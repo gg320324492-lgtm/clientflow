@@ -12,6 +12,7 @@ from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
     auth,
     health,
+    highlevel_connections,
     leads,
     onboarding,
     tenant,
@@ -102,10 +103,17 @@ def create_app(
         ),
         secret_box=secret_box,
     )
+    app.state.highlevel_token_box = highlevel_connections.build_connection_secret_box(
+        resolved_settings
+    )
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.add_exception_handler(
         EndpointLifecycleError,
         webhook_endpoints.endpoint_lifecycle_problem_handler,
+    )
+    app.add_exception_handler(
+        highlevel_connections.ConnectionLifecycleError,
+        highlevel_connections.highlevel_connection_problem_handler,
     )
     app.include_router(health.router)
     app.include_router(auth.router)
@@ -113,6 +121,7 @@ def create_app(
     app.include_router(webhooks.router)
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)
+    app.include_router(highlevel_connections.router)
     app.include_router(onboarding.router)
     return app
 

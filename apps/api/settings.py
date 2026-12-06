@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     webhook_secret_encryption_key: SecretStr | None = None
     webhook_secret_rotation_max_overlap_seconds: int = 24 * 60 * 60
 
+    # --- GoHighLevel PIT connection storage (CF-032) -----------------------
+    # Encrypts stored PIT credentials. When omitted, a purpose-separated key is
+    # derived from ``session_secret`` (local/test only).
+    highlevel_token_encryption_key: SecretStr | None = None
+    highlevel_token_rotation_days: int = 90
+    highlevel_token_overlap_days: int = 7
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
@@ -111,4 +118,20 @@ class Settings(BaseSettings):
             raise ValueError("WEBHOOK_SECRET_ENCRYPTION_KEY must be set outside local, test and ci")
         if self.webhook_secret_rotation_max_overlap_seconds < 0:
             raise ValueError("WEBHOOK_SECRET_ROTATION_MAX_OVERLAP_SECONDS must not be negative")
+
+        highlevel_key = self.highlevel_token_encryption_key
+        if highlevel_key is not None:
+            value = highlevel_key.get_secret_value()
+            if len(value) < 32:
+                raise ValueError("HIGHLEVEL_TOKEN_ENCRYPTION_KEY must be at least 32 characters")
+        elif self.environment in PROTECTED_ENVIRONMENTS:
+            raise ValueError(
+                "HIGHLEVEL_TOKEN_ENCRYPTION_KEY must be set outside local, test and ci"
+            )
+        if self.highlevel_token_rotation_days <= 0:
+            raise ValueError("HIGHLEVEL_TOKEN_ROTATION_DAYS must be positive")
+        if self.highlevel_token_overlap_days < 0:
+            raise ValueError("HIGHLEVEL_TOKEN_OVERLAP_DAYS must not be negative")
+        if self.highlevel_token_overlap_days > self.highlevel_token_rotation_days:
+            raise ValueError("HIGHLEVEL_TOKEN_OVERLAP_DAYS must not exceed the rotation window")
         return self

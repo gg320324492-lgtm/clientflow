@@ -136,7 +136,7 @@ class EventPersistenceError(WebhookIntakeError):
 
     The message is deliberately generic: callers must not learn whether the
     failure was a constraint conflict, an unavailable database or an outbox
-    insert problem. Conflict semantics are owned by CF-023.
+    insert problem. Identity conflicts raise their own typed error (CF-023).
     """
 
     status_code = 503
@@ -144,3 +144,43 @@ class EventPersistenceError(WebhookIntakeError):
 
     def __init__(self) -> None:
         super().__init__("The event could not be durably accepted.")
+
+
+class MissingIdempotencyKeyError(WebhookIntakeError):
+    """The delivery carries no stable source event identity (CF-023).
+
+    Header-mode endpoints require ``Idempotency-Key``; payload-field endpoints
+    require a non-empty value at the configured JSON path. The API contract
+    names this failure ``422 IDEMPOTENCY_KEY_REQUIRED``.
+    """
+
+    status_code = 422
+    code = "IDEMPOTENCY_KEY_REQUIRED"
+
+    def __init__(self) -> None:
+        super().__init__("A stable source event identity is required.")
+
+
+class InvalidIdempotencyKeyError(WebhookIntakeError):
+    """The supplied identity cannot be stored as a bounded key (CF-023)."""
+
+    status_code = 422
+    code = "invalid_idempotency_key"
+
+    def __init__(self) -> None:
+        super().__init__("The source event identity is invalid.")
+
+
+class IdempotencyKeyConflictError(WebhookIntakeError):
+    """The same identity was already accepted with a different fingerprint.
+
+    This is a conflict, not a duplicate: the caller reused an idempotency key
+    for a genuinely different delivery. No new event, outbox row or lead is
+    created. The API contract names this failure ``409 IDEMPOTENCY_KEY_CONFLICT``.
+    """
+
+    status_code = 409
+    code = "IDEMPOTENCY_KEY_CONFLICT"
+
+    def __init__(self) -> None:
+        super().__init__("This idempotency key was already used with a different payload.")

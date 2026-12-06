@@ -3,9 +3,10 @@
 ``Lead`` represents one enquiry, owned by exactly one ``Contact``. It is never
 a merged identity: several leads may share a contact.
 
-``LeadSourceEvent`` is the immutable inbound record. CF-020 only provides the
-sink and its identity columns; webhook authentication, stable event identity
-and deduplication behaviour arrive in CF-021/CF-023.
+``LeadSourceEvent`` is the immutable inbound record. CF-020 provides the sink
+and identity columns; CF-021 authenticates deliveries and CF-023 enforces
+stable event identity, replay and fingerprint-conflict semantics. A payload
+hash alone never merges separate enquiries.
 
 ``LeadActivityEvent`` is an append-only log. It has no ``updated_at`` column
 and callers must insert, never rewrite, history.

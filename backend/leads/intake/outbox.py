@@ -13,10 +13,11 @@ Design notes:
   contact details or any other PII.
 - ``status``/``available_at`` drive dispatch and the recovery sweeper;
   ``attempts``, ``last_error_code`` and the lease columns are the minimum a
-  worker needs without claiming CF-023 idempotency semantics.
+  worker needs without owning delivery idempotency semantics.
 - The unique key over ``(tenant_id, aggregate_type, aggregate_id, event_type)``
-  keeps a single outbox row per logical event. Stable event identity and
-  duplicate-delivery conflict responses remain CF-023.
+  keeps a single outbox row per logical event. Replay and fingerprint-conflict
+  handling live in ``outbox_repository`` (CF-023); the outbox row itself is
+  never rewritten by a duplicate delivery.
 """
 
 from datetime import datetime

@@ -8,7 +8,7 @@ CF-012,6,https://github.com/gg320324492-lgtm/clientflow/issues/6,Server-derived 
 CF-013,7,https://github.com/gg320324492-lgtm/clientflow/issues/7,Role and object authorization,E01,M1,P0,completed,
 CF-014,8,https://github.com/gg320324492-lgtm/clientflow/issues/8,Tenant isolation test suite,E01,M1,P0,completed,
 CF-020,9,https://github.com/gg320324492-lgtm/clientflow/issues/9,Canonical Contact and Lead schema,E02,M2,P0,completed,
-CF-021,10,https://github.com/gg320324492-lgtm/clientflow/issues/10,Webhook endpoint and authentication,E02,M2,P0,ready,CF-020
+CF-021,10,https://github.com/gg320324492-lgtm/clientflow/issues/10,Webhook endpoint and authentication,E02,M2,P0,completed,
 CF-022,11,https://github.com/gg320324492-lgtm/clientflow/issues/11,Transactional outbox,E02,M2,P0,ready,CF-021
 CF-023,12,https://github.com/gg320324492-lgtm/clientflow/issues/12,Event idempotency and deduplication,E02,M2,P0,ready,"CF-021, CF-022"
 CF-024,13,https://github.com/gg320324492-lgtm/clientflow/issues/13,Lead inbox API,E02,M2,P0,ready,CF-020

@@ -222,9 +222,7 @@ async def test_filters_are_applied_on_allowlisted_fields(
     assert await ids(LeadInboxFilters(created_after=BASE_TIME - timedelta(hours=1))) == [
         matching.id
     ]
-    assert await ids(LeadInboxFilters(created_before=BASE_TIME - timedelta(hours=1))) == [
-        older.id
-    ]
+    assert await ids(LeadInboxFilters(created_before=BASE_TIME - timedelta(hours=1))) == [older.id]
 
 
 async def test_like_metacharacters_are_literal(

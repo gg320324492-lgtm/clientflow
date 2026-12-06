@@ -9,7 +9,7 @@
 
 ## Current authorization state
 
-Only M0 work (repository setup, engineering readiness) is authorized. Product implementation issues are `status:blocked` with the reason `Waiting for explicit Phase 1 Exit approval`.
+M0 is complete. Phase 1 Exit was **approved on 2026-12-06**; M1 (Tenant Foundation) is **authorized** — CF-121 scaffold plus CF-010…CF-014 in dependency order. M2–M9 remain `status:blocked` behind their milestone gates.
 
 ## Agent task protocol
 

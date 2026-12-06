@@ -134,7 +134,7 @@ The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision recor
 
 ## Work protocol
 
-Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension (several at once when they are independent), and a task agent executes a single card. **A card starts only when the owner clicks it; the main window never auto-starts.** Every card begins with a Chinese task-type header: `## 任务类型：代码开发`, `## 任务类型：UI 设计`, `## 任务类型：审查` or `## 任务类型：只读`, with an optional qualifier such as `（数据库）` or `（CI 基础设施）`. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
+Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension (several at once when they are independent), and a task agent executes a single card. **A card starts only after the owner clicks it and confirms in chat; a card response alone is not consent, and the main window never auto-starts.** Every card begins with a Chinese task-type header: `## 任务类型：代码开发`, `## 任务类型：UI 设计`, `## 任务类型：审查` or `## 任务类型：只读`, with an optional qualifier such as `（数据库）` or `（CI 基础设施）`. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
 
 ## Contributing
 

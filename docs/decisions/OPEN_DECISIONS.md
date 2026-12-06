@@ -4,13 +4,13 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** OD-01 selected **Private Integration Token (PIT)** for CF-031 on 2026-12-06 — see [`DECISION-20261206-04`](DECISION-20261206-04-od01-pit.md). M3a remains authorized.
+**Latest approval:** GoHighLevel PIT-only path with webhook deferred, approved 2026-12-06 — see [`DECISION-20261206-05`](DECISION-20261206-05-ghl-pit-webhook-deferred.md). M3a remains authorized.
 
 ## Open decisions (blocking future milestones)
 
 | ID | Decision | Why it matters | Owner(s) | Blocks | Status |
 |---|---|---|---|---|---|
-| OD-01 | GoHighLevel pilot account and authentication mode | **Approved — PIT first for CF-031**; OAuth deferred | Owner + Engineering | CF-031 feasibility; live CRM integration still needs sandbox evidence | Approved 2026-12-06 |
+| OD-01 | GoHighLevel pilot account and authentication mode | **Approved — PIT-only; webhook/OAuth deferred** | Owner + Engineering | CF-032 read-first connection; live writes remain M3b | Approved 2026-12-06 |
 | OD-02 | First CRM field/pipeline/owner mapping | Customer-specific data mapping | Owner + customer workflow owner | CRM write enablement | Open |
 | OD-03 | Email provider and sender identity | Delivery, webhooks, unsubscribe, policy behaviour | Owner | Real email sending (M6) | Open |
 | OD-05 | Data retention periods by data category | Privacy, deletion and audit obligations | Owner + counsel | Real customer data, public launch | Open |

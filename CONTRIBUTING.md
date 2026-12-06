@@ -19,7 +19,7 @@ All development work — including every subtask and every separate dimension �
 ## 任务类型：代码开发
 ```
 
-The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; an optional qualifier in parentheses (such as `（数据库）`, `（CI 基础设施）`, `（调研）`) clarifies the content without changing the type. The card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one type and one outcome. **Cards start only when the owner clicks them; the main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
+The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; an optional qualifier in parentheses (such as `（数据库）`, `（CI 基础设施）`, `（调研）`) clarifies the content without changing the type. The card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one type and one outcome. **Cards start only when the owner clicks Start; that click is the authorization. The main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
 
 ## Branches
 
@@ -37,6 +37,8 @@ The repository is organized by **directory level**, defined in [`docs/engineerin
 - **L4**: tests, migrations, fixtures, assets for that capability. Hand-written code stops here.
 
 Do not create empty scaffolding directories. Create a directory with its first real file, in the milestone authorized to produce it. Never commit secrets, real customer data, build output or generated artifacts (the OpenAPI client is the single exception, with a drift check).
+
+**No development files on the C drive.** All generated files (source, tests, fixtures, logs, data, caches, exports, scratch scripts) must stay under the project folder (`E:\ClientFlow`) or its ignored `_local/` and `deliverables/` directories. Short-lived C-drive testing is allowed only if the temp files are deleted immediately; prefer testing only under the project folder. Desktop deliverables are allowed only when the owner explicitly requests them.
 
 ## Commits
 

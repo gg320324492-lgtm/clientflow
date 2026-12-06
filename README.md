@@ -109,6 +109,7 @@ Rules that apply from the first commit:
 4. **Normative specs are never edited in place**; changes create a new version directory plus changelog.
 5. **No secrets, real customer data or machine paths** — ever.
 6. **Generated artifacts are not committed**, except the OpenAPI client (with a CI drift check).
+7. **No project files on the C drive** — development files stay under `E:\ClientFlow` (or ignored `_local/` / `deliverables/`). Temporary C-drive tests must be deleted immediately; Desktop artifacts are allowed only when the owner explicitly requests them.
 
 ## Roadmap summary
 
@@ -134,7 +135,7 @@ The stack and ADR-100…ADR-111 were **approved on 2026-12-06** ([decision recor
 
 ## Work protocol
 
-Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension (several at once when they are independent), and a task agent executes a single card. **A card starts only when the owner clicks it; the main window never auto-starts.** Every card begins with a Chinese task-type header: `## 任务类型：代码开发`, `## 任务类型：UI 设计`, `## 任务类型：审查` or `## 任务类型：只读`, with an optional qualifier such as `（数据库）` or `（CI 基础设施）`. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
+Development work runs through owner-started **task cards**. The main window decomposes the work, proposes one card per task or dimension (several at once when they are independent), and a task agent executes a single card. **A card starts only when the owner clicks Start; that click is the authorization and the brief may then be sent to the started window. The main window never auto-starts.** Every card begins with a Chinese task-type header: `## 任务类型：代码开发`, `## 任务类型：UI 设计`, `## 任务类型：审查` or `## 任务类型：只读`, with an optional qualifier such as `（数据库）` or `（CI 基础设施）`. Rules: [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md).
 
 ## Contributing
 

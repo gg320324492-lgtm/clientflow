@@ -31,6 +31,7 @@ READ_ONLY = frozenset(
         Permission.SETTINGS_READ,
         Permission.TEAM_READ,
         Permission.INTEGRATION_READ,
+        Permission.WORKFLOW_READ,
     }
 )
 OPERATOR_EXTRA = frozenset(

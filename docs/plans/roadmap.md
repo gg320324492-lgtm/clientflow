@@ -1,0 +1,95 @@
+# ClientFlow Roadmap and Directory Evolution
+
+- **Status:** Working plan derived from the normative V0.2.1 roadmap
+- **Date:** 2026-12-06
+- **Source of truth:** `docs/specs/v0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md`
+- **Structure rules:** [`docs/engineering/repository-structure.md`](../engineering/repository-structure.md)
+- **Authorization:** only M0 is authorized. M1–M9 are **blocked** pending explicit Phase 1 Exit approval.
+
+> This roadmap adds one thing the normative roadmap does not: **which directory levels appear at which milestone**. It does not change milestone scope, ordering or gates.
+
+## 1. Rules that govern the roadmap
+
+1. **No product implementation before Phase 1 Exit.** M1 starts only on explicit owner approval (OD-15) plus the stack/ADR decisions (OD-11/OD-12).
+2. **M3b must not precede M4.** CRM writes require the operation ledger and reconciliation.
+3. **One vertical slice at a time.** Do not build a broad shell to "prepare" later milestones.
+4. **Directories appear with their first real file**, never as empty scaffolding.
+5. **A milestone exit is evidence-based**: tests, reports, security checks and owner approval — not a calendar date.
+6. **Work runs through owner-started task cards.** The main window proposes one card per task type and outcome; a task agent executes it. See [`docs/engineering/agent-task-protocol.md`](../engineering/agent-task-protocol.md).
+
+## 2. Milestone map
+
+| Milestone | Goal | Key issues | New directories (level) | Exit condition | State |
+|---|---|---|---|---|---|
+| **M0** | Repository & engineering readiness | CF-001, CF-002, CF-003 | `docs/**` (L1–L3), `.github/**` (L1–L2) — done | Audit, stack proposal, CI plan submitted; no code | **Done** |
+| **M1** | Tenant foundation | CF-010…CF-014 | `apps/api` (L2), `backend/identity` (L2), `backend/audit` (L2), `backend/observability` (L2), `backend/shared/{database,migrations,schemas,security}` (L3/L4), `infra/{compose,scripts}` (L2), `tests/fixtures` (L2) | Auth/session + membership + server-derived tenant context + role checks; cross-tenant suite in CI; migrations reversible | Blocked |
+| **M2** | Durable lead intake | CF-020…CF-024, CF-105, CF-119 | `apps/worker` (L2), `backend/leads/{intake,contacts,domain,routing}` (L3), `backend/shared/queue` (L3) | Stable event identity; idempotency/replay/409 tests; transactional outbox; inbox API | Blocked |
+| **M3a** | CRM feasibility & contract | CF-030…CF-032 | `backend/integrations/{contracts,highlevel}` (L3) | Provider-neutral contract; sandbox spike evidence; encrypted credentials; **no unattended writes** | Blocked |
+| **M4** | Workflow runtime & operation ledger | CF-034, CF-040…CF-045, CF-110, CF-113 | `apps/scheduler` (L2), `backend/workflows/{definitions,runtime,nodes}` (L3) | State-machine and crash-recovery tests; operation ledger; `outcome_unknown` reconciliation; pause semantics | Blocked |
+| **M3b** | Safe CRM writes | CF-033, CF-109 | no new L2; `backend/integrations/highlevel` write paths (L3) | Upsert + field mapping verified in sandbox; external record mapping; ledger used for every write | **Blocked by M4** |
+| **M5** | AI qualification | CF-050…CF-056, CF-117 | `backend/leads/{qualification,review}` (L3), `evals/{datasets,reports}` (L2) | Schema-valid ≥99%, grounding ≥98%, false-qualified ≤2%, review recall ≥95%; prompt-injection suite; versioned datasets | Blocked |
+| **M6** | Safe communication | CF-060…CF-065, CF-107, CF-108, CF-118 | `backend/communication/{policy,delivery}` (L3), `backend/integrations/email` (L3) | Permission evidence append-only; suppression at send time; provider webhook/unsubscribe; race tests; legal decisions | Blocked |
+| **M7** | P0 product UI | CF-070…CF-077, CF-106 | `apps/web` (L2), `packages/api-client` (L2), `tests/e2e` (L2) | Dashboard/inbox/detail/review/automations/activity/integrations usable against stable APIs | Blocked |
+| **M8** | Assistant & limited editor | CF-080…CF-092, CF-111, CF-112 | `backend/agent/{conversation,tools,actions}` (L3), web editor routes | Allowlisted tools only; durable single-use proposals; typed node graph; red-team suite | Blocked |
+| **M9** | Pilot release | CF-100…CF-104, CF-114 | `docs/runbooks` (L2), staging Compose (L2) | Deployment, monitoring, backup/restore drill, controlled pilot, owner approval | Blocked |
+
+## 3. Directory evolution (L2/L3 timeline)
+
+| Milestone | L1 (existing) | L2 added | L3 added |
+|---|---|---|---|
+| M0 | `.github`, `docs` | `docs/specs`, `plans`, `reviews`, `adr`, `decisions`, `engineering`, `handoff` | `specs/v0.2.1`, `handoff/execution-orders`, `handoff/templates` |
+| M1 | `apps`, `backend`, `infra`, `tests` | `apps/api`, `backend/identity`, `audit`, `observability`, `shared`, `infra/compose`, `infra/scripts`, `tests/fixtures` | `shared/database` (+ `migrations` L4), `shared/schemas`, `shared/security` |
+| M2 | — | `apps/worker`, `backend/shared/queue` | `leads/intake`, `leads/contacts`, `leads/domain`, `leads/routing` |
+| M3a | — | — | `integrations/contracts`, `integrations/highlevel` |
+| M4 | — | `apps/scheduler` | `workflows/definitions`, `runtime`, `nodes` |
+| M3b | — | — | (write paths inside `integrations/highlevel`) |
+| M5 | `evals` | `evals/datasets`, `evals/reports` | `leads/qualification`, `leads/review` |
+| M6 | — | — | `communication/policy`, `delivery`; `integrations/email` |
+| M7 | `apps/web`, `packages`, `tests` | `apps/web`, `packages/api-client`, `tests/e2e` | `apps/web/app`, `components`, `tests` |
+| M8 | — | — | `agent/conversation`, `tools`, `actions`; editor routes |
+| M9 | — | `docs/runbooks` | staging Compose config (no new L3 by default) |
+
+**Note:** a milestone may add files without adding directories; the table lists only new places.
+
+## 4. First vertical slice (M1–M4) at a glance
+
+```text
+M1  auth + tenant + roles            → apps/api, backend/identity
+M2  webhook → source event → outbox  → backend/leads/*, apps/worker
+M3a CRM contract + sandbox spike     → backend/integrations/contracts
+M4  workflow runtime + ledger        → backend/workflows/*, apps/scheduler
+M3b CRM writes (only after M4)       → backend/integrations/highlevel
+```
+
+Each milestone must leave the repository **runnable and testable** for what it claims, with synthetic fixtures only.
+
+## 5. Deferred / out of scope
+
+- CRM replacement features (pipelines, deals, campaigns, forecasting).
+- General-purpose automation builder and arbitrary code nodes.
+- Purchased/scraped list import and cold-email campaigns.
+- SMS, WhatsApp, voice.
+- Multi-CRM parity at launch (HubSpot second).
+- Full calendar integration.
+- External Slack/email notifications (P2, CF-115).
+- Production deployment/multi-region (OD-07, M9 pilot only).
+
+## 6. What the owner must decide to start M1
+
+| Decision | Needed for |
+|---|---|
+| OD-15 Phase 1 Exit approval | Everything |
+| OD-11 stack approval | Root manifests, apps/backend layout |
+| OD-12 ADR approval | Architecture boundaries |
+| OD-04 auth provider | `backend/identity` adapter choice |
+| OD-07 hosting (can defer) | Staging/production only |
+| OD-08 license | Public licensing |
+
+Worker framework (OD-14) can wait until the M4 spike. Provider vendors (OD-01/OD-03/OD-16) can wait until their milestones, but must be decided before any real external side effect.
+
+## 7. Tracking
+
+- Issue index: [`docs/engineering/issue-index.md`](../engineering/issue-index.md)
+- Milestone dependencies: [`docs/engineering/milestone-dependencies.md`](../engineering/milestone-dependencies.md)
+- GitHub milestones mirror M0–M9.
+- A milestone is closed only with evidence in `docs/reviews/` and a recorded owner decision.

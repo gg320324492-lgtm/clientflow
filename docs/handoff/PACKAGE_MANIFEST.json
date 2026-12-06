@@ -1,0 +1,242 @@
+{
+  "package": "ClientFlow Agent Startup Pack",
+  "version": "1.0",
+  "date": "2026-12-06",
+  "specification_baseline": "V0.2.1",
+  "phase1_exit": "pending explicit owner approval",
+  "authorized_now": [
+    "repository bootstrap",
+    "spec import",
+    "GitHub project tracking",
+    "CF-001 read-only audit",
+    "CF-002 stack/ADR proposal",
+    "CF-003 CI baseline plan"
+  ],
+  "files": [
+    {
+      "path": "00_START_HERE/AGENT_MASTER_PROMPT.md",
+      "bytes": 7601,
+      "sha256": "f03f0d2e82aaa103f84297652751c58dcde108df636a2a20730602581e34b294"
+    },
+    {
+      "path": "00_START_HERE/OWNER_AUTHORIZATION_AND_GUARDRAILS.md",
+      "bytes": 1799,
+      "sha256": "297a193ef5fccdbbe71fd12f689bc3d2d04ad62dadb9624217841b4d62da01cc"
+    },
+    {
+      "path": "01_EXECUTION_ORDERS/00_EXECUTION_ORDER.md",
+      "bytes": 5570,
+      "sha256": "1c8df379170801483a2ae494deb2ec063d935cd9144fa8e83fffe269daf07d52"
+    },
+    {
+      "path": "01_EXECUTION_ORDERS/CF-001_REPOSITORY_AUDIT.md",
+      "bytes": 4434,
+      "sha256": "5f4e9e4aeadbcb26b0ce7dbd1fa14771b9708251a4dc12af21a1072f8666c2ac"
+    },
+    {
+      "path": "01_EXECUTION_ORDERS/CF-002_STACK_AND_ADR_PROPOSAL.md",
+      "bytes": 3334,
+      "sha256": "999f3a0062d689a104bfd48559f3addc759ab98fa17b1be3f717fb04ec51fde0"
+    },
+    {
+      "path": "01_EXECUTION_ORDERS/CF-003_CI_BASELINE_PLAN.md",
+      "bytes": 2207,
+      "sha256": "22757b1f13a51287958ed1d8ecc8dac9fb64d99c53deba6359557c209ce0c073"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/CONTRIBUTING.md",
+      "bytes": 1148,
+      "sha256": "458cdf1328ee7d6333e99767515794af57b82c1056dbdc6045f40bf751089ac2"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/ISSUE_TEMPLATES.md",
+      "bytes": 777,
+      "sha256": "e8aa7c73bdc448b38de81a9ec0f2ef71f50c461ba126bb05ff940f77753b396d"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/PULL_REQUEST_TEMPLATE.md",
+      "bytes": 434,
+      "sha256": "2479a61cd77dd55ba4f022371aa85711a238f760fb1ac0b916004abbf2808c73"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/RECOMMENDED_README.md",
+      "bytes": 2748,
+      "sha256": "23c1c6eae90bb3d72cf34299021ce19b5b33e28d4fd42882215071f827655dd7"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/REPOSITORY_BOOTSTRAP_SPEC.md",
+      "bytes": 5442,
+      "sha256": "f39391008e61f3c19b544f1eb09890e32c5e54bcc1201b4d5d31da596ee901af"
+    },
+    {
+      "path": "02_REPOSITORY_BOOTSTRAP/SECURITY.md",
+      "bytes": 935,
+      "sha256": "1844edd9681886c26e3d8297c5359e1500964e3dd7926d79c2d40a6e8946c085"
+    },
+    {
+      "path": "03_REPORT_TEMPLATES/ADR_TEMPLATE.md",
+      "bytes": 407,
+      "sha256": "4b53adf62c6184fa7204291f7e7090b41498b35edfa2011e1f0d2d72ef0e58a3"
+    },
+    {
+      "path": "03_REPORT_TEMPLATES/AGENT_COMPLETION_REPORT.md",
+      "bytes": 1024,
+      "sha256": "f2203aec5e4ada5b2cd60b660d9d2034e46f38a88b59796389982b468275a9f4"
+    },
+    {
+      "path": "03_REPORT_TEMPLATES/CF-001_AUDIT_REPORT_TEMPLATE.md",
+      "bytes": 1333,
+      "sha256": "4329ea2da1ec91126a8e9e5df9c08580a2f00d72961a862c5be7aa6fdffe76b1"
+    },
+    {
+      "path": "03_REPORT_TEMPLATES/CF-002_STACK_AND_ADR_REPORT_TEMPLATE.md",
+      "bytes": 866,
+      "sha256": "663bf730b1fe1e4a59df96c5ae59cfcf1034d8196f7391cad38fe5d68fd2aee0"
+    },
+    {
+      "path": "03_REPORT_TEMPLATES/CF-003_CI_BASELINE_REPORT_TEMPLATE.md",
+      "bytes": 734,
+      "sha256": "3cfc17e2e29ef1d838d035227099e09a43ec5989ceb6ab968e6fa69251b39a36"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_ADRS_WP5_V0.2.1_2026-12-06.md",
+      "bytes": 9074,
+      "sha256": "fb3c96bfd7006c51aaaf440756be01e57c26ee149d71868f1f5c5c00eea8185f"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_AI_EVALUATION_FRAMEWORK_WP6_V0.2.1_2026-12-06.md",
+      "bytes": 13702,
+      "sha256": "c385522e3c65aa86a1b477d0f4a89670993a94d9d26765f233e0b242609575a0"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_API_SPECIFICATION_WP5_V0.2.1_2026-12-06.md",
+      "bytes": 17111,
+      "sha256": "d87a946d75074e8d8b908e2b18ea9624c0150899809fee2550e4fc6055bdafa6"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_CODING_AGENT_HANDOFF_V0.2.1_2026-12-06.md",
+      "bytes": 6461,
+      "sha256": "d797ca08d6f71e80e1b9d56c57650cab278f36e98baf372a95aeefad8733d9cc"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_COMPLIANCE_DATA_PROTECTION_WP6_V0.2.1_2026-12-06.md",
+      "bytes": 17576,
+      "sha256": "5a238aa6243e7f421d3ed81ce325bd3e019b16522337b75bbd3c66d4d8e76e6c"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_DATABASE_ERD_WP5_V0.2.1_2026-12-06.md",
+      "bytes": 19662,
+      "sha256": "9580cc197aa23ef1e72d43b7b4954b4ecf0985fa9858dcf7e9ffd1182ed4dfa9"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_GITHUB_PHASE2_BACKLOG_V0.2.1_2026-12-06.md",
+      "bytes": 25072,
+      "sha256": "ec602a01bf410a11df83fe8fe60129e1124d91137d21643f351a01df7ff4fe9b"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_LOFI_WIREFRAMES_WP4_V0.2.1_2026-12-06.md",
+      "bytes": 8901,
+      "sha256": "0966086372f51d3f0f7e65e8428d95b2adbe331bb413a940bc578ff3999b2dab"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_MODULE_DESIGN_WP5_V0.2.1_2026-12-06.md",
+      "bytes": 9584,
+      "sha256": "7ae7d9888e54a9e9575de2d55ed115a8c01e7943c0e237f7d1285b8b3188efec"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_PAGE_STRUCTURE_WP4_V0.2.1_2026-12-06.md",
+      "bytes": 9972,
+      "sha256": "1255d179c5c557d9ee52cb29aa5e6a83d891bc025de5cff5fb027f4fd22f9708"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_PHASE1_FINAL_REVIEW_REPORT_V0.2.1_2026-12-06.docx",
+      "bytes": 41052,
+      "sha256": "555c1cdfd394aefd517c7acddef3770fc602ff52c6a1bbc1ea27117a5d981730"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_PHASE1_Master_Execution_Plan_V1.8_2026-12-06.docx",
+      "bytes": 40131,
+      "sha256": "ae9bf2b2ade067a50f1a51842ad6eeb10749f332e394c923a094fb2a5b5888c8"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md",
+      "bytes": 16153,
+      "sha256": "e98854461996bca3c1e6db1855fa9350ed694f042411fd0632cabfb4c16e5467"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_PRD_V0.2.1_2026-12-06.docx",
+      "bytes": 45486,
+      "sha256": "2374fbb1285d9358018b876de82292283c76acfc37bfe7a9ee0d68a1bc1cf9c8"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_QA_RELIABILITY_TEST_PLAN_WP6_V0.2.1_2026-12-06.md",
+      "bytes": 16494,
+      "sha256": "bd4de347430d3479472ba643bc1f9a560aff9a0155c4d436ceae7d9eb06d7388"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_REQUIREMENT_TRACEABILITY_MATRIX_WP3-WP7_V0.2.1_2026-12-06.xlsx",
+      "bytes": 17456,
+      "sha256": "89be4034f204ce96bdccff81ab98ff7c5f5ddc7c45e26bc4c78dcdb19777ed58"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_SECURITY_THREAT_MODEL_WP6_V0.2.1_2026-12-06.md",
+      "bytes": 18590,
+      "sha256": "9684e05b3cf44e178308fd0ed751234a6b12d020fa5d661d0899f26bfd0ebd1d"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_STATE_MACHINES_WP5_V0.2.1_2026-12-06.md",
+      "bytes": 9536,
+      "sha256": "50d72ebdfb9aadc4916614fcf351fd29710e2aec0a27e606ff67d4463c80b7cf"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx",
+      "bytes": 50954,
+      "sha256": "efc2b16036d8950053558bdd25c52b4366cf56fe6854977f9976716674950f0e"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_USER_FLOWS_WP4_V0.2.1_2026-12-06.md",
+      "bytes": 6056,
+      "sha256": "a7691da408090fb10f7f747f63f6af54dd0c74a2f41acc79a4df23c81e4e607c"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_UX_Interaction_Specification_WP4_V0.2.1_2026-12-06.docx",
+      "bytes": 52506,
+      "sha256": "52fdf77118fb8e2ecf5708b7bd21fefd8a516e1f3fa3cf57c14897e01b139faa"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/ClientFlow_V0.2.1_CHANGELOG_2026-12-06.md",
+      "bytes": 2277,
+      "sha256": "bc4e1f26202a675a04e441a76754ccf1aa5cbdedfcf74b8581b6215756f8f4b6"
+    },
+    {
+      "path": "04_PRODUCT_SPECIFICATION/V0.2.1/SHA256SUMS.txt",
+      "bytes": 2656,
+      "sha256": "41c8544275016705e8cefc0afd4890128aa4259d2aa4fcf4d838dcb1a1624194"
+    },
+    {
+      "path": "05_PROJECT_CONTROL/CHANGE_CONTROL.md",
+      "bytes": 982,
+      "sha256": "e52402e2fe609e4e9231b608d2490963c0c4655e7c89c69ce35c27cd3fa782cc"
+    },
+    {
+      "path": "05_PROJECT_CONTROL/MILESTONE_DEPENDENCIES.md",
+      "bytes": 1824,
+      "sha256": "b4663a92172c023e59065f011cc5c6a0b6a507f378374a31d0375f1fee2c7650"
+    },
+    {
+      "path": "05_PROJECT_CONTROL/OPEN_DECISIONS.md",
+      "bytes": 1727,
+      "sha256": "bd26d59801763c51184e7ef889fa93e2faa34ccbac28b6ad99caa6762f2988af"
+    },
+    {
+      "path": "PACKAGE_CONTENTS.md",
+      "bytes": 1018,
+      "sha256": "e75c45a01566f1aa81d8dd4539dde1c2f810483a761ab051f65d7bbd5c413d15"
+    },
+    {
+      "path": "README_FIRST.md",
+      "bytes": 4254,
+      "sha256": "76324e2de6f8e47f4a6c3d2787163d35d59c9139b3c790e4ce6271896ab6ca60"
+    }
+  ]
+}

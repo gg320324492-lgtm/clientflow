@@ -50,3 +50,6 @@ exports/
 
 # --- Local scratch space (handoff pack source, helper scripts) ---
 _local/
+
+# --- Deliverable packages (handoff artifacts, not source) ---
+deliverables/

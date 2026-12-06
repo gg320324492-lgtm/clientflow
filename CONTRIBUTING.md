@@ -11,15 +11,36 @@
 
 Only M0 work (repository setup, engineering readiness) is authorized. Product implementation issues are `status:blocked` with the reason `Waiting for explicit Phase 1 Exit approval`.
 
+## Agent task protocol
+
+All development work — including every subtask and every separate dimension — is proposed as a **task card** by the main window and started by the owner. Every card begins with a task-type header, for example:
+
+```markdown
+## Task type: CODE_DEVELOPMENT
+```
+
+Task types (`CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA`, `READ_ONLY_AUDIT`, `REVIEW`, `RESEARCH`, `DOCUMENTATION`, `DATA_EVAL`, `SECURITY_PRIVACY`), the card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one task type and one outcome.
+
 ## Branches
 
 - Feature: `feat/CF-###-short-name`
 - Fix: `fix/CF-###-short-name`
 - Docs: `docs/CF-###-short-name`
 
+## Where files go
+
+The repository is organized by **directory level**, defined in [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md):
+
+- **L1** (repo root): fixed allowlist — `apps/`, `backend/`, `packages/`, `evals/`, `tests/`, `infra/`, `docs/`, `.github/`, plus ignored `deliverables/` and `_local/`. A new L1 directory needs an issue, an ADR and an update to the structure document.
+- **L2**: one concern per folder — a backend module (`identity`, `leads`, `workflows`…), a docs category, or a process (`api`, `worker`, `web`). No `utils/`, `common/`, `misc/`.
+- **L3**: a sub-capability (`leads/intake`) or a spec version (`specs/v0.2.1`).
+- **L4**: tests, migrations, fixtures, assets for that capability. Hand-written code stops here.
+
+Do not create empty scaffolding directories. Create a directory with its first real file, in the milestone authorized to produce it. Never commit secrets, real customer data, build output or generated artifacts (the OpenAPI client is the single exception, with a drift check).
+
 ## Commits
 
-Format: `type(scope): summary`, e.g. `docs(spec): add ClientFlow V0.2.1 baseline`.
+Format: `type(scope): summary`, e.g. `docs(spec): add ClientFlow V0.2.1 baseline`. Scopes: `spec`, `adr`, `tracking`, `review`, `ci`, `web`, `api`, `worker`, `auth`, `tenant`, `leads`, `workflow`, `crm`, `email`, `ai`, `infra`.
 
 ## Pull requests
 

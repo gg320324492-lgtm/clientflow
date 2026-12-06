@@ -103,6 +103,6 @@ M1 contains: no frontend, Lead/CRM business logic, real CRM integration, real em
 | CI Stage 0 | `.github/workflows/ci-docs.yml`; run IDs 47624003410, 47630002406 |
 | Local environment | `docs/engineering/local-development.md` |
 
-## 9. Final status
+## 9. Status at M1 completion
 
 **M1 merge and gates completed (2026-12-06).** All five PRs were merged into `main` in order (#90, #98, #99, #100, #101). The original stacked PRs #95/#96 were closed as superseded by replay PRs. Post-merge gates on `main` `ad7000052423d22939113691de790d913af1438e`: `uv sync --frozen`, `ruff format --check` (134 files), `ruff check`, `mypy apps backend` (47 files), `pytest` (155 passed), and Alembic `downgrade base → upgrade head → check` (head `0004_session_tenant_selection`, no drift). Stage 1 CI was subsequently activated by PR #103 (`a6e9431`): Python quality and PostgreSQL/integration jobs run on PR/push `main`. The first `main` run (47638283776) completed successfully. On 2026-12-06 the owner approved promoting both Stage 1 jobs to required checks in `main-protection`; Stage 0 checks remain informational.

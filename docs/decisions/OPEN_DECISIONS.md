@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** Phase 1 Exit approved and M1 authorized on 2026-12-06 — see [`DECISION-20261206-01`](DECISION-20261206-01-phase1-exit-and-m1-authorization.md).
+**Latest approval:** M2 — Durable Lead Intake authorized on 2026-12-06 — see [`DECISION-20261206-02`](DECISION-20261206-02-m2-authorization.md). M1 was completed and accepted on the same date.
 
 ## Open decisions (blocking future milestones)
 
@@ -31,7 +31,8 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 | OD-12 | Approve ADR-100…ADR-111 | **Approved** under the recorded conditions | 2026-12-06 | Decision record §2; ADR register |
 | OD-13 | Approve the CF-003 CI baseline | **Approved — Stage 0 activation**; Stage 1 incremental | 2026-12-06 | Decision record §2(7) |
 | OD-14 | Worker framework (Celery vs Dramatiq vs Arq) | **Deferred to a bounded M4 spike** | 2026-12-06 | Decision record §2(10); ADR-103 |
-| OD-15 | Approve Phase 1 Exit and authorize M1 | **Approved — M1 authorized** | 2026-12-06 | Decision record |
+| OD-15 | Approve Phase 1 Exit and authorize M1 | **Approved — M1 completed and accepted** | 2026-12-06 | Decision record |
+| OD-18 | Authorize M2 — Durable Lead Intake | **Approved** | 2026-12-06 | `DECISION-20261206-02` |
 
 ## Additional decisions raised by this bootstrap
 

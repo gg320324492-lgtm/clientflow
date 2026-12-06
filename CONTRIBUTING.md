@@ -13,13 +13,13 @@ M0 is complete. Phase 1 Exit was **approved on 2026-12-06**; M1 (Tenant Foundati
 
 ## Agent task protocol
 
-All development work — including every subtask and every separate dimension — is proposed as a **task card** by the main window and started by the owner. Every card begins with a task-type header, for example:
+All development work — including every subtask and every separate dimension — is proposed as a **task card** by the main window and started by the owner. Every card begins with a Chinese task-type header, for example:
 
 ```markdown
-## Task type: CODE_DEVELOPMENT
+## 任务类型：代码开发
 ```
 
-Task types (`CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA`, `READ_ONLY_AUDIT`, `REVIEW`, `RESEARCH`, `DOCUMENTATION`, `DATA_EVAL`, `SECURITY_PRIVACY`), the card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one task type and one outcome. **Cards start only when the owner clicks them; the main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
+The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; an optional qualifier in parentheses (such as `（数据库）`, `（CI 基础设施）`, `（调研）`) clarifies the content without changing the type. The card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one type and one outcome. **Cards start only when the owner clicks them; the main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
 
 ## Branches
 

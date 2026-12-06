@@ -18,14 +18,16 @@
 
 1. **Every development task is proposed as a task card**, using the session/task-card mechanism (the owner's term: *on initiate*). This includes subtasks and separate dimensions of a larger effort.
 2. **The owner starts the card.** The main window proposes; it does not self-start development work.
-3. **Every card begins with a task-type header**, on the first line:
+3. **Every card begins with a Chinese task-type header**, on the first line:
 
    ```markdown
-   ## Task type: CODE_DEVELOPMENT
+   ## 任务类型：代码开发
    ```
 
-4. **One card = one task type + one outcome.** If work mixes types, split it into separate cards (e.g., a UI card and an API card). Do not hide a second dimension inside one card.
-5. **Card titles use `TYPE — CF-NNN — short outcome`**, e.g. `CODE_DEVELOPMENT — CF-010 — tenant membership schema`.
+   A qualifier may follow in parentheses to make the card clear, e.g. `## 任务类型：代码开发（数据库）`.
+
+4. **One card = one primary task type + one outcome.** If work mixes types, split it into separate cards (e.g., a UI card and a backend card). Do not hide a second dimension inside one card.
+5. **Card titles use `中文类型 — CF-NNN — 中文简短产出`**, e.g. `代码开发 — CF-010 — 租户/成员数据模型`. Always use one of the four primary Chinese types: **代码开发 / UI 设计 / 审查 / 只读**.
 6. **Manual start only.** The owner must click to start every card. The main window must never auto-start a session, never use a start-now path, and never dispatch a task brief before the owner's click. Each card needs its own click; batch or chained auto-start is prohibited.
 7. **Parallel work may be proposed in parallel.** When tasks are independent, the main window may propose several cards at once instead of one at a time. Independence means: no dependency on another card's result, no overlapping files, no shared migration or serialization point. Each card still requires its own manual click.
 
@@ -40,47 +42,64 @@
 
 ## 3. Task types
 
-| Task type | Allowed to write | Not allowed | Typical output |
-|---|---|---|---|
-| `CODE_DEVELOPMENT` | Application/backend code, migrations, tests in its own worktree | Product scope changes, provider selection, CI activation, production data | PR-sized change + tests + report |
-| `UI_DESIGN` | `apps/web` UI, components, styles, Storybook-like fixtures in its own worktree | Backend domain logic, database schema, API contract changes without an API card | Screens/components + accessibility notes |
-| `API_CONTRACT` | API routes/schemas/OpenAPI contract in its own worktree | UI implementation, provider vendor selection | Contract change + generated client note |
-| `TESTING` | Tests, fixtures, test tooling in its own worktree | Business logic changes (report instead) | Test suite + pass/fail evidence |
-| `CI_INFRA` | Pre-approved CI/workflow/infra files in its own worktree | Production deployment, secrets, paid services | Workflow/plan + validation evidence |
-| `READ_ONLY_AUDIT` | **Nothing** — read-only | Any file change, schema change, install, migration run, secret print | Evidence report with commands and paths |
-| `REVIEW` | **Nothing** — review only; may post comments if authorized | Applying fixes silently | Findings list + severity + verdict |
-| `RESEARCH` | Notes in a designated doc only | Code, dependencies, vendor accounts, costs | Sourced findings with retrieval dates |
-| `DOCUMENTATION` | `docs/**` only | Code or schema changes | Doc change + link check |
-| `DATA_EVAL` | `evals/**` datasets/harness/reports (synthetic only) | Real customer PII, production payloads | Versioned manifest + metrics |
-| `SECURITY_PRIVACY` | Security tests/configs within approved scope | Enabling real external side effects | Threat/control evidence |
+There are **four primary types**. Every card declares exactly one, in Chinese, at its head and in its title.
 
-If a card needs two types, it is two cards linked to the same parent issue.
+| 主类型 | 可选英文代码 | 允许写入 | 不允许 | 典型产出 |
+|---|---|---|---|---|
+| **代码开发** | `CODE_DEVELOPMENT` | 后端/应用代码、迁移、测试、CI/基础设施、文档等实现产物（独立 worktree） | 产品范围变更、未批准的供应商/费用、真实数据、未批准的 CI 激活、生产部署 | 可合并的变更 + 测试/校验证据 + 报告 |
+| **UI 设计** | `UI_DESIGN` | `apps/web` 页面、组件、样式、测试夹具（独立 worktree） | 后端领域逻辑、数据库 schema、未经 API 约定的契约变更 | 界面/组件 + 可访问性说明 |
+| **审查** | `REVIEW` | **不允许修改**；经授权可评论 | 静默顺手修复 | 发现清单 + 严重度 + 结论 |
+| **只读** | `READ_ONLY` | **不允许任何写入** | 修改文件、安装依赖、执行迁移、打印密钥 | 带命令和路径的证据报告 |
+
+### 3.1 限定词（可选，写在括号里）
+
+限定词用于说明卡片内容，不改变主类型和写入边界：
+
+`后端` · `数据库` · `API` · `测试` · `CI 基础设施` · `文档` · `调研` · `数据评测` · `安全隐私`
+
+示例：
+
+```text
+代码开发（数据库） — CF-010 — 租户/成员数据模型
+代码开发（CI 基础设施） — CF-121 — M1 工程脚手架与 Stage 0 CI
+审查（安全） — CF-0xx — 审查权限改动
+只读（调研） — CF-0xx — 调研邮件供应商能力
+```
+
+### 3.2 归类规则
+
+- 会写入代码、测试、迁移、CI 或文档的 → **代码开发**。
+- 会写入 UI 页面、组件或样式的 → **UI 设计**。
+- 只读不写、产出为报告的 → **只读**。
+- 审查代码/方案/风险、不得修改的 → **审查**。
+
+如果一张卡需要两个主类型，拆成两张卡，关联同一个父 issue。
 
 ## 4. Required card template
 
 ```markdown
-## Task type: <CODE_DEVELOPMENT | UI_DESIGN | ...>
+## 任务类型：<代码开发 | UI 设计 | 审查 | 只读>（可选限定词）
 
-## Goal
-One outcome, stated as the user/business result.
+## 目标
+一个明确产出，用业务/用户结果表述。
 
-## Scope
-Exact files/directories the agent may touch. Everything else is out of scope.
+## 范围
+允许修改的确切文件/目录；其余全部越界。
 
-## Not allowed
-Authorization gates, destructive actions, provider calls, real data, secrets.
+## 不允许
+授权门禁、破坏性操作、供应商调用、真实数据、密钥。
 
-## Definition of done
-Acceptance criteria + required evidence (tests run, commands, screenshots, reports).
+## 完成定义
+验收标准 + 必须提交的证据（实际运行的测试、命令、截图、报告）。
 
-## Dependencies and gates
-CF-issue, blocking decisions (OD-xx), prerequisite cards, Phase 1 Exit status.
+## 依赖与门禁
+CF issue、待决事项（OD-xx）、前置任务卡、Phase 1 Exit 状态。
 
-## Workspace
-Own git worktree or shared checkout; base branch; branch naming; commit policy.
+## 工作区
+独立 worktree 或共享检出；基线分支；分支命名；提交策略。
 
-## Reporting
-What the agent must return: summary, files changed, commands and results, risks, open questions.
+## 报告要求
+摘要、变更文件、命令与结果、风险、未决问题。
 ```
 
 ## 5. Authorization
@@ -91,8 +110,8 @@ What the agent must return: summary, files changed, commands and results, risks,
 
 ## 6. Workspace and merge rules
 
-- `CODE_DEVELOPMENT`, `UI_DESIGN`, `API_CONTRACT`, `TESTING`, `CI_INFRA` and `SECURITY_PRIVACY` cards run in their **own git worktree** so their changes land on their own branch.
-- `READ_ONLY_AUDIT`, `REVIEW` and `RESEARCH` cards may share the main checkout.
+- **代码开发** and **UI 设计** cards run in their **own git worktree** so their changes land on their own branch.
+- **只读** and **审查** cards may share the main checkout.
 - Sub-agents **do not merge** to `main`. The owner/main window reviews evidence and merges (or authorizes a PR merge).
 - Two writers must never touch the same files in parallel; the main window sequences cards accordingly.
 - Branch names follow `CONTRIBUTING.md` and carry the `CF-*` ID.

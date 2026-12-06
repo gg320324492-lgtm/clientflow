@@ -1,0 +1,156 @@
+# CF-003 CI Baseline Plan
+
+- **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
+- **Proposed stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (Proposed, unapproved)
+- **Date:** 2026-12-06
+- **Status:** **Plan only. No workflow is active.** No file has been added to `.github/workflows/`.
+
+> **Audited reality first:** the repository currently has **no application code, no dependencies, no test scripts and no CI**. Every application-level check below is therefore a *proposed* check that only becomes runnable after M1 scaffolding. Only the documentation-level checks (§2, Stage 0) can run against the repository as it exists today. This plan does not claim any check currently passes.
+
+## 1. Current CI inventory
+
+| Workflow | Trigger | Checks | Permissions | Gaps |
+|---|---|---|---|---|
+| _(none)_ | — | — | — | No `.github/workflows/` directory exists. `.github/` contains issue templates and a PR template only. |
+
+**Existing checks: none.** The baseline probes in CF-001 (`pytest -q`, `npm test`, `pnpm build`, `ruff check`, `mypy`) confirmed no scripts or manifests exist.
+
+## 2. Proposed CI stages
+
+### Stage 0 — documentation & repository hygiene (runnable today, no stack required)
+
+| # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Cost / security notes |
+|---|---|---|---|---|---|---|---|
+| 0.1 | Secret scan | gitleaks 8.30.1 (also GitHub secret scanning on public repo) | `gitleaks detect --source . --no-git --redact` | PR, push main, manual | Yes | Yes | No secrets; read-only; ~250 ms in audit run |
+| 0.2 | Spec integrity | `sha256sum` (runner built-in) | `cd docs/specs/v0.2.1 && sha256sum -c SHA256SUMS.txt` | PR touching `docs/specs/**`, push main, manual | Yes | Yes | Pure verification; ensures normative files are byte-identical |
+| 0.3 | Markdown link check | lychee-action v2.9.0 (pinned SHA) | `lychee --no-progress --offline docs/**/*.md README.md CONTRIBUTING.md SECURITY.md` | PR, push main, weekly | Informational initially, then required | No (initially) | Network-free with `--offline`; no secrets; ~1 min |
+| 0.4 | Workflow lint | actionlint 1.7.12 | `actionlint .github/workflows/*.yml` | PR touching workflows | Yes once workflows exist | Yes | No secrets; seconds |
+
+### Stage 1 — application checks (activate at M1, after stack approval)
+
+| # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Runtime estimate | Notes |
+|---|---|---|---|---|---|---|---|---|
+| 1.1 | Python format check | Ruff 0.17.6 | `uv run ruff format --check .` | PR, push main | Yes | Yes | <10 s | `--check` never rewrites files |
+| 1.2 | Python lint | Ruff 0.17.6 | `uv run ruff check --output-format=github .` | PR, push main | Yes | Yes | <15 s | GitHub annotations |
+| 1.3 | Python type check | mypy 2.4.1 | `uv run mypy backend apps` | PR, push main | Yes | Yes | 30–90 s | Incremental cache |
+| 1.4 | Frontend lint | ESLint 10.16.0 | `pnpm -C apps/web lint` | PR, push main | Yes | Yes | <30 s | Flat config |
+| 1.5 | Frontend format check | Prettier 3.10.2 | `pnpm exec prettier --check .` | PR, push main | Yes | Yes | <20 s | — |
+| 1.6 | TypeScript check | `tsc --noEmit` (TypeScript 7.0.2) | `pnpm -C apps/web typecheck` | PR, push main | Yes | Yes | 30–60 s | Verify TS7/Next compatibility at M1 (fallback TS 6.0.3) |
+| 1.7 | Backend unit + domain tests | pytest 9.2.0 | `uv run pytest -m "not integration" --cov --cov-report=term-missing` | PR, push main | Yes | Yes | 1–2 min | State-machine coverage is required |
+| 1.8 | Tenant-isolation + authorization tests | pytest (marker `tenant`) | `uv run pytest -m tenant` | PR, push main | Yes | Yes | <1 min | **Security-critical**: zero cross-tenant reads/writes |
+| 1.9 | Integration/contract tests | pytest + PostgreSQL service container | `uv run pytest -m integration` | PR, push main | Yes | Yes | 2–4 min | Ephemeral Postgres; mock CRM/email adapters only |
+| 1.10 | Migration validation | Alembic 1.20.1 + Postgres service | `uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head` | PR touching `migrations/**` or models; push main | Yes | Yes | 1–2 min | Never against shared DB; ephemeral service only |
+| 1.11 | Workflow/outbox recovery tests | pytest marker `reliability` | `uv run pytest -m reliability` | PR, push main | Yes | Yes | 2–3 min | Crash/restart, duplicate delivery, `outcome_unknown` |
+| 1.12 | Frontend unit tests | Vitest 5.1.2 | `pnpm -C apps/web test --run` | PR, push main | Yes | Yes | <1 min | — |
+| 1.13 | Frontend build | Next.js 16.5.0 | `pnpm -C apps/web build` | PR, push main | Yes | Yes | 1–3 min | Cached Next build |
+| 1.14 | API build / import check | uv 0.11.21 | `uv run python -c "import apps.api.main"` plus container build | PR, push main | Yes | Yes | 1–2 min | Build once, reuse image |
+| 1.15 | Dependency vulnerability scan | GitHub dependency-review-action v5.0.1 (PR); Dependabot alerts (push) | action-provided | PR (dependency changes) | Yes | Yes on high severity | <1 min | No secrets; needs `pull-requests: read` |
+| 1.16 | Frontend E2E (smoke) | Playwright 1.65.2 | `pnpm exec playwright test --grep @smoke` | PR (main), nightly, manual | Informational on PR, required nightly | No initially | 5–10 min | Only after UI shell exists (M7); browsers cached |
+| 1.17 | AI evaluation gates | CF-055 harness | `uv run python -m evals.run --manifest <versioned>` | Manual + nightly; required before AI release | Gate for M5 exit | Not per-PR | 10–40 min | Cost-bearing; fixed dataset/model/prompt; never on fork PRs |
+| 1.18 | Prompt-injection red team | pytest marker `redteam` | `uv run pytest -m redteam` | Nightly + M5 release | Gate for M5 exit | Not per-PR | 5–15 min | Mocked provider responses; no live sends |
+| 1.19 | Container image scan | Trivy (registry) | scan built image | push main, release branch | Recommended | No at pilot | 1–2 min | Local Trivy 0.x available; pin version when activated |
+
+**Checks deliberately excluded at baseline:**
+
+- License/compliance scanning — license undecided (OD-08).
+- Deployment/staging deploy steps — no production deployment authorized.
+- Live CRM/email sandbox calls — provider decisions open (OD-01/OD-03).
+- Load/performance testing — no capacity target yet.
+
+## 3. Security controls
+
+- **Least privilege:** default `permissions: contents: read`; per-job elevation only where required (`pull-requests: read` for dependency review). No `write-all`.
+- **Fork PR handling:** no repository secrets are exposed to fork PRs; AI eval and provider sandbox jobs run only on `push`/`workflow_dispatch` from trusted branches.
+- **No `pull_request_target`** in the baseline. If ever required, it must be justified, reviewed and limited to label/comment operations without checking out fork code.
+- **Secret scanning:** gitleaks with `--redact`; findings fail the job; GitHub secret scanning + push protection enabled on the public repository.
+- **Dependency scanning:** Dependabot alerts/security updates; dependency-review on PRs.
+- **Immutable action pinning:** every third-party action is pinned to a commit SHA, with a trailing comment naming the release:
+
+| Action | Release | Commit SHA |
+|---|---|---|
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `actions/setup-python` | v7.1.0 | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
+| `astral-sh/setup-uv` | v10.4.2 | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` |
+| `pnpm/action-setup` | v6.1.1 | `9bbca1e9dc2902adb87e8780fe5c98796985a62d` |
+| `actions/cache` | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
+| `gitleaks/gitleaks-action` | v3.0.0 | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
+| `lycheeverse/lychee-action` | v2.9.0 | `e7477775783ea5526144ba13e8db5eec57747ce8` |
+
+- **No credentials in YAML.** No secrets are needed for Stage 0/1. Postgres service containers use throwaway local credentials.
+- **CI ≠ deployment.** No deploy workflow in this baseline.
+- **Fork safety for caches:** do not cache secrets; do not publish artifacts from fork PRs beyond test reports.
+
+## 4. Local developer commands
+
+Stage 0 (today, no stack):
+
+```bash
+gitleaks detect --source . --no-git --redact
+cd docs/specs/v0.2.1 && sha256sum -c SHA256SUMS.txt
+```
+
+Stage 1 (after M1 scaffolding; commands are the same as CI):
+
+```bash
+uv sync --frozen
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy backend apps
+uv run pytest -m "not integration"
+uv run pytest -m tenant
+uv run pytest -m integration        # requires local Postgres
+uv run alembic upgrade head
+pnpm install --frozen-lockfile
+pnpm -C apps/web lint
+pnpm -C apps/web typecheck
+pnpm -C apps/web test --run
+pnpm -C apps/web build
+```
+
+"Fails locally" must mean "fails in CI"; CI commands intentionally mirror developer commands.
+
+## 5. Proposed YAML (DRAFT — NOT ACTIVE)
+
+Drafts live in [`ci-drafts/`](ci-drafts/) and are **not** in `.github/workflows/`:
+
+- `ci-docs.yml` — Stage 0 (secret scan, spec hashes, link check, actionlint).
+- `ci-app.yml` — Stage 1 Python + frontend jobs (marked **DRAFT — NOT ACTIVE**; depends on scaffolding that does not exist).
+
+Do not copy these into `.github/workflows/` until the owner approves OD-13 **and** the stack is approved.
+
+## 6. Rollout and acceptance criteria
+
+| Step | Gate | Acceptance |
+|---|---|---|
+| 1 | Owner approves OD-13 (plan) | This document reviewed |
+| 2 | Owner approves OD-11/OD-12 (stack/ADRs) | M1 authorized |
+| 3 | Activate Stage 0 workflows | Workflows run green on a docs-only PR; branch protection requires them |
+| 4 | M1 scaffolding adds manifests/scripts | Every Stage 1 command exists and runs locally |
+| 5 | Activate Stage 1 jobs incrementally | Each job green on a PR; then made required |
+| 6 | Enable required status checks on `main` | Merge blocked on failure |
+| 7 | Add Stage 1.16/1.17 gates at M5/M7 | Nightly green; release gate recorded |
+
+Branch protection target (after activation):
+
+- Require pull request before merging.
+- Require the activated CI checks (only checks that actually exist and pass).
+- Prevent force-push and deletion on `main`.
+- No required reviewer count for a solo project unless the owner wants one.
+
+## 7. Owner decisions
+
+| ID | Decision | Recommendation |
+|---|---|---|
+| OD-13 | Approve this CI baseline and authorize Stage 0 activation | Approve Stage 0 now; Stage 1 after M1 scaffolding |
+| — | Approve creating `.github/workflows/` only at activation time | Keep drafts out of the repo root until approved |
+| — | Accept GitHub-hosted runners for the pilot (ubuntu-latest) | Sufficient for pilot scale |
+
+## 8. Confirmation
+
+- No active CI workflow was created or modified.
+- No production deployment step exists in this plan.
+- No secrets or credentials are referenced.
+- Every Stage 1 command is **proposed** and depends on scaffolding that does not yet exist; the plan will be re-validated at M1 against the actual scripts.

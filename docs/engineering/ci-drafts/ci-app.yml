@@ -1,0 +1,135 @@
+# =============================================================================
+# DRAFT — NOT ACTIVE
+# =============================================================================
+# Proposed application CI for the stack proposed in CF-002. It cannot run yet:
+# apps/web, backend/, pyproject.toml and package.json do not exist.
+# Activation requires owner approval of the stack (OD-11/OD-12) and of this
+# plan (OD-13), plus M1 scaffolding that actually defines these scripts.
+# Every action is pinned to a commit SHA. No secrets. No deployment.
+# =============================================================================
+
+name: CI — application (DRAFT)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  backend:
+    name: Backend — lint, types, tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: clientflow
+          POSTGRES_PASSWORD: clientflow_ci_local_only
+          POSTGRES_DB: clientflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U clientflow"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://clientflow:clientflow_ci_local_only@localhost:5432/clientflow_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+
+      - name: mypy
+        run: uv run mypy backend apps
+
+      - name: Unit and domain tests
+        run: uv run pytest -m "not integration and not tenant and not reliability" --cov --cov-report=term-missing
+
+      - name: Tenant isolation tests
+        run: uv run pytest -m tenant
+
+      - name: Migration validation (ephemeral Postgres)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Integration and contract tests
+        run: uv run pytest -m integration
+
+      - name: Reliability tests
+        run: uv run pytest -m reliability
+
+  frontend:
+    name: Frontend — lint, types, tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+        with:
+          version: 9
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install (frozen lockfile)
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test --run
+
+      - name: Build
+        run: pnpm build
+
+  dependency-review:
+    name: Dependency review (PR only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high

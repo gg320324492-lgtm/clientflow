@@ -9,7 +9,9 @@ raw body and request headers:
 4. validate the JSON schema.
 
 It does not persist events, resolve contacts/leads, or deduplicate them. Those
-are CF-023/CF-024 and the stable event identity enforcement is CF-119.
+are CF-023/CF-024. CF-119 enforces that every endpoint has an explicit identity
+mode and that a delivery without a stable identity is rejected rather than
+deduplicated by its payload hash.
 """
 
 from __future__ import annotations
@@ -31,7 +33,10 @@ from backend.leads.intake.errors import (
     RateLimitedError,
     ReplayedRequestError,
 )
-from backend.leads.intake.idempotency import require_event_identity
+from backend.leads.intake.idempotency import (
+    require_event_identity,
+    stable_identity_configured,
+)
 from backend.leads.intake.models import (
     WebhookAuthMode,
     WebhookEndpoint,
@@ -125,8 +130,16 @@ class WebhookIntakeService:
 
         The ingress router calls :meth:`require_source_event_identity`, which
         enforces presence; this method stays a pure extractor for callers that
-        need to inspect the raw value.
+        need to inspect the raw value. CF-119 additionally rejects an endpoint
+        whose stored configuration cannot yield a stable identity at all: that
+        is a server-side fault (``503``), never a client error and never a
+        reason to fall back to the payload hash.
         """
+        if not stable_identity_configured(
+            idempotency_mode=endpoint.idempotency_mode,
+            source_event_id_path=endpoint.source_event_id_path,
+        ):
+            raise EndpointUnavailableError()
         if endpoint.idempotency_mode == WebhookIdempotencyMode.HEADER:
             header_value = headers.get(IDEMPOTENCY_HEADER)
             candidate = header_value.strip() if header_value else ""

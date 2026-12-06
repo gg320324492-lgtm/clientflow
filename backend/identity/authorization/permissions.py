@@ -35,13 +35,14 @@ class Permission(StrEnum):
     FOLLOWUP_PAUSE = "followup:pause"
     OPERATION_RETRY = "operation:retry"
 
-    # Admin：管理设置、团队、集成与工作流，可删除线索
+    # Admin：管理设置、团队、集成与工作流，可删除线索、手动对账
     LEAD_DELETE = "lead:delete"
     SETTINGS_MANAGE = "settings:manage"
     TEAM_MANAGE = "team:manage"
     INTEGRATION_MANAGE = "integration:manage"
     CREDENTIAL_MANAGE = "credential:manage"
     WORKFLOW_MANAGE = "workflow:manage"
+    OPERATION_RECONCILE = "operation:reconcile"
 
     # Owner：工作区级、发布与治理能力
     WORKFLOW_PUBLISH = "workflow:publish"
@@ -82,6 +83,7 @@ ADMIN_PERMISSIONS: frozenset[Permission] = OPERATOR_PERMISSIONS | frozenset(
         Permission.INTEGRATION_MANAGE,
         Permission.CREDENTIAL_MANAGE,
         Permission.WORKFLOW_MANAGE,
+        Permission.OPERATION_RECONCILE,
     }
 )
 

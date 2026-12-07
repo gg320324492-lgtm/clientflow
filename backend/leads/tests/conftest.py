@@ -19,6 +19,7 @@ import backend.identity.models  # noqa: F401  (registers identity tables)
 import backend.leads.contacts.models  # noqa: F401  (registers contact tables)
 import backend.leads.domain.models  # noqa: F401  (registers lead tables)
 import backend.leads.qualification.models  # noqa: F401  (registers lead_extraction_result)
+import backend.leads.qualification.routing_models  # noqa: F401  (registers lead_routing_decision)
 from backend.identity.models import (
     Membership,
     MembershipRole,

@@ -209,6 +209,71 @@ export interface LeadActivityQuery {
 }
 
 /**
+ * 复核判定理由中的一条结构化记录（CF-074）。
+ *
+ * ``reasons`` 由路由规则产出，字段随规则版本演进；前端不假设固定 schema，
+ * 只按 key/value 原样展示。``matched_rule_ids`` 是后端从 ``rule_id`` 字段
+ * 提取的去重结果。
+ */
+export type ReviewReason = Record<string, unknown>;
+
+/** ``GET /api/v1/reviews/queue`` 返回的单条待复核条目。 */
+export interface ReviewQueueItem {
+  routing_decision_id: string;
+  lead_id: string;
+  source: string;
+  outcome: string;
+  reasons: ReviewReason[];
+  matched_rule_ids: string[];
+  extraction_summary: string;
+  policy_version: string;
+  routing_version: string;
+  entered_at: string;
+}
+
+/** ``GET /api/v1/reviews/queue`` 的一页条目与总数。 */
+export interface ReviewQueueResponse {
+  items: ReviewQueueItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * 复核队列查询参数；偏移分页，后端按进入队列时间升序返回。
+ *
+ * 租户由服务端会话决定，这里没有也永远不会有 ``tenant_id``。
+ */
+export interface ReviewQueueQuery {
+  limit?: number;
+  offset?: number;
+  source?: string;
+  entered_after?: string;
+  entered_before?: string;
+}
+
+/** 人工复核允许的两种最终结论，与后端 ``ReviewResolutionOutcome`` 对齐。 */
+export type ReviewResolutionOutcome = "qualified" | "not_qualified";
+
+/** ``POST /api/v1/reviews/{routing_decision_id}/override`` 的请求体。 */
+export interface ReviewOverrideRequest {
+  outcome: ReviewResolutionOutcome;
+  reason: string;
+}
+
+/** 一次已写入的人工覆盖记录。 */
+export interface ReviewResolutionRecord {
+  id: string;
+  lead_id: string;
+  routing_decision_id: string;
+  actor_membership_id: string;
+  original_outcome: string;
+  outcome: string;
+  reason: string;
+  created_at: string;
+}
+
+/**
  * RFC 9457 problem-details 响应体。
  *
  * 后端在 ``application/problem+json`` 中返回 ``code``/``detail``，并附带

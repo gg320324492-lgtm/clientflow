@@ -17,6 +17,7 @@ import backend.leads.contacts.models  # noqa: F401  (registers contact, contact_
 import backend.leads.domain.models  # noqa: F401  (registers lead, source and activity events)
 import backend.leads.intake.models  # noqa: F401  (registers webhook_endpoint)
 import backend.leads.intake.outbox  # noqa: F401  (registers outbox_event)
+import backend.leads.qualification.models  # noqa: F401  (registers lead_extraction_result)
 import backend.workflows.definitions.models  # noqa: F401  (registers workflow_definition)
 import backend.workflows.operations.models  # noqa: F401  (registers external_operation)
 import backend.workflows.runtime.jobs  # noqa: F401  (registers durable_job)

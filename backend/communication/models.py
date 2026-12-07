@@ -1,0 +1,406 @@
+"""通信许可证据与不可改写策略版本（CF-060）。
+
+三张表构成 M6 的判定基础：
+
+``communication_permission_evidence``
+    追加式证据日志。每行记录「某个收件人在某个渠道、某种消息目的下，在某个
+    时刻的状态」。状态只有 ``granted`` / ``revoked`` / ``unknown`` 三种；
+    撤销通过**新增一条 revoked 记录**表达，绝不更新旧行。表上没有
+    ``updated_at``，数据库触发器拒绝一切 UPDATE / DELETE。
+
+``communication_policy_version``
+    不可改写的策略版本。``rules_hash`` 是规范化规则 JSON 的 SHA-256。
+    写入后只能追加新版本，不能覆盖旧版本；触发器同样拒绝 UPDATE / DELETE。
+
+``communication_jurisdiction_rule``
+    某个策略版本下、某个司法管辖区 + 渠道 + 消息目的的一条允许规则。
+    规则行通过 ``(tenant_id, policy_version)`` 复合外键归属于策略版本，
+    因此历史版本始终能还原出当时的完整规则集合。
+
+所有表都带 ``tenant_id``，并通过复合外键或 ``tenant`` 外键保证租户一致性。
+本模块不存储邮件正文、提示词或任何证据原文；``evidence_ref`` 只是指向
+外部证据系统的不透明引用，可以安全地出现在日志中。
+"""
+
+from datetime import datetime, time
+from enum import Enum as PyEnum
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Time,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.shared.database.base import Base
+
+
+class CommunicationChannel(StrEnum):
+    """首期只支持 email；后续渠道必须先加入本枚举再写入证据。"""
+
+    EMAIL = "email"
+
+
+class MessagePurpose(StrEnum):
+    """消息目的。
+
+    OD-10 已把线索跟进归类为 marketing / outreach。首期只有 ``marketing``
+    能进入发送路径；``transactional`` 保留在模型中，但策略引擎会拒绝它，
+    直到 Owner 另行批准事务性消息的规则。
+    """
+
+    MARKETING = "marketing"
+    TRANSACTIONAL = "transactional"
+
+
+class EvidenceStatus(StrEnum):
+    """一条许可证据的状态。``unknown`` 永远不等于许可。"""
+
+    GRANTED = "granted"
+    REVOKED = "revoked"
+    UNKNOWN = "unknown"
+
+
+class EvidenceSource(StrEnum):
+    """证据来自哪里，用于审计和人工复核。"""
+
+    USER = "user"
+    IMPORT = "import"
+    PROVIDER = "provider"
+    SYSTEM = "system"
+
+
+def _enum_values(enum_type: type[PyEnum]) -> list[str]:
+    """Persist lowercase values rather than Python member names."""
+
+    return [member.value for member in enum_type]
+
+
+class CommunicationPolicyVersion(Base):
+    """一个不可改写的策略版本快照。"""
+
+    __tablename__ = "communication_policy_version"
+    __table_args__ = (
+        # 业务唯一键，同时是规则表复合外键的目标。
+        UniqueConstraint(
+            "tenant_id",
+            "policy_version",
+            name="uq_communication_policy_version_tenant_version",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_policy_version_tenant",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_membership_id"],
+            ["membership.tenant_id", "membership.id"],
+            name="fk_communication_policy_version_created_by",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "length(btrim(policy_version)) > 0",
+            name="policy_version_present",
+        ),
+        CheckConstraint(
+            "rules_hash ~ '^[0-9a-f]{64}$'",
+            name="rules_hash_format",
+        ),
+        CheckConstraint(
+            "length(btrim(description)) > 0",
+            name="description_present",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
+    rules_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by_membership_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CommunicationJurisdictionRule(Base):
+    """一个策略版本内的单条司法管辖区规则。"""
+
+    __tablename__ = "communication_jurisdiction_rule"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "policy_version",
+            "jurisdiction",
+            "channel",
+            "message_purpose",
+            name="uq_communication_jurisdiction_rule_scope",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_jurisdiction_rule_tenant",
+            ondelete="CASCADE",
+        ),
+        # 规则只能属于本租户、本版本的策略；策略版本本身不可改写。
+        ForeignKeyConstraint(
+            ["tenant_id", "policy_version"],
+            [
+                "communication_policy_version.tenant_id",
+                "communication_policy_version.policy_version",
+            ],
+            name="fk_communication_jurisdiction_rule_policy_version",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "channel IN ('email')",
+            name="channel_valid",
+        ),
+        CheckConstraint(
+            "message_purpose IN ('marketing', 'transactional')",
+            name="purpose_valid",
+        ),
+        CheckConstraint(
+            "length(btrim(jurisdiction)) > 0",
+            name="jurisdiction_present",
+        ),
+        CheckConstraint(
+            "length(btrim(timezone_name)) > 0",
+            name="timezone_name_present",
+        ),
+        CheckConstraint(
+            "local_utc_offset_minutes BETWEEN -720 AND 840",
+            name="offset_range",
+        ),
+        CheckConstraint(
+            "(allowed_start_local_time IS NULL) = (allowed_end_local_time IS NULL)",
+            name="window_pair",
+        ),
+        CheckConstraint(
+            "frequency_limit_per_window >= 0",
+            name="frequency_limit_non_negative",
+        ),
+        CheckConstraint(
+            "frequency_window_hours > 0",
+            name="frequency_window_positive",
+        ),
+        CheckConstraint(
+            "length(btrim(basis_note)) > 0",
+            name="basis_present",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    rule_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    jurisdiction: Mapped[str] = mapped_column(String(32), nullable=False)
+    channel: Mapped[CommunicationChannel] = mapped_column(
+        Enum(
+            CommunicationChannel,
+            native_enum=False,
+            length=16,
+            name="communication_channel",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    message_purpose: Mapped[MessagePurpose] = mapped_column(
+        Enum(
+            MessagePurpose,
+            native_enum=False,
+            length=16,
+            name="communication_message_purpose",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    allowed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    allowed_start_local_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    allowed_end_local_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    timezone_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    local_utc_offset_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    frequency_limit_per_window: Mapped[int] = mapped_column(Integer, nullable=False)
+    frequency_window_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    basis_note: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CommunicationPermissionEvidence(Base):
+    """一条追加式的通信许可证据。"""
+
+    __tablename__ = "communication_permission_evidence"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_permission_evidence_tenant",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_communication_permission_evidence_lookup",
+            "tenant_id",
+            "recipient_identifier",
+            "channel",
+            "message_purpose",
+            "captured_at",
+        ),
+        CheckConstraint(
+            "channel IN ('email')",
+            name="channel_valid",
+        ),
+        CheckConstraint(
+            "message_purpose IN ('marketing', 'transactional')",
+            name="purpose_valid",
+        ),
+        CheckConstraint(
+            "status IN ('granted', 'revoked', 'unknown')",
+            name="status_valid",
+        ),
+        CheckConstraint(
+            "source IN ('user', 'import', 'provider', 'system')",
+            name="source_valid",
+        ),
+        CheckConstraint(
+            "length(btrim(recipient_identifier)) > 0",
+            name="recipient_present",
+        ),
+        CheckConstraint(
+            "length(btrim(evidence_ref)) > 0",
+            name="evidence_ref_present",
+        ),
+        CheckConstraint(
+            "length(btrim(policy_version)) > 0",
+            name="policy_version_present",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # 规范化后的收件人标识（例如小写邮箱）。它用于按证据检索，但绝不能
+    # 出现在日志、错误信息或 API 响应中。
+    recipient_identifier: Mapped[str] = mapped_column(String(320), nullable=False)
+    channel: Mapped[CommunicationChannel] = mapped_column(
+        Enum(
+            CommunicationChannel,
+            native_enum=False,
+            length=16,
+            name="communication_channel",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    message_purpose: Mapped[MessagePurpose] = mapped_column(
+        Enum(
+            MessagePurpose,
+            native_enum=False,
+            length=16,
+            name="communication_message_purpose",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    status: Mapped[EvidenceStatus] = mapped_column(
+        Enum(
+            EvidenceStatus,
+            native_enum=False,
+            length=16,
+            name="communication_evidence_status",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    source: Mapped[EvidenceSource] = mapped_column(
+        Enum(
+            EvidenceSource,
+            native_enum=False,
+            length=16,
+            name="communication_evidence_source",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # 指向外部证据系统的不透明引用；不得包含证据原文或敏感内容。
+    evidence_ref: Mapped[str] = mapped_column(String(200), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+APPEND_ONLY_TABLES: tuple[str, ...] = (
+    "communication_permission_evidence",
+    "communication_policy_version",
+    "communication_jurisdiction_rule",
+)
+
+# 数据库级不可改写保证。测试通过 ``Base.metadata.create_all`` 建表，因此还需要
+# 在测试 schema 中执行同一段 SQL；迁移文件里保存一份等价快照，避免未来模型
+# 变更破坏历史迁移。
+APPEND_ONLY_TRIGGER_SQL: tuple[str, ...] = (
+    """
+    CREATE OR REPLACE FUNCTION communication_reject_mutation()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+        RAISE EXCEPTION
+            'communication history is append-only: % on % is not permitted',
+            TG_OP, TG_TABLE_NAME
+            USING ERRCODE = 'integrity_constraint_violation';
+    END;
+    $$;
+    """,
+    """
+    CREATE TRIGGER communication_permission_evidence_append_only
+    BEFORE UPDATE OR DELETE ON communication_permission_evidence
+    FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
+    """,
+    """
+    CREATE TRIGGER communication_policy_version_append_only
+    BEFORE UPDATE OR DELETE ON communication_policy_version
+    FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
+    """,
+    """
+    CREATE TRIGGER communication_jurisdiction_rule_append_only
+    BEFORE UPDATE OR DELETE ON communication_jurisdiction_rule
+    FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
+    """,
+)

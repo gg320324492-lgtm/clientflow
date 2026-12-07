@@ -1,0 +1,124 @@
+"use client";
+
+import { ApiError } from "@clientflow/api-client";
+import Link from "next/link";
+
+import { ErrorState } from "@/components/async-state";
+import { presentApiError } from "@/lib/api-errors";
+
+export type IntegrationErrorContext = "load" | "action";
+
+export interface IntegrationErrorView {
+  kind: "unauthorized" | "forbidden" | "network" | "unknown";
+  title: string;
+  message: string;
+  /** 建议用户采取的下一步。 */
+  nextStep: "sign-in" | "contact-admin" | "retry";
+}
+
+/**
+ * 把集成页的错误翻译成中文提示（CF-077）。
+ *
+ * 403 永远不会被吞掉：无论来自列表加载还是写操作，都返回「没有权限」提示。
+ * 前端的权限过滤只是体验优化，真正的拒绝由服务端 403 决定，这里负责把它
+ * 如实渲染出来。返回 ``null`` 只表示没有错误需要展示。
+ */
+export function describeIntegrationError(
+  error: unknown,
+  context: IntegrationErrorContext,
+): IntegrationErrorView | null {
+  if (error === null || error === undefined) {
+    return null;
+  }
+
+  if (error instanceof ApiError && error.status === 403) {
+    return {
+      kind: "forbidden",
+      title: context === "action" ? "没有操作权限" : "没有访问权限",
+      message:
+        context === "action"
+          ? "当前工作区角色无权执行此操作，请联系管理员调整权限。"
+          : "当前工作区角色无权查看集成设置，请联系管理员调整权限。",
+      nextStep: "contact-admin",
+    };
+  }
+
+  if (error instanceof ApiError && error.status === 422) {
+    // 校验失败的 problem 体可能带上后端校验器收到的输入值；这里只给中文提示，
+    // 不渲染原始响应体，避免任何输入被回显到页面上。
+    return {
+      kind: "unknown",
+      title: "提交内容未通过校验",
+      message: "服务端拒绝了这次提交（HTTP 422），请检查输入后重试。",
+      nextStep: "retry",
+    };
+  }
+
+  const base = presentApiError(error);
+  return {
+    kind: base.kind,
+    title: base.title,
+    message: base.message,
+    nextStep: base.action,
+  };
+}
+
+export interface IntegrationErrorNoticeProps {
+  error: unknown;
+  /** ``load`` 用于列表加载，``action`` 用于写操作；两者的 403 文案不同。 */
+  context: IntegrationErrorContext;
+  onRetry?: () => void;
+}
+
+/** 行内错误提示（``role="alert"``），用于写操作与局部加载失败。 */
+export function IntegrationErrorNotice({ error, context, onRetry }: IntegrationErrorNoticeProps) {
+  const view = describeIntegrationError(error, context);
+  if (!view) {
+    return null;
+  }
+
+  return (
+    <div className={`api-error api-error-${view.kind}`} role="alert">
+      <strong>{view.title}</strong>
+      <p>{view.message}</p>
+      {view.nextStep === "sign-in" ? <Link href="/login">重新登录</Link> : null}
+      {view.nextStep === "contact-admin" ? (
+        <span className="api-error-hint">服务端拒绝了这次请求（HTTP 403）。</span>
+      ) : null}
+      {view.nextStep === "retry" && onRetry ? (
+        <button type="button" onClick={onRetry}>
+          重试
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export interface IntegrationLoadErrorProps {
+  error: unknown;
+  onRetry?: () => void;
+}
+
+/** 整块加载失败，复用既有 ``ErrorState`` 的错误模式。 */
+export function IntegrationLoadError({ error, onRetry }: IntegrationLoadErrorProps) {
+  const view = describeIntegrationError(error, "load");
+  if (!view) {
+    return null;
+  }
+
+  return (
+    <ErrorState
+      title={view.title}
+      description={view.message}
+      action={
+        view.nextStep === "sign-in" ? (
+          <Link href="/login">重新登录</Link>
+        ) : view.nextStep === "retry" && onRetry ? (
+          <button type="button" onClick={onRetry}>
+            重试
+          </button>
+        ) : undefined
+      }
+    />
+  );
+}

@@ -538,3 +538,238 @@ export interface ProblemDetails {
   request_id?: string;
   [key: string]: unknown;
 }
+
+/* -------------------------------------------------------------------------
+ * 集成与设置（CF-077）。
+ *
+ * 字段名与后端 Pydantic 读模型逐字对齐（apps/api/routers/highlevel_connections.py、
+ * email_connections.py、crm_mappings.py）。读模型里永远没有令牌或凭据本体：
+ * GoHighLevel 只返回元数据，邮件连接只返回 ``credential_fingerprint``。
+ * 凭据类型只出现在创建/轮换请求体里，保存后永不回显。
+ * ---------------------------------------------------------------------- */
+
+/** GoHighLevel 凭据形式；两者都以 ``Authorization: Bearer`` 发送。 */
+export type HighLevelAuthMode = "pit" | "bearer";
+
+/** GoHighLevel 连接生命周期状态。 */
+export type HighLevelConnectionStatus = "active" | "revoked";
+
+/** GoHighLevel 最近一次连接测试的健康度。 */
+export type HighLevelHealthStatus = "unknown" | "healthy" | "degraded" | "failing";
+
+/** GoHighLevel 单次连接测试的结果。 */
+export type HighLevelConnectionTestStatus = "connected" | "degraded" | "failed";
+
+/** ``GET /api/v1/integrations/highlevel/capabilities`` 的静态能力声明。 */
+export interface HighLevelCapabilities {
+  adapter: string;
+  auth_mode: string;
+  read_capabilities: string[];
+  write_status: string;
+  write_reason: string;
+  webhook_status: string;
+  webhook_reason: string;
+  owner_decision: string;
+  live_calls_enabled: boolean;
+  oauth_app: string;
+}
+
+/** GoHighLevel 连接读模型；不含令牌、密文或任何可还原凭据的字段。 */
+export interface HighLevelConnection {
+  id: string;
+  location_id: string;
+  display_name: string;
+  auth_mode: HighLevelAuthMode;
+  scopes: string[];
+  status: HighLevelConnectionStatus;
+  health_status: HighLevelHealthStatus;
+  last_tested_at: string | null;
+  last_test_error_code: string | null;
+  token_issued_at: string;
+  rotation_due_at: string;
+  rotation_overdue: boolean;
+  token_expires_at: string | null;
+  previous_credential_active: boolean;
+  previous_credential_expires_at: string | null;
+  created_at: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+}
+
+/** ``GET /api/v1/integrations/highlevel/connections`` 响应体。 */
+export interface HighLevelConnectionListResponse {
+  items: HighLevelConnection[];
+}
+
+/** 创建 GoHighLevel 连接的请求体；``token`` 只在这一次请求中出现。 */
+export interface CreateHighLevelConnectionRequest {
+  location_id: string;
+  token: string;
+  display_name?: string;
+  scopes?: string[];
+  auth_mode?: HighLevelAuthMode;
+  token_expires_at?: string | null;
+}
+
+/** 轮换 GoHighLevel 令牌的请求体；``token`` 只在这一次请求中出现。 */
+export interface RotateHighLevelConnectionRequest {
+  token: string;
+  token_expires_at?: string | null;
+}
+
+/** 撤销 GoHighLevel 连接的响应体；撤销会擦除已保存的凭据。 */
+export interface RevokeHighLevelConnectionResponse {
+  connection: HighLevelConnection;
+  already_revoked: boolean;
+}
+
+/** GoHighLevel 连接测试响应体；默认是进程内合成探测，不调用真实供应商。 */
+export interface HighLevelConnectionTestResponse {
+  connection: HighLevelConnection;
+  status: HighLevelConnectionTestStatus;
+  checked_at: string;
+  latency_ms: number | null;
+  synthetic: boolean;
+  error_code: string | null;
+}
+
+/** 邮件供应商。 */
+export type EmailProvider = "sparkpost" | "mailgun";
+
+/** 邮件连接所在区域；``eu`` 是唯一获批的首个部署区域。 */
+export type EmailRegion = "eu" | "us";
+
+/** 邮件连接生命周期状态。 */
+export type EmailConnectionStatus = "unverified" | "verified" | "disabled";
+
+/** 发件人身份在供应商侧的验证状态。 */
+export type SenderVerificationStatus = "unverified" | "verified" | "failed";
+
+/** 邮件连接读模型；凭据永不回显，只返回摘要指纹。 */
+export interface EmailConnection {
+  id: string;
+  provider: EmailProvider;
+  region: EmailRegion;
+  status: EmailConnectionStatus;
+  credential_fingerprint: string;
+  last_tested_at: string | null;
+  last_test_error_code: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** ``GET /api/v1/integrations/email/connections`` 响应体。 */
+export interface EmailConnectionListResponse {
+  items: EmailConnection[];
+}
+
+/** 创建邮件连接的请求体；``credential`` 只在这一次请求中出现。 */
+export interface CreateEmailConnectionRequest {
+  provider: EmailProvider;
+  region?: EmailRegion;
+  credential: string;
+}
+
+/** 轮换邮件凭据的请求体；``credential`` 只在这一次请求中出现。 */
+export interface RotateEmailConnectionRequest {
+  credential: string;
+}
+
+/** 邮件连接测试响应体；默认传输实现拒绝一切外发，测试不会触达真实供应商。 */
+export interface EmailConnectionTestResponse {
+  connection: EmailConnection;
+  reachable: boolean;
+  checked_at: string;
+  latency_ms: number | null;
+  synthetic: boolean;
+  error_code: string | null;
+}
+
+/** 发件人身份读模型。 */
+export interface EmailSender {
+  id: string;
+  connection_id: string;
+  from_address: string;
+  from_name: string | null;
+  reply_to: string | null;
+  domain: string;
+  verification_status: SenderVerificationStatus;
+  verified_at: string | null;
+  last_verification_error_code: string | null;
+  send_ready: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 登记发件人身份的请求体；登记后状态为未验证。 */
+export interface RegisterEmailSenderRequest {
+  from_address: string;
+  domain: string;
+  from_name?: string | null;
+  reply_to?: string | null;
+}
+
+/** 验证发件人身份的响应体。 */
+export interface EmailSenderVerifyResponse {
+  sender: EmailSender;
+  approved: boolean;
+}
+
+/** CRM 映射条目类别。 */
+export type CrmMappingKind = "canonical" | "custom";
+
+/** 一条内部联系人到 CRM 外部记录的映射；不含姓名、邮箱等客户字段。 */
+export interface CrmMappingItem {
+  id: string;
+  contact_id: string;
+  provider: string;
+  external_contact_id: string;
+  mapping_version: string;
+  last_operation_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** CRM 映射分页响应；排序规则由 ``sort`` 明确给出。 */
+export interface CrmMappingListResponse {
+  items: CrmMappingItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  sort: string;
+}
+
+/** CRM 映射列表查询参数；没有也不可能有 ``tenant_id``。 */
+export interface CrmMappingQuery {
+  provider?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** 按外部记录反查联系人所需的两个必填参数。 */
+export interface CrmExternalRecordQuery {
+  provider: string;
+  external_contact_id: string;
+}
+
+/** 字段映射查询参数；省略 ``version`` 时返回默认版本。 */
+export interface FieldMappingQuery {
+  version?: string;
+}
+
+/** 一条源字段到 CRM 目标字段的声明。 */
+export interface FieldMappingEntry {
+  source_field: string;
+  target_field: string;
+  kind: CrmMappingKind;
+}
+
+/** 一份字段映射配置及其版本身份。 */
+export interface FieldMappingProfile {
+  version: string;
+  name: string;
+  is_default: boolean;
+  available_versions: string[];
+  fields: FieldMappingEntry[];
+  custom_fields: FieldMappingEntry[];
+}

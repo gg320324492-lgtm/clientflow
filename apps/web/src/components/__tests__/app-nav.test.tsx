@@ -9,6 +9,7 @@ const READ_PERMISSIONS = [
   "lead:read",
   "review:read",
   "workflow:read",
+  "integration:read",
 ];
 
 describe("AppNav", () => {
@@ -23,12 +24,14 @@ describe("AppNav", () => {
       "线索收件箱",
       "复核队列",
       "活动记录",
+      "设置",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/",
       "/leads",
       "/reviews",
       "/activity",
+      "/settings",
     ]);
   });
 
@@ -48,13 +51,24 @@ describe("AppNav", () => {
     expect(screen.getByRole("link", { name: "线索收件箱" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "复核队列" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "活动记录" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "设置" })).not.toBeInTheDocument();
   });
 
-  it("不渲染自动化状态与集成设置入口", () => {
+  it("设置入口按 integration:read 过滤", () => {
+    const { unmount } = render(<AppNav permissions={["integration:read"]} pathname="/settings" />);
+
+    expect(screen.getByRole("link", { name: "设置" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "总览" })).not.toBeInTheDocument();
+    unmount();
+
+    render(<AppNav permissions={["settings:read"]} pathname="/settings" />);
+
+    expect(screen.queryByRole("link", { name: "设置" })).not.toBeInTheDocument();
+  });
+
+  it("不渲染自动化状态入口", () => {
     render(<AppNav permissions={READ_PERMISSIONS} pathname="/" />);
 
     expect(screen.queryByText(/自动化/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/集成/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/设置/)).not.toBeInTheDocument();
   });
 });

@@ -36,6 +36,9 @@ class Permission(StrEnum):
     REVIEW_RESOLVE = "review:resolve"
     FOLLOWUP_PAUSE = "followup:pause"
     OPERATION_RETRY = "operation:retry"
+    # 只读助手查询。操作本身不写数据；它是 Operator 能力是因为每次查询都会
+    # 产生一次 AI provider 调用（成本），且会汇总资格/运行等运营记录。
+    ASSISTANT_QUERY = "assistant:query"
 
     # Admin：管理设置、团队、集成与工作流，可删除线索、手动对账
     LEAD_DELETE = "lead:delete"
@@ -78,6 +81,7 @@ OPERATOR_PERMISSIONS: frozenset[Permission] = READ_ONLY_PERMISSIONS | frozenset(
         Permission.REVIEW_RESOLVE,
         Permission.FOLLOWUP_PAUSE,
         Permission.OPERATION_RETRY,
+        Permission.ASSISTANT_QUERY,
     }
 )
 

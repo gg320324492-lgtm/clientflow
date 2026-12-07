@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     highlevel_token_rotation_days: int = 90
     highlevel_token_overlap_days: int = 7
 
+    # --- Read-only assistant (CF-080) --------------------------------------
+    # The assistant is disabled until a provider adapter is wired in; this is
+    # only the per-call deadline for planning/composing.
+    assistant_timeout_seconds: float = 20.0
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
@@ -134,4 +139,6 @@ class Settings(BaseSettings):
             raise ValueError("HIGHLEVEL_TOKEN_OVERLAP_DAYS must not be negative")
         if self.highlevel_token_overlap_days > self.highlevel_token_rotation_days:
             raise ValueError("HIGHLEVEL_TOKEN_OVERLAP_DAYS must not exceed the rotation window")
+        if self.assistant_timeout_seconds <= 0:
+            raise ValueError("ASSISTANT_TIMEOUT_SECONDS must be positive")
         return self

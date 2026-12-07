@@ -11,6 +11,7 @@ from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
     activity,
+    assistant,
     auth,
     communication,
     communication_webhooks,
@@ -34,6 +35,8 @@ from apps.api.routers import (
     workflows,
 )
 from apps.api.settings import Settings
+from backend.agent.audit import InMemoryAgentAuditLog
+from backend.agent.ports import DisabledAssistantProvider
 from backend.identity.auth.contracts import IdentityProviderPort
 from backend.integrations.contacts.mapping_registry import (
     DEFAULT_CONTACT_MAPPING_REGISTRY,
@@ -104,6 +107,9 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.readiness_probe = readiness_probe
     app.state.session_factory = session_factory
+    # The read-only assistant fails closed until a provider adapter is wired.
+    app.state.assistant_provider = DisabledAssistantProvider()
+    app.state.assistant_audit = InMemoryAgentAuditLog()
     app.state.identity_provider = provider
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box
@@ -183,6 +189,7 @@ def create_app(
     app.include_router(runs.router)
     app.include_router(run_control.router)
     app.include_router(activity.router)
+    app.include_router(assistant.router)
     app.include_router(runtime.router)
     app.include_router(onboarding.router)
     app.include_router(overview.router)

@@ -1281,3 +1281,121 @@ code {
   margin: 4px 0 0 !important;
   font-size: 0.82rem;
 }
+
+/* ---------- 总览 ---------- */
+
+.page-overview .overview-section {
+  margin-top: 28px;
+}
+
+.page-overview .overview-section h2 {
+  font-size: 1.05rem;
+  margin: 0 0 12px;
+}
+
+.overview-freshness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.overview-freshness-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.overview-freshness-item dt {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.overview-freshness-item dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-freshness-note {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.overview-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.overview-metric {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+
+.overview-metric h3 {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.overview-metric-value {
+  margin: 8px 0 6px;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-metric-definition {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.overview-metric-link {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 0.85rem;
+}
+
+.overview-section-note {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.overview-qualification-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-qualification-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.overview-qualification-count {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

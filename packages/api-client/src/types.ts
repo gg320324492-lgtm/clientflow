@@ -273,6 +273,30 @@ export interface ReviewResolutionRecord {
   created_at: string;
 }
 
+/** ``GET /api/v1/overview/summary`` 中单个资格状态的计数（CF-071）。 */
+export interface QualificationCount {
+  state: QualificationState;
+  count: number;
+}
+
+/**
+ * ``GET /api/v1/overview/summary`` 响应体（CF-106）。
+ *
+ * 只包含事件驱动、可追溯到真实数据行的计数；接口没有返回的转化率、营收
+ * 等指标不会出现在这里。``qualification_counts`` 固定返回六个状态（含 0），
+ * 顺序与枚举定义一致。
+ */
+export interface OverviewSummary {
+  total_leads: number;
+  qualification_counts: QualificationCount[];
+  /** 最新路由判定为 ``needs_review`` 且尚未被人工复核覆盖的线索数。 */
+  pending_review_count: number;
+  /** 最近 ``window_hours`` 小时内 ``permanently_failed`` 的运行数。 */
+  run_failures_last_24h: number;
+  generated_at: string;
+  window_hours: number;
+}
+
 /**
  * RFC 9457 problem-details 响应体。
  *

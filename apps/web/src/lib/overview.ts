@@ -1,0 +1,108 @@
+import type {
+  OverviewSummary,
+  QualificationCount,
+  QualificationState,
+} from "@clientflow/api-client";
+
+import { QUALIFICATION_LABELS, QUALIFICATION_STATES } from "./leads-inbox";
+
+/**
+ * 总览页的展示纯函数与文案（CF-071）。
+ *
+ * 指标定义必须与 `docs/engineering/cf-106-lead-read-api.md` 的「指标定义」
+ * 一节保持一致：只展示接口真实返回的计数，不推导转化率、营收或趋势。
+ * 「资格状态计数」是全量线索按状态分组；「待复核数量」是最新路由判定为
+ * needs_review 且尚未被人工复核覆盖的线索数，两者不是同一个数字。
+ */
+
+/** 指标旁的中文定义说明，与 CF-106 文档逐条对应。 */
+export const OVERVIEW_METRIC_DEFINITIONS = {
+  total_leads: "当前工作区的全部线索行数。",
+  qualification_counts:
+    "按资格状态分组的全部线索数量；六种状态始终全部展示（含 0），顺序与接口一致。",
+  pending_review_count:
+    "每条线索只看最新一次路由判定；最新判定为「需要复核」且尚未被人工复核覆盖的线索数。",
+  run_failures_last_24h:
+    "最近 24 小时内状态为「永久失败」的运行数；「可重试失败」与「已取消」不计入。",
+} as const;
+
+export interface QualificationCountRow {
+  state: QualificationState;
+  label: string;
+  count: number;
+}
+
+/**
+ * 把接口的 `qualification_counts` 转成展示行。
+ *
+ * 正常响应已包含六个状态，因此行顺序就是接口返回顺序。若接口缺项，则按
+ * 枚举顺序补 0，保证界面不会漏掉某个状态；重复状态只保留第一次出现的值。
+ */
+export function qualificationCountRows(
+  counts: readonly QualificationCount[],
+): QualificationCountRow[] {
+  const rows: QualificationCountRow[] = [];
+  const seen = new Set<QualificationState>();
+
+  for (const entry of counts) {
+    if (seen.has(entry.state)) {
+      continue;
+    }
+    seen.add(entry.state);
+    rows.push({
+      state: entry.state,
+      label: QUALIFICATION_LABELS[entry.state] ?? entry.state,
+      count: entry.count,
+    });
+  }
+
+  for (const state of QUALIFICATION_STATES) {
+    if (!seen.has(state)) {
+      rows.push({ state, label: QUALIFICATION_LABELS[state], count: 0 });
+    }
+  }
+
+  return rows;
+}
+
+/** 计数使用千分位；非数值按原始字符串展示，不伪造 0。 */
+export function formatCount(value: number): string {
+  if (!Number.isFinite(value)) {
+    return String(value);
+  }
+  return value.toLocaleString("zh-CN");
+}
+
+/**
+ * 把 `generated_at`（服务端 UTC ISO 时间）按用户本地时区展示。
+ *
+ * 无法解析时原样返回，避免显示成 "Invalid Date"。
+ */
+export function formatGeneratedAt(value: string): string {
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(timestamp);
+}
+
+/** 统计窗口文案；窗口由接口返回，前端不写死 24。 */
+export function formatWindowHours(hours: number): string {
+  return Number.isFinite(hours) ? `最近 ${hours} 小时` : "统计窗口未知";
+}
+
+/**
+ * 数据是否为空：只有线索总数为 0 时才算空。
+ *
+ * 待复核数与失败数可以为 0，但那表示「没有待办」，不是「没有数据」。
+ */
+export function isEmptySummary(summary: OverviewSummary): boolean {
+  return summary.total_leads === 0;
+}

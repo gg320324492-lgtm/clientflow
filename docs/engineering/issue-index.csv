@@ -58,7 +58,7 @@ CF-103,56,https://github.com/gg320324492-lgtm/clientflow/issues/56,Pilot onboard
 CF-104,57,https://github.com/gg320324492-lgtm/clientflow/issues/57,Production outbound enablement approval,E10,M9,P0,blocked,"CF-101, CF-102"
 CF-105,58,https://github.com/gg320324492-lgtm/clientflow/issues/58,Onboarding readiness + WebhookEndpoint lifecycle APIs,E02,M2,P0,completed,
 CF-106,59,https://github.com/gg320324492-lgtm/clientflow/issues/59,Overview summary + Lead activity timeline APIs,E07,M7,P0,completed,
-CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,ready,
+CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,completed,
 CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,ready,
 CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,completed,
 CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,completed,

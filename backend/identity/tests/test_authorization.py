@@ -42,6 +42,7 @@ OPERATOR_EXTRA = frozenset(
         Permission.REVIEW_RESOLVE,
         Permission.FOLLOWUP_PAUSE,
         Permission.OPERATION_RETRY,
+        Permission.ASSISTANT_QUERY,
     }
 )
 ADMIN_EXTRA = frozenset(

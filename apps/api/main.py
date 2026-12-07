@@ -12,6 +12,7 @@ from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
     activity,
     auth,
+    crm_mappings,
     health,
     highlevel_connections,
     leads,
@@ -27,6 +28,10 @@ from apps.api.routers import (
 )
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import IdentityProviderPort
+from backend.integrations.contacts.mapping_registry import (
+    DEFAULT_CONTACT_MAPPING_REGISTRY,
+)
+from backend.integrations.contacts.queries import CrmMappingQueryError
 from backend.leads.intake.lifecycle import EndpointLifecycleError
 from backend.leads.intake.rate_limit import FixedWindowRateLimiter
 from backend.leads.intake.replay import ReplayGuard
@@ -115,6 +120,7 @@ def create_app(
     app.state.highlevel_token_box = highlevel_connections.build_connection_secret_box(
         resolved_settings
     )
+    app.state.contact_mapping_registry = DEFAULT_CONTACT_MAPPING_REGISTRY
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.add_exception_handler(
         EndpointLifecycleError,
@@ -127,6 +133,10 @@ def create_app(
     app.add_exception_handler(
         OperationLedgerError,
         operations.operation_ledger_problem_handler,
+    )
+    app.add_exception_handler(
+        CrmMappingQueryError,
+        crm_mappings.crm_mapping_problem_handler,
     )
     app.add_exception_handler(
         WorkflowDefinitionError,
@@ -143,6 +153,7 @@ def create_app(
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
+    app.include_router(crm_mappings.router)
     app.include_router(operations.router)
     app.include_router(workflows.router)
     app.include_router(runs.router)

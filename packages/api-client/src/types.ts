@@ -773,3 +773,74 @@ export interface FieldMappingProfile {
   fields: FieldMappingEntry[];
   custom_fields: FieldMappingEntry[];
 }
+
+/* ------------------------------------------------------------------------- *
+ * 自动化状态与紧急出站暂停（CF-075）
+ *
+ * 两种暂停在类型上就是两件事：自动化暂停是单条定义的 ``status``；紧急出站
+ * 暂停是工作区级的出站闸门状态。它们来自不同端点、不同权限，没有任何共享
+ * 字段，界面上也不得合并成一个开关。
+ * ------------------------------------------------------------------------- */
+
+/** 自动化定义状态，与后端 ``WorkflowDefinitionStatus`` 对齐。 */
+export type WorkflowDefinitionStatus = "draft" | "active" | "paused" | "deactivated";
+
+/** 自动化版本状态，与后端 ``WorkflowVersionStatus`` 对齐。 */
+export type WorkflowVersionStatus = "draft" | "published";
+
+/** ``GET /api/v1/workflows`` 的一行：定义身份与活动版本指针。 */
+export interface WorkflowDefinitionSummary {
+  id: string;
+  key: string;
+  name: string;
+  status: WorkflowDefinitionStatus;
+  active_version_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 版本元数据；不含图快照。 */
+export interface WorkflowVersionSummary {
+  id: string;
+  workflow_id: string;
+  version_number: number;
+  status: WorkflowVersionStatus;
+  checksum: string;
+  node_count: number;
+  created_at: string;
+  published_at: string | null;
+}
+
+/** 活动版本的完整快照；``graph`` 只为契约完整保留，前端不渲染。 */
+export interface WorkflowVersionDetail extends WorkflowVersionSummary {
+  graph: Record<string, unknown>;
+}
+
+/** ``GET /api/v1/workflows/{workflow_id}``：定义、版本历史与活动版本。 */
+export interface WorkflowDefinitionDetail extends WorkflowDefinitionSummary {
+  versions: WorkflowVersionSummary[];
+  active_version: WorkflowVersionDetail | null;
+}
+
+/**
+ * ``GET /api/v1/workflows`` 的查询参数。
+ *
+ * 只包含后端声明过的 ``status`` 与 ``limit``；没有 ``tenant_id``。
+ */
+export interface WorkflowListQuery {
+  status?: WorkflowDefinitionStatus;
+  limit?: number;
+}
+
+/** ``GET/POST/DELETE /api/v1/settings/outbound/emergency-pause`` 的状态。 */
+export interface EmergencyPauseState {
+  paused: boolean;
+  reason: string | null;
+  changed_at: string | null;
+  changed_by_membership_id: string | null;
+}
+
+/** 发起紧急出站暂停的请求体；原因会进入审计记录，必填。 */
+export interface EmergencyPauseRequest {
+  reason: string;
+}

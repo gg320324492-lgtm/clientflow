@@ -2192,3 +2192,136 @@ code {
 .integration-mapping-table tbody tr:last-child td {
   border-bottom: none;
 }
+
+/* ---------- 自动化状态（CF-075） ---------- */
+
+/* 两个区块在视觉上也要一眼可分：自动化是卡片列表，紧急出站暂停是带边框的
+   独立面板，摆在列表之后。 */
+.page-automations {
+  max-width: 1200px;
+}
+
+.automation-card .detail-card-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.badge-automation-active {
+  background: #e5f4ea;
+  color: var(--success);
+}
+
+.badge-automation-paused {
+  background: var(--warning-surface);
+  color: #7a4b00;
+}
+
+.badge-automation-draft,
+.badge-automation-deactivated {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.automation-last-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.automation-last-run-version,
+.automation-last-run-time {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.automation-status-note {
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  padding: 8px 10px;
+}
+
+.automation-status-note-paused {
+  border-color: var(--warning-border);
+  background: var(--warning-surface);
+  color: #7a4b00;
+}
+
+.emergency-pause-section {
+  margin-top: 32px;
+  padding: 18px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.emergency-pause-state {
+  margin: 0 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 0.9rem;
+}
+
+.emergency-pause-state p {
+  margin: 4px 0 0;
+}
+
+.emergency-pause-state-active {
+  border-color: #b7dcc3;
+  background: #e5f4ea;
+}
+
+.emergency-pause-state-paused {
+  border-color: var(--danger);
+  background: var(--danger-surface);
+}
+
+.emergency-pause-reason,
+.emergency-pause-changed {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.emergency-pause-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.emergency-pause-reason-field {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+.emergency-pause-confirm {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--danger);
+}
+
+.emergency-pause-validation {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--danger);
+}
+
+.button-danger {
+  border: 1px solid var(--danger);
+  background: var(--danger);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 8px 14px;
+}
+
+.button-danger:hover:not(:disabled) {
+  background: #8f1d17;
+  border-color: #8f1d17;
+}

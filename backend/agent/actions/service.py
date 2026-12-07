@@ -37,6 +37,7 @@ from backend.agent.actions.audit import (
     ActionProposalAuditSink,
 )
 from backend.agent.actions.errors import (
+    ActionProposalError,
     ActionProposalPermissionDeniedError,
     ActionTargetNotApplicableError,
     ActionTargetNotFoundError,
@@ -140,18 +141,31 @@ class AssistantActionProposalService:
     ) -> ActionProposalView:
         """Persist one proposal after validating type, permission and target."""
         spec = ACTION_SPECS.get(action_type)
-        if spec is None:
-            raise UnsupportedActionTypeError(action_type)
+        try:
+            if spec is None:
+                raise UnsupportedActionTypeError(action_type)
 
-        self._require_permission(spec, actor_role, actor_permissions)
-        self._require_assignee_shape(spec, assignee_membership_id)
+            self._require_permission(spec, actor_role, actor_permissions)
+            self._require_assignee_shape(spec, assignee_membership_id)
 
-        scope, target_label, assignee_label = await self._resolve_target(
-            tenant_id,
-            spec,
-            target_id,
-            assignee_membership_id,
-        )
+            scope, target_label, assignee_label = await self._resolve_target(
+                tenant_id,
+                spec,
+                target_id,
+                assignee_membership_id,
+            )
+        except ActionProposalError as error:
+            # CF-082: a rejected proposal attempt must leave a durable trail.
+            await self._record_rejection(
+                tenant_id=tenant_id,
+                actor_membership_id=actor_membership_id,
+                action_type=action_type,
+                spec=spec,
+                target_id=target_id,
+                reason=error.code,
+            )
+            await self._repository.commit()
+            raise
 
         now = self._clock()
         effect = spec.effect_template.format(
@@ -200,22 +214,20 @@ class AssistantActionProposalService:
             created_at=now,
         )
         await self._repository.add(proposal)
-        await self._repository.commit()
-
-        if self._audit is not None:
-            await self._audit.record(
-                ActionProposalAuditEntry(
-                    tenant_id=tenant_id,
-                    actor_membership_id=actor_membership_id,
-                    action_type=spec.action_type.value,
-                    target_type=spec.target_type.value,
-                    target_id=target_id,
-                    required_permission=spec.required_permission.value,
-                    outcome=ActionProposalAuditOutcome.PROPOSED,
-                    occurred_at=now,
-                    proposal_id=proposal.id,
-                )
+        await self._record(
+            ActionProposalAuditEntry(
+                tenant_id=tenant_id,
+                actor_membership_id=actor_membership_id,
+                action_type=spec.action_type.value,
+                target_type=spec.target_type.value,
+                target_id=target_id,
+                required_permission=spec.required_permission.value,
+                outcome=ActionProposalAuditOutcome.PROPOSED,
+                occurred_at=now,
+                proposal_id=proposal.id,
             )
+        )
+        await self._repository.commit()
 
         return ActionProposalView(
             proposal_id=proposal.id,
@@ -228,6 +240,34 @@ class AssistantActionProposalService:
             expires_at=proposal.expires_at,
             required_permission=proposal.required_permission,
             confirmation_token=token,
+        )
+
+    async def _record(self, entry: ActionProposalAuditEntry) -> None:
+        if self._audit is not None:
+            await self._audit.record(entry)
+
+    async def _record_rejection(
+        self,
+        *,
+        tenant_id: UUID,
+        actor_membership_id: UUID,
+        action_type: str,
+        spec: ActionSpec | None,
+        target_id: UUID,
+        reason: str,
+    ) -> None:
+        await self._record(
+            ActionProposalAuditEntry(
+                tenant_id=tenant_id,
+                actor_membership_id=actor_membership_id,
+                action_type=action_type,
+                target_type=spec.target_type.value if spec is not None else None,
+                target_id=target_id,
+                required_permission=(spec.required_permission.value if spec is not None else None),
+                outcome=ActionProposalAuditOutcome.REJECTED,
+                occurred_at=self._clock(),
+                reason=reason,
+            )
         )
 
     def _require_permission(

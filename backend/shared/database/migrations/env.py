@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import backend.agent.actions.models  # noqa: F401  (registers action proposal audit)
 import backend.communication.models  # noqa: F401  (registers communication tables)
 import backend.communication.outbound.models  # noqa: F401  (registers outbound pause)
 import backend.identity.auth.models  # noqa: F401  (registers auth_session)

@@ -151,6 +151,7 @@ def _inputs(**overrides: object) -> SendGateInputs:
         "workflow": _workflow(),
         "permission_request": _permission_request(),
         "suppression": NOT_SUPPRESSED,
+        "emergency_pause_active": False,
         "now": NOW,
     }
     values.update(overrides)
@@ -333,6 +334,7 @@ def test_aggregates_every_failure_in_fixed_order() -> None:
             workflow=_workflow(run_state=WorkflowRunState.CANCELLED),
             permission_request=_permission_request(status=EvidenceStatus.REVOKED),
             suppression=suppressed,
+            emergency_pause_active=True,
         )
     )
 
@@ -346,8 +348,9 @@ def test_aggregates_every_failure_in_fixed_order() -> None:
         ReasonCode.WORKFLOW_RUN_STOPPED,
         ReasonCode.EVIDENCE_REVOKED,
         ReasonCode.RECIPIENT_SUPPRESSED,
+        ReasonCode.OUTBOUND_EMERGENCY_PAUSED,
     }.issubset(reasons)
-    # Five distinct checks each produced at least one blocker.
+    # Every distinct check produced at least one blocker.
     assert set(checks) == set(GATE_CHECK_ORDER)
 
 

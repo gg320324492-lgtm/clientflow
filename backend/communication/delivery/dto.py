@@ -70,6 +70,7 @@ class GateCheck(StrEnum):
     WORKFLOW_STATE = "workflow_state"
     PERMISSION = "permission"
     SUPPRESSION = "suppression"
+    EMERGENCY_PAUSE = "emergency_pause"
 
 
 GATE_CHECK_ORDER: tuple[GateCheck, ...] = (
@@ -78,6 +79,7 @@ GATE_CHECK_ORDER: tuple[GateCheck, ...] = (
     GateCheck.WORKFLOW_STATE,
     GateCheck.PERMISSION,
     GateCheck.SUPPRESSION,
+    GateCheck.EMERGENCY_PAUSE,
 )
 """Fixed execution order. Changing it changes the public audit contract."""
 
@@ -146,6 +148,7 @@ class SendGateInputs(_FrozenModel):
     permission_unavailable_reason: ReasonCode | None = None
     frequency_input_missing: bool = False
     suppression: SuppressionDecision | None = None
+    emergency_pause_active: bool
     now: datetime
 
     @model_validator(mode="after")
@@ -186,6 +189,7 @@ class GateAuditSnapshot(_FrozenModel):
     workflow_run_state: WorkflowRunState | None = None
     workflow_step_state: WorkflowStepRunState | None = None
     idempotency_key_present: bool
+    emergency_pause_active: bool = False
 
     @model_validator(mode="after")
     def _aware_evaluated_at(self) -> GateAuditSnapshot:

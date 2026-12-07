@@ -17,8 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 import backend.communication.models  # noqa: F401  (registers communication tables)
+import backend.communication.outbound.models  # noqa: F401  (registers outbound pause)
 import backend.identity.models  # noqa: F401  (registers identity tables)
 from backend.communication.models import APPEND_ONLY_TRIGGER_SQL
+from backend.communication.outbound.models import OUTBOUND_APPEND_ONLY_TRIGGER_SQL
 from backend.identity.models import (
     Membership,
     MembershipRole,
@@ -64,6 +66,8 @@ async def session() -> AsyncIterator[AsyncSession]:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
             for statement in APPEND_ONLY_TRIGGER_SQL:
+                await connection.execute(text(statement))
+            for statement in OUTBOUND_APPEND_ONLY_TRIGGER_SQL:
                 await connection.execute(text(statement))
         async with AsyncSession(engine, expire_on_commit=False) as db_session:
             yield db_session

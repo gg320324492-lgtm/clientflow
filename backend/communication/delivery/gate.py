@@ -11,15 +11,17 @@ Check order (fixed, all checks always run and aggregate their blockers):
 3. workflow run/step not stopped;
 4. permission evidence, jurisdiction rules, send window and frequency quota
    through :func:`backend.communication.policy.evaluate_send_permission`;
-5. recipient not suppressed on this channel.
+5. recipient not suppressed on this channel;
+6. workspace emergency outbound pause is not active (CF-113).
 
 Concurrency contract
 --------------------
 
 The gate acquires, in the caller's transaction, a ``SHARE`` lock on the
-append-only evidence and suppression tables and ``SELECT ... FOR UPDATE`` on
-the workflow run and step rows. Consequences, documented in
-``docs/engineering/cf-064-send-gate.md``:
+append-only evidence and suppression tables, the current emergency-pause state
+table (CF-113) and ``SELECT ... FOR UPDATE`` on the workflow run and step rows.
+Consequences, documented in ``docs/engineering/cf-064-send-gate.md`` and
+``docs/engineering/cf-113-automation-pause.md``:
 
 * a concurrent evidence revocation, suppression append or workflow state
   change cannot commit between the gate's read and the caller's commit: the
@@ -59,6 +61,7 @@ from backend.communication.delivery.errors import (
     SendGateLockError,
 )
 from backend.communication.models import CommunicationPermissionEvidence
+from backend.communication.outbound.service import load_emergency_pause
 from backend.communication.policy import (
     EvidenceSnapshot,
     PolicyVersionRef,
@@ -103,6 +106,10 @@ _APPEND_ONLY_TABLES: tuple[str, ...] = (
     "communication_permission_evidence",
     "communication_suppression",
 )
+
+# Current-state control table: SHARE conflicts with the ROW EXCLUSIVE lock an
+# INSERT/UPDATE takes, so a pause write cannot interleave with this transaction.
+_CONTROL_STATE_TABLES: tuple[str, ...] = ("outbound_emergency_pause",)
 
 
 class SenderIdentityResolver(Protocol):
@@ -261,6 +268,19 @@ def _suppression_blockers(suppression: SuppressionDecision | None) -> list[GateB
     return []
 
 
+def _emergency_pause_blockers(active: bool) -> list[GateBlocker]:
+    check = GateCheck.EMERGENCY_PAUSE
+    if not active:
+        return []
+    return [
+        _blocker(
+            check,
+            ReasonCode.OUTBOUND_EMERGENCY_PAUSED,
+            "workspace emergency outbound pause is active",
+        )
+    ]
+
+
 def evaluate_send_gate(inputs: SendGateInputs) -> SendGateDecision:
     """Pure, deterministic decision. Never performs I/O.
 
@@ -282,6 +302,7 @@ def evaluate_send_gate(inputs: SendGateInputs) -> SendGateDecision:
     blockers.extend(_workflow_blockers(inputs.workflow, inputs.workflow_unavailable_reason))
     blockers.extend(_permission_blockers(inputs, permission_decision))
     blockers.extend(_suppression_blockers(inputs.suppression))
+    blockers.extend(_emergency_pause_blockers(inputs.emergency_pause_active))
 
     snapshot = GateAuditSnapshot(
         checked=GATE_CHECK_ORDER,
@@ -309,6 +330,7 @@ def evaluate_send_gate(inputs: SendGateInputs) -> SendGateDecision:
         workflow_run_state=(inputs.workflow.run_state if inputs.workflow is not None else None),
         workflow_step_state=(inputs.workflow.step_state if inputs.workflow is not None else None),
         idempotency_key_present=bool(inputs.operation_key),
+        emergency_pause_active=inputs.emergency_pause_active,
     )
     return SendGateDecision(
         allowed=not blockers,
@@ -342,13 +364,13 @@ class SendGate:
         )
 
     async def _lock_append_only_tables(self, session: AsyncSession) -> None:
-        """Block concurrent evidence/suppression writes until this txn ends."""
+        """Block concurrent evidence/suppression/pause writes until this txn ends."""
 
         try:
-            for table in _APPEND_ONLY_TABLES:
+            for table in (*_APPEND_ONLY_TABLES, *_CONTROL_STATE_TABLES):
                 await session.execute(text(f"LOCK TABLE {table} IN SHARE MODE"))
         except SQLAlchemyError as error:
-            raise SendGateLockError("could not acquire the append-only send-gate lock") from error
+            raise SendGateLockError("could not acquire the send-gate lock") from error
 
     async def _load_workflow(
         self,
@@ -466,6 +488,7 @@ class SendGate:
             channel=request.channel,
             now=request.now,
         )
+        emergency_pause_active = await load_emergency_pause(session, request.tenant_id)
 
         return evaluate_send_gate(
             SendGateInputs(
@@ -477,6 +500,7 @@ class SendGate:
                 permission_unavailable_reason=permission_unavailable_reason,
                 frequency_input_missing=frequency_input_missing,
                 suppression=suppression,
+                emergency_pause_active=emergency_pause_active,
                 now=request.now,
             )
         )

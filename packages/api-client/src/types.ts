@@ -43,6 +43,61 @@ export interface PermissionsResponse {
   permissions: string[];
 }
 
+/** 线索资格状态维度，与后端 ``QualificationState`` 对齐（CF-072）。 */
+export type QualificationState =
+  | "not_started"
+  | "processing"
+  | "qualified"
+  | "needs_review"
+  | "unqualified"
+  | "error";
+
+/** ``GET /api/v1/leads`` 行上的联系人摘要。 */
+export interface LeadInboxContact {
+  id: string;
+  display_name: string;
+  company: string | null;
+}
+
+/** ``GET /api/v1/leads`` 返回的单条线索。 */
+export interface LeadInboxItem {
+  id: string;
+  contact: LeadInboxContact;
+  source: string;
+  source_external_id: string | null;
+  message_summary: string | null;
+  lifecycle_state: string;
+  qualification_state: QualificationState;
+  assigned_membership_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** ``GET /api/v1/leads`` 的一页线索与下一页游标。 */
+export interface LeadInboxResponse {
+  leads: LeadInboxItem[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+/**
+ * 收件箱查询参数。
+ *
+ * 只包含后端 allowlist 声明的字段；租户由服务端会话决定，这里没有也永远
+ * 不会有 ``tenant_id``。游标是服务端签发的不透明字符串，客户端原样回传。
+ */
+export interface LeadInboxQuery {
+  q?: string;
+  source?: string;
+  qualification_state?: QualificationState;
+  assigned_to?: string;
+  lifecycle_state?: string;
+  created_after?: string;
+  created_before?: string;
+  cursor?: string;
+  limit?: number;
+}
+
 /**
  * RFC 9457 problem-details 响应体。
  *

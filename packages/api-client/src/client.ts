@@ -11,6 +11,8 @@
  */
 
 import type {
+  LeadInboxQuery,
+  LeadInboxResponse,
   MeResponse,
   PermissionsResponse,
   ProblemDetails,
@@ -82,8 +84,39 @@ export interface ApiClient {
   getSession(): Promise<MeResponse>;
   getTenantContext(): Promise<TenantContext>;
   getPermissions(): Promise<PermissionsResponse>;
+  /** 线索收件箱一页（CF-072）；游标分页与排序均由服务端决定。 */
+  listLeads(query?: LeadInboxQuery): Promise<LeadInboxResponse>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
+}
+
+/**
+ * ``GET /api/v1/leads`` 的查询串。
+ *
+ * ``undefined``、``null`` 与空字符串不发送，其余值原样编码。这里刻意不包含
+ * 任何租户字段——租户范围由服务端会话派生。
+ */
+export function buildLeadInboxPath(query: LeadInboxQuery = {}): string {
+  const search = new URLSearchParams();
+  for (const key of [
+    "q",
+    "source",
+    "qualification_state",
+    "assigned_to",
+    "lifecycle_state",
+    "created_after",
+    "created_before",
+    "cursor",
+    "limit",
+  ] as const) {
+    const value = query[key];
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix ? `/api/v1/leads?${suffix}` : "/api/v1/leads";
 }
 
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
@@ -201,6 +234,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getSession: () => request<MeResponse>("/auth/me"),
     getTenantContext: () => request<TenantContext>("/auth/tenant"),
     getPermissions: () => request<PermissionsResponse>("/auth/permissions"),
+    listLeads: (query = {}) => request<LeadInboxResponse>(buildLeadInboxPath(query)),
     logout: async () => {
       await request<void>("/auth/logout", { method: "POST" });
     },

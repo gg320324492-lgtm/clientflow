@@ -25,7 +25,7 @@ CF-044,23,https://github.com/gg320324492-lgtm/clientflow/issues/23,"Retry, cance
 CF-045,24,https://github.com/gg320324492-lgtm/clientflow/issues/24,Run history and activity API,E04,M4,P0,completed,
 CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway and schema,E05,M5,P0,completed,
 CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,completed,
-CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,blocked,CF-050
+CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,completed,
 CF-053,28,https://github.com/gg320324492-lgtm/clientflow/issues/28,Confidence and human-review routing,E05,M5,P0,blocked,"CF-051, CF-052"
 CF-054,29,https://github.com/gg320324492-lgtm/clientflow/issues/29,Review queue and manual overrides,E05,M5,P0,blocked,CF-053
 CF-055,30,https://github.com/gg320324492-lgtm/clientflow/issues/30,AI evaluation harness,E05,M5,P0,blocked,CF-050
@@ -60,7 +60,7 @@ CF-105,58,https://github.com/gg320324492-lgtm/clientflow/issues/58,Onboarding re
 CF-106,59,https://github.com/gg320324492-lgtm/clientflow/issues/59,Overview summary + Lead activity timeline APIs,E07,M7,P0,blocked,"CF-024, CF-045"
 CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,blocked,"CF-060, CF-061"
 CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,blocked,"CF-061, CF-063"
-CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,blocked,"CF-033, CF-034; M4"
+CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,completed,
 CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,completed,
 CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,blocked,CF-043
 CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,blocked,CF-081

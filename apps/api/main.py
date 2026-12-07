@@ -13,6 +13,7 @@ from apps.api.routers import (
     activity,
     auth,
     communication,
+    communication_webhooks,
     crm_mappings,
     email_connections,
     health,
@@ -166,6 +167,7 @@ def create_app(
     app.include_router(highlevel_connections.router)
     app.include_router(email_connections.router)
     app.include_router(communication.router)
+    app.include_router(communication_webhooks.router)
     app.include_router(crm_mappings.router)
     app.include_router(review_queue.router)
     app.include_router(operations.router)

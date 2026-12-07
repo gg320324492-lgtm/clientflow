@@ -59,7 +59,7 @@ CF-104,57,https://github.com/gg320324492-lgtm/clientflow/issues/57,Production ou
 CF-105,58,https://github.com/gg320324492-lgtm/clientflow/issues/58,Onboarding readiness + WebhookEndpoint lifecycle APIs,E02,M2,P0,completed,
 CF-106,59,https://github.com/gg320324492-lgtm/clientflow/issues/59,Overview summary + Lead activity timeline APIs,E07,M7,P0,completed,
 CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,completed,
-CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,ready,
+CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,completed,
 CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,completed,
 CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,completed,
 CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,blocked,CF-043

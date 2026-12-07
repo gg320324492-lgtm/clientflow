@@ -1,0 +1,208 @@
+import {
+  ApiError,
+  NetworkError,
+  type ActivityFeedPage,
+  type ApiClient,
+  type RunActivitySummary,
+} from "@clientflow/api-client";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  search: "",
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace, refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(mocks.search),
+  usePathname: () => "/activity",
+}));
+
+import { ActivityFeed } from "../activity-feed";
+
+function makeRun(overrides: Partial<RunActivitySummary> = {}): RunActivitySummary {
+  return {
+    id: "run-1",
+    workflow_id: "workflow-1",
+    workflow_version_id: "version-1",
+    lead_id: "lead-1",
+    state: "succeeded",
+    trigger: "event",
+    correlation_id: "correlation-1",
+    request_id: "request-1",
+    started_at: "2026-12-07T02:00:00Z",
+    finished_at: "2026-12-07T02:00:30Z",
+    created_at: "2026-12-07T01:59:00Z",
+    ...overrides,
+  };
+}
+
+function makePage(overrides: Partial<ActivityFeedPage> = {}): ActivityFeedPage {
+  return { items: [], next_cursor: null, ...overrides };
+}
+
+function makeClient(overrides: Partial<ApiClient> = {}): ApiClient {
+  return {
+    request: vi.fn(),
+    getSession: vi.fn(),
+    getTenantContext: vi.fn(),
+    getPermissions: vi.fn(),
+    listActivityRuns: vi.fn(),
+    getRunActivity: vi.fn(),
+    previewRetry: vi.fn(),
+    logout: vi.fn(),
+    ...overrides,
+  } as unknown as ApiClient;
+}
+
+beforeEach(() => {
+  mocks.search = "";
+  mocks.push.mockReset();
+  mocks.replace.mockReset();
+});
+
+describe("活动列表", () => {
+  it("渲染运行状态、来源、时间、错误码占位与详情链接", async () => {
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(
+        makePage({
+          items: [
+            makeRun(),
+            makeRun({ id: "run-2", state: "permanently_failed", trigger: "manual" }),
+          ],
+        }),
+      ),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    const first = await screen.findByRole("link", { name: /run-1/ });
+    expect(first).toHaveAttribute("href", "/activity/runs/run-1");
+    // 状态下拉框也包含同名选项，因此按列表范围内的文本断言。
+    const list = screen.getByRole("list");
+    expect(within(list).getByText("已成功")).toBeInTheDocument();
+    expect(within(list).getByText("事件触发")).toBeInTheDocument();
+    expect(within(list).getAllByText("错误码")).toHaveLength(2);
+    expect(within(list).getAllByText("—")).toHaveLength(2);
+    expect(within(list).getByText("永久失败")).toBeInTheDocument();
+    expect(within(list).getByText("人工触发")).toBeInTheDocument();
+    expect(screen.getByText(/已加载 2 条/)).toBeInTheDocument();
+  });
+
+  it("从 URL 读取筛选并转成 API 查询（日期转 UTC，不含 tenant_id）", async () => {
+    mocks.search =
+      "state=running&source=event&error_code=provider_timeout&started_after=2026-12-01T10:00";
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage()),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    await waitFor(() => expect(client.listActivityRuns).toHaveBeenCalled());
+    expect(client.listActivityRuns).toHaveBeenCalledWith({
+      state: "running",
+      source: "event",
+      error_code: "provider_timeout",
+      started_after: new Date("2026-12-01T10:00").toISOString(),
+      limit: 25,
+    });
+  });
+
+  it("提交筛选写入 URL 且不携带游标", async () => {
+    const user = userEvent.setup();
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage()),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    await user.selectOptions(screen.getByLabelText("运行状态"), "retryable_failed");
+    await user.type(screen.getByLabelText("错误码"), "provider_timeout");
+    await user.click(screen.getByRole("button", { name: "应用筛选" }));
+
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/activity?state=retryable_failed&error_code=provider_timeout",
+    );
+  });
+
+  it("加载更多原样回传 next_cursor 并追加结果", async () => {
+    const user = userEvent.setup();
+    const listActivityRuns = vi
+      .fn()
+      .mockResolvedValueOnce(makePage({ items: [makeRun()], next_cursor: "cursor-1" }))
+      .mockResolvedValueOnce(
+        makePage({ items: [makeRun({ id: "run-2", state: "running" })], next_cursor: null }),
+      );
+    const client = makeClient({ listActivityRuns });
+
+    render(<ActivityFeed client={client} />);
+
+    await screen.findByRole("link", { name: /run-1/ });
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+
+    expect(await screen.findByRole("link", { name: /run-2/ })).toBeInTheDocument();
+    expect(listActivityRuns).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: "cursor-1", limit: 25 }),
+    );
+    expect(screen.getByText("已到最后一页")).toBeInTheDocument();
+  });
+
+  it("筛选无结果时提供清除筛选入口", async () => {
+    const user = userEvent.setup();
+    mocks.search = "state=cancelled";
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage()),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    expect(await screen.findByText("没有符合条件的运行记录")).toBeInTheDocument();
+    // 筛选栏与空状态各有一个「清除筛选」，点击空状态里的那个。
+    const clearButtons = screen.getAllByRole("button", { name: "清除筛选" });
+    await user.click(clearButtons[clearButtons.length - 1]!);
+    expect(mocks.push).toHaveBeenCalledWith("/activity");
+  });
+
+  it("403 显示没有访问权限，401 跳转登录", async () => {
+    const forbiddenClient = makeClient({
+      listActivityRuns: vi
+        .fn()
+        .mockRejectedValue(new ApiError(403, null, "GET /api/v1/activity/runs")),
+    });
+    const { unmount } = render(<ActivityFeed client={forbiddenClient} />);
+
+    expect(await screen.findByText("没有访问权限")).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    unmount();
+
+    const unauthorizedClient = makeClient({
+      listActivityRuns: vi
+        .fn()
+        .mockRejectedValue(new ApiError(401, null, "GET /api/v1/activity/runs")),
+    });
+    render(<ActivityFeed client={unauthorizedClient} />);
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"));
+    expect(await screen.findByText("登录已过期")).toBeInTheDocument();
+  });
+
+  it("网络错误可重试", async () => {
+    const user = userEvent.setup();
+    const listActivityRuns = vi
+      .fn()
+      .mockRejectedValueOnce(new NetworkError())
+      .mockResolvedValueOnce(makePage({ items: [makeRun()] }));
+    const client = makeClient({ listActivityRuns });
+
+    render(<ActivityFeed client={client} />);
+
+    expect(await screen.findByText("无法连接服务")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "重试" }));
+
+    expect(await screen.findByRole("link", { name: /run-1/ })).toBeInTheDocument();
+    expect(listActivityRuns).toHaveBeenCalledTimes(2);
+  });
+});

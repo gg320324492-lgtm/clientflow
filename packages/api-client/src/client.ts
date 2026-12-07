@@ -11,6 +11,8 @@
  */
 
 import type {
+  ActivityFeedPage,
+  ActivityFeedQuery,
   LeadActivityQuery,
   LeadActivityResponse,
   LeadDetailResponse,
@@ -20,10 +22,13 @@ import type {
   OverviewSummary,
   PermissionsResponse,
   ProblemDetails,
+  RetryPreviewRequest,
+  RetryPreviewResponse,
   ReviewOverrideRequest,
   ReviewQueueQuery,
   ReviewQueueResponse,
   ReviewResolutionRecord,
+  RunActivityDetail,
   TenantContext,
 } from "./types";
 
@@ -110,6 +115,19 @@ export interface ApiClient {
     routingDecisionId: string,
     request: ReviewOverrideRequest,
   ): Promise<ReviewResolutionRecord>;
+  /** 运行活动列表一页（CF-076）；游标分页与排序均由服务端决定。 */
+  listActivityRuns(query?: ActivityFeedQuery): Promise<ActivityFeedPage>;
+  /** 单个运行的本体、步骤、尝试、外部操作与时间线（CF-076）。 */
+  getRunActivity(runId: string): Promise<RunActivityDetail>;
+  /**
+   * 只读的重试资格预览（CF-076）。
+   *
+   * 这是 POST 但**不写入**任何状态；本应用不提供任何执行重试的入口。
+   */
+  previewRetry(
+    runId: string,
+    request?: RetryPreviewRequest,
+  ): Promise<RetryPreviewResponse>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -205,6 +223,45 @@ export function buildOverviewSummaryPath(): string {
 /** ``POST /api/v1/reviews/{routing_decision_id}/override`` 的路径。 */
 export function buildReviewOverridePath(routingDecisionId: string): string {
   return `/api/v1/reviews/${encodeURIComponent(routingDecisionId)}/override`;
+}
+
+/**
+ * ``GET /api/v1/activity/runs`` 的查询串。
+ *
+ * 只发送后端 allowlist 中的过滤与分页字段；空值不发送，也不存在
+ * ``tenant_id``。游标是服务端签发的不透明字符串，原样回传。
+ */
+export function buildActivityFeedPath(query: ActivityFeedQuery = {}): string {
+  const search = new URLSearchParams();
+  for (const key of [
+    "state",
+    "workflow_id",
+    "lead_id",
+    "source",
+    "error_code",
+    "started_after",
+    "started_before",
+    "cursor",
+    "limit",
+  ] as const) {
+    const value = query[key];
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix ? `/api/v1/activity/runs?${suffix}` : "/api/v1/activity/runs";
+}
+
+/** ``GET /api/v1/activity/runs/{run_id}`` 的路径。 */
+export function buildRunActivityPath(runId: string): string {
+  return `/api/v1/activity/runs/${encodeURIComponent(runId)}`;
+}
+
+/** ``POST /api/v1/runs/{run_id}/retry-preview`` 的路径（只读）。 */
+export function buildRetryPreviewPath(runId: string): string {
+  return `/api/v1/runs/${encodeURIComponent(runId)}/retry-preview`;
 }
 
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
@@ -332,6 +389,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<OverviewSummary>(buildOverviewSummaryPath()),
     overrideReview: (routingDecisionId, body) =>
       request<ReviewResolutionRecord>(buildReviewOverridePath(routingDecisionId), {
+        method: "POST",
+        body,
+      }),
+    listActivityRuns: (query = {}) =>
+      request<ActivityFeedPage>(buildActivityFeedPath(query)),
+    getRunActivity: (runId) =>
+      request<RunActivityDetail>(buildRunActivityPath(runId)),
+    previewRetry: (runId, body = {}) =>
+      request<RetryPreviewResponse>(buildRetryPreviewPath(runId), {
         method: "POST",
         body,
       }),

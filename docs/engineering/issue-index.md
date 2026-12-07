@@ -40,8 +40,8 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-054 | [#29](https://github.com/gg320324492-lgtm/clientflow/issues/29) | E05 | M5 | P0 | completed | — |
 | CF-055 | [#30](https://github.com/gg320324492-lgtm/clientflow/issues/30) | E05 | M5 | P0 | completed | — |
 | CF-056 | [#31](https://github.com/gg320324492-lgtm/clientflow/issues/31) | E05 | M5 | P0 | completed | — |
-| CF-060 | [#32](https://github.com/gg320324492-lgtm/clientflow/issues/32) | E06 | M6 | P0 | ready | — |
-| CF-061 | [#33](https://github.com/gg320324492-lgtm/clientflow/issues/33) | E06 | M6 | P0 | blocked | CF-060 |
+| CF-060 | [#32](https://github.com/gg320324492-lgtm/clientflow/issues/32) | E06 | M6 | P0 | completed | —
+| CF-061 | [#33](https://github.com/gg320324492-lgtm/clientflow/issues/33) | E06 | M6 | P0 | ready | —
 | CF-062 | [#34](https://github.com/gg320324492-lgtm/clientflow/issues/34) | E06 | M6 | P0 | completed | —
 | CF-063 | [#35](https://github.com/gg320324492-lgtm/clientflow/issues/35) | E06 | M6 | P0 | blocked | CF-061, CF-062 |
 | CF-064 | [#36](https://github.com/gg320324492-lgtm/clientflow/issues/36) | E06 | M6 | P0 | blocked | CF-060, CF-061 |

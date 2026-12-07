@@ -68,7 +68,7 @@ CF-113,66,https://github.com/gg320324492-lgtm/clientflow/issues/66,Automation pa
 CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05"
 CF-115,68,https://github.com/gg320324492-lgtm/clientflow/issues/68,Notification scope decision,E06,M6,P2,blocked,P2 approval
 CF-116,69,https://github.com/gg320324492-lgtm/clientflow/issues/69,Booking event normalization and stop-condition contract,E06,M6,P1,blocked,CF-065; CRM webhook verified
-CF-117,70,https://github.com/gg320324492-lgtm/clientflow/issues/70,AI dataset manifest and canonical acceptance metrics,E05,M5,P0,blocked,CF-055
+CF-117,70,https://github.com/gg320324492-lgtm/clientflow/issues/70,AI dataset manifest and canonical acceptance metrics,E05,M5,P0,completed,
 CF-118,71,https://github.com/gg320324492-lgtm/clientflow/issues/71,Email provider connection + sender identity configuration API,E06,M6,P0,blocked,CF-062; OD-03
 CF-119,72,https://github.com/gg320324492-lgtm/clientflow/issues/72,Enforce stable webhook event identity and auth-mode storage,E02,M2,P0,completed,
 CF-120,79,https://github.com/gg320324492-lgtm/clientflow/issues/79,Repository structure and documentation governance,E00,M0,P0,completed,

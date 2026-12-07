@@ -24,6 +24,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     String,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -39,6 +40,14 @@ class LeadRoutingDecision(Base):
 
     __tablename__ = "lead_routing_decision"
     __table_args__ = (
+        # CF-054 的人工覆盖记录以该三元组为复合外键目标，保证覆盖记录只能
+        # 指向本租户、本线索的决策。
+        UniqueConstraint(
+            "tenant_id",
+            "lead_id",
+            "id",
+            name="uq_lead_routing_decision_identity",
+        ),
         ForeignKeyConstraint(
             ["tenant_id"],
             ["tenant.id"],

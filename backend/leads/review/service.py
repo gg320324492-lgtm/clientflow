@@ -1,0 +1,302 @@
+"""人工覆盖服务与复核历史（CF-054）。
+
+覆盖的语义是**追加**而非改写：
+
+1. 读取被覆盖的路由决策，并校验它属于调用方的租户；
+2. 拒绝覆盖非 ``needs_review`` 的决策（那不在复核队列里）；
+3. 拒绝重复覆盖同一条决策；
+4. 追加一条 ``lead_review_resolution``，记录原结论、新结论、操作者
+   membership、理由与时间；原 ``lead_routing_decision`` 行保持不变。
+
+历史查询把路由决策与覆盖记录按时间合并，返回完整时间线。跨租户的线索或
+决策与「不存在」完全一致，均抛出 :class:`ReviewTargetNotFoundError`。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.leads.domain.models import Lead
+from backend.leads.qualification.routing import RoutingOutcome
+from backend.leads.qualification.routing_models import LeadRoutingDecision
+from backend.leads.review.errors import (
+    DuplicateReviewResolutionError,
+    InvalidReviewOutcomeError,
+    InvalidReviewReasonError,
+    ReviewTargetNotActionableError,
+    ReviewTargetNotFoundError,
+)
+from backend.leads.review.models import LeadReviewResolution, ReviewResolutionOutcome
+
+MAX_REASON_LENGTH = 2000
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewResolutionRecord:
+    """一次已写入的覆盖记录。"""
+
+    id: UUID
+    tenant_id: UUID
+    lead_id: UUID
+    routing_decision_id: UUID
+    actor_membership_id: UUID
+    original_outcome: str
+    outcome: str
+    reason: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewTimelineEntry:
+    """时间线上的一条事件，要么是路由决策，要么是人工覆盖。"""
+
+    kind: str
+    occurred_at: datetime
+    routing_decision_id: UUID
+    outcome: str
+    # 路由决策字段
+    policy_version: str | None = None
+    routing_version: str | None = None
+    reasons: tuple[dict[str, object], ...] = ()
+    # 覆盖字段
+    resolution_id: UUID | None = None
+    actor_membership_id: UUID | None = None
+    reason: str | None = None
+    original_outcome: str | None = None
+
+
+class ReviewResolutionRepository(Protocol):
+    """覆盖服务所需的最小持久化接口。"""
+
+    async def get_decision(
+        self, tenant_id: UUID, routing_decision_id: UUID
+    ) -> LeadRoutingDecision | None:
+        """按租户读取一条路由决策。"""
+        ...
+
+    async def find_resolution(
+        self, tenant_id: UUID, routing_decision_id: UUID
+    ) -> LeadReviewResolution | None:
+        """读取某条决策已有的覆盖记录。"""
+        ...
+
+    async def lead_exists(self, tenant_id: UUID, lead_id: UUID) -> bool:
+        """线索是否属于该租户。"""
+        ...
+
+    async def list_decisions(self, tenant_id: UUID, lead_id: UUID) -> Sequence[LeadRoutingDecision]:
+        """按时间读取一个线索的全部路由决策。"""
+        ...
+
+    async def list_resolutions(
+        self, tenant_id: UUID, lead_id: UUID
+    ) -> Sequence[LeadReviewResolution]:
+        """按时间读取一个线索的全部覆盖记录。"""
+        ...
+
+    async def save(self, resolution: LeadReviewResolution) -> None:
+        """暂存一条覆盖记录。"""
+        ...
+
+    async def commit(self) -> None:
+        """提交当前事务。"""
+        ...
+
+    async def rollback(self) -> None:
+        """回滚当前事务。"""
+        ...
+
+
+class SqlReviewResolutionRepository:
+    """基于 SQLAlchemy 的实现；所有查询都带 ``tenant_id``。"""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_decision(
+        self, tenant_id: UUID, routing_decision_id: UUID
+    ) -> LeadRoutingDecision | None:
+        statement = select(LeadRoutingDecision).where(
+            LeadRoutingDecision.tenant_id == tenant_id,
+            LeadRoutingDecision.id == routing_decision_id,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def find_resolution(
+        self, tenant_id: UUID, routing_decision_id: UUID
+    ) -> LeadReviewResolution | None:
+        statement = select(LeadReviewResolution).where(
+            LeadReviewResolution.tenant_id == tenant_id,
+            LeadReviewResolution.routing_decision_id == routing_decision_id,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def lead_exists(self, tenant_id: UUID, lead_id: UUID) -> bool:
+        statement = select(Lead.id).where(
+            Lead.tenant_id == tenant_id,
+            Lead.id == lead_id,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none() is not None
+
+    async def list_decisions(self, tenant_id: UUID, lead_id: UUID) -> Sequence[LeadRoutingDecision]:
+        statement = (
+            select(LeadRoutingDecision)
+            .where(
+                LeadRoutingDecision.tenant_id == tenant_id,
+                LeadRoutingDecision.lead_id == lead_id,
+            )
+            .order_by(LeadRoutingDecision.created_at, LeadRoutingDecision.id)
+        )
+        return (await self._session.execute(statement)).scalars().all()
+
+    async def list_resolutions(
+        self, tenant_id: UUID, lead_id: UUID
+    ) -> Sequence[LeadReviewResolution]:
+        statement = (
+            select(LeadReviewResolution)
+            .where(
+                LeadReviewResolution.tenant_id == tenant_id,
+                LeadReviewResolution.lead_id == lead_id,
+            )
+            .order_by(LeadReviewResolution.created_at, LeadReviewResolution.id)
+        )
+        return (await self._session.execute(statement)).scalars().all()
+
+    async def save(self, resolution: LeadReviewResolution) -> None:
+        self._session.add(resolution)
+        await self._session.flush()
+
+    async def commit(self) -> None:
+        await self._session.commit()
+
+    async def rollback(self) -> None:
+        await self._session.rollback()
+
+
+def _normalize_reason(reason: str) -> str:
+    normalized = reason.strip()
+    if not normalized:
+        raise InvalidReviewReasonError()
+    if len(normalized) > MAX_REASON_LENGTH:
+        raise InvalidReviewReasonError(f"覆盖理由不能超过 {MAX_REASON_LENGTH} 个字符。")
+    return normalized
+
+
+def _normalize_outcome(outcome: ReviewResolutionOutcome | str) -> ReviewResolutionOutcome:
+    if isinstance(outcome, ReviewResolutionOutcome):
+        return outcome
+    try:
+        return ReviewResolutionOutcome(outcome)
+    except ValueError:
+        raise InvalidReviewOutcomeError() from None
+
+
+class ReviewResolutionService:
+    """人工覆盖与历史查询。"""
+
+    def __init__(self, repository: ReviewResolutionRepository) -> None:
+        self._repository = repository
+
+    async def override(
+        self,
+        *,
+        tenant_id: UUID,
+        routing_decision_id: UUID,
+        actor_membership_id: UUID,
+        outcome: ReviewResolutionOutcome | str,
+        reason: str,
+    ) -> ReviewResolutionRecord:
+        """追加一条人工覆盖；原路由决策行永不修改。"""
+        normalized_outcome = _normalize_outcome(outcome)
+        normalized_reason = _normalize_reason(reason)
+
+        decision = await self._repository.get_decision(tenant_id, routing_decision_id)
+        if decision is None:
+            raise ReviewTargetNotFoundError()
+        if decision.outcome != RoutingOutcome.NEEDS_REVIEW.value:
+            raise ReviewTargetNotActionableError()
+
+        existing = await self._repository.find_resolution(tenant_id, routing_decision_id)
+        if existing is not None:
+            raise DuplicateReviewResolutionError()
+
+        resolution = LeadReviewResolution(
+            tenant_id=tenant_id,
+            lead_id=decision.lead_id,
+            routing_decision_id=decision.id,
+            actor_membership_id=actor_membership_id,
+            original_outcome=decision.outcome,
+            outcome=normalized_outcome.value,
+            reason=normalized_reason,
+        )
+        try:
+            await self._repository.save(resolution)
+            await self._repository.commit()
+        except IntegrityError:
+            # 唯一约束兜底并发提交：同一决策只能被覆盖一次。
+            await self._repository.rollback()
+            raise DuplicateReviewResolutionError() from None
+
+        return ReviewResolutionRecord(
+            id=resolution.id,
+            tenant_id=resolution.tenant_id,
+            lead_id=resolution.lead_id,
+            routing_decision_id=resolution.routing_decision_id,
+            actor_membership_id=resolution.actor_membership_id,
+            original_outcome=resolution.original_outcome,
+            outcome=resolution.outcome,
+            reason=resolution.reason,
+            created_at=resolution.created_at,
+        )
+
+    async def get_timeline(self, tenant_id: UUID, lead_id: UUID) -> tuple[ReviewTimelineEntry, ...]:
+        """返回一个线索的完整复核时间线；跨租户表现为不存在。"""
+        if not await self._repository.lead_exists(tenant_id, lead_id):
+            raise ReviewTargetNotFoundError()
+
+        decisions = await self._repository.list_decisions(tenant_id, lead_id)
+        resolutions = await self._repository.list_resolutions(tenant_id, lead_id)
+
+        entries: list[ReviewTimelineEntry] = [
+            ReviewTimelineEntry(
+                kind="routing_decision",
+                occurred_at=decision.created_at,
+                routing_decision_id=decision.id,
+                outcome=decision.outcome,
+                policy_version=decision.policy_version,
+                routing_version=decision.routing_version,
+                reasons=tuple(decision.reasons),
+            )
+            for decision in decisions
+        ]
+        entries.extend(
+            ReviewTimelineEntry(
+                kind="human_override",
+                occurred_at=resolution.created_at,
+                routing_decision_id=resolution.routing_decision_id,
+                outcome=resolution.outcome,
+                resolution_id=resolution.id,
+                actor_membership_id=resolution.actor_membership_id,
+                reason=resolution.reason,
+                original_outcome=resolution.original_outcome,
+            )
+            for resolution in resolutions
+        )
+
+        rank = {"routing_decision": 0, "human_override": 1}
+        entries.sort(
+            key=lambda entry: (
+                entry.occurred_at,
+                rank.get(entry.kind, 9),
+                entry.routing_decision_id,
+            )
+        )
+        return tuple(entries)

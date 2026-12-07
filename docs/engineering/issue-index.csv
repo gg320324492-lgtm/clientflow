@@ -74,4 +74,4 @@ CF-119,72,https://github.com/gg320324492-lgtm/clientflow/issues/72,Enforce stabl
 CF-120,79,https://github.com/gg320324492-lgtm/clientflow/issues/79,Repository structure and documentation governance,E00,M0,P0,completed,
 CF-121,82,https://github.com/gg320324492-lgtm/clientflow/issues/82,M1 engineering scaffold and Stage 0 CI activation,E00,M1,P0,completed,
 CF-122,104,https://github.com/gg320324492-lgtm/clientflow/issues/104,Activate Stage 1 application CI (non-blocking),E00,M1,P0,completed,
-CF-123,148,https://github.com/gg320324492-lgtm/clientflow/issues/148,Fix clock-source mismatch in lease and due-time comparisons,E04,M4,P0,ready,
+CF-123,148,https://github.com/gg320324492-lgtm/clientflow/issues/148,Fix clock-source mismatch in lease and due-time comparisons,E04,M4,P0,completed,

@@ -5,7 +5,7 @@
 - **Authorization:** owner-approved M4 authorization on 2026-12-06 (`docs/decisions/DECISION-20261206-06-m4-authorization.md`); OD-14 resolved to PostgreSQL-only (`DECISION-20261206-07-od14-postgres-only-worker.md`)
 - **Issues:** CF-034, CF-040, CF-041, CF-042, CF-043, CF-044, CF-045, CF-110
 - **PR chain:** #131 → #141 → #142 → #143 → #144 → #145 → #146 → #147
-- **Recommendation:** **M4 accepted with one follow-up defect** — the delivered scope is complete and verified, but the post-merge gate found a real clock-source defect (see §5) that must be fixed before any M4 work is relied on in production.
+- **Recommendation:** **M4 accepted** — the delivered scope is complete and verified. The clock-source defect found by the post-merge gate (§5) was fixed and merged in PR #150; M4-C1 is closed.
 
 ## 1. Executive summary
 
@@ -76,7 +76,7 @@ All six CI checks passed on every merged PR, including the two required checks (
 
 A diagnostic loop (20 fresh rows, one claim each) reproduced 3 failures with `avail - app` of −130 to −161 ms, confirming the mechanism.
 
-The same pattern exists in the M4 runtime:
+The same pattern existed in the M4 runtime (all fixed by CF-123 / PR #150):
 
 | Location | Comparison |
 |---|---|
@@ -87,7 +87,7 @@ The same pattern exists in the M4 runtime:
 
 Impact in production: a worker or recovery sweep on a host whose clock lags the database by even a few hundred milliseconds can briefly miss freshly due work, and `sweep_expired` can reclaim a lease slightly early. It is a latency/duplicate-work risk, not a data-loss risk — leases are still atomic and `outcome_unknown` still blocks blind retries — but it is a real correctness defect in a milestone whose whole purpose is durable execution.
 
-**Required fix:** evaluate due/expiry comparisons in the database clock (`func.now()` / `transaction_timestamp()`), or set `available_at`/`lease_expires_at` from the same application clock used to read them. Injected `now=` parameters must keep working for deterministic tests. Tracked as **CF-123** (GitHub #148); see §7.
+**Fix applied:** CF-123 / PR #150 (`b83dea6`) added `backend/shared/database/clock.py`, whose `due_reference()` and `lease_deadline()` resolve to `func.now()` when no `now` is passed, so due/expiry reads and the scheduler's writes share the database clock; an explicit `now=` is still honoured verbatim for deterministic tests. The fix also had to cover the write side: the first revision moved only the read side, and `DueJobScheduler` still stamped `durable_job.available_at` from the application clock — with the local app clock ~410 ms ahead of PostgreSQL, freshly materialised jobs were invisible and `test_worker_processes_outbox_run_step_and_links_ledger` failed deterministically. That regression was caught in review and fixed before merge.
 
 ## 6. CI status
 
@@ -97,11 +97,11 @@ Stage 0 and Stage 1 are active and required. All six checks passed on #145, #146
 
 | ID | Condition | Severity |
 |---|---|---|
-| M4-C1 | Fix the clock-source mismatch in outbox claim, durable-job claim, sweep and status counts; add a regression test that fails when the database clock is ahead of the injected application clock. Tracked as **CF-123** (#148). | **Must fix before M3b or M5** |
+| M4-C1 | Fix the clock-source mismatch in outbox claim, durable-job claim, sweep and status counts; add a regression test that fails when the database clock is ahead of the injected application clock. Tracked as **CF-123** (#148) — **fixed and merged** in PR #150 (`b83dea6`): due/expiry reads and scheduler writes both use `func.now()` unless an explicit `now` is passed. | **Closed** |
 | M4-C2 | CF-113 (automation pause semantics) remains open and blocked by CF-064 (M6); M4 cannot be called fully complete until it lands. | Open scope |
 
 ## 8. Consequences
 
-- M3b (safe CRM writes) may now be considered for authorization, because the operation ledger and reconciliation it depends on are merged — but M4-C1 should land first, since M3b writes would run on the same lease/claim path.
+- M3b (safe CRM writes) may now be considered for authorization: the operation ledger and reconciliation it depends on are merged, and M4-C1 landed first (CF-123 / #150), so the lease/claim path CRM writes would run on is now clock-consistent.
 - M5–M9 remain blocked behind their own gates.
 - CF-113 stays open; it is the only M4 issue not delivered.

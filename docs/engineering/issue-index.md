@@ -75,7 +75,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-111 | [#64](https://github.com/gg320324492-lgtm/clientflow/issues/64) | E09 | M8 | P1 | blocked | CF-043 |
 | CF-112 | [#65](https://github.com/gg320324492-lgtm/clientflow/issues/65) | E08 | M8 | P1 | blocked | CF-081 |
 | CF-113 | [#66](https://github.com/gg320324492-lgtm/clientflow/issues/66) | E04 | M4 | P0 | blocked | CF-044, CF-064 |
-| CF-123 | [#148](https://github.com/gg320324492-lgtm/clientflow/issues/148) | E04 | M4 | P0 | ready | — |
+| CF-123 | [#148](https://github.com/gg320324492-lgtm/clientflow/issues/148) | E04 | M4 | P0 | completed | — |
 | CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05 |
 | CF-115 | [#68](https://github.com/gg320324492-lgtm/clientflow/issues/68) | E06 | M6 | P2 | blocked | P2 approval |
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
@@ -105,5 +105,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **76**
-- Ready: **2** (CF-003, CF-123) · completed: **28** (CF-001, CF-002, CF-010…CF-014, CF-020…CF-024, CF-030…CF-034, CF-040…CF-045, CF-105, CF-110, CF-119, CF-120…CF-122) · blocked: remainder (M3b, M5–M9, CF-113)
+- Ready: **1** (CF-003) · completed: **29** (CF-001, CF-002, CF-010…CF-014, CF-020…CF-024, CF-030…CF-034, CF-040…CF-045, CF-105, CF-110, CF-119, CF-120…CF-123) · blocked: remainder (M3b, M5–M9, CF-113)
 - Blocked behind milestone sequencing: **46**

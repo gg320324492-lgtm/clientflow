@@ -192,11 +192,8 @@ def upgrade() -> None:
             name="ck_communication_jurisdiction_rule_basis_present",
         ),
     )
-    op.create_index(
-        "ix_communication_jurisdiction_rule_scope",
-        "communication_jurisdiction_rule",
-        ["tenant_id", "policy_version", "jurisdiction", "channel", "message_purpose"],
-    )
+    # 不另建普通索引：唯一约束 uq_communication_jurisdiction_rule_scope 的列与
+    # 它完全相同，Postgres 已为该约束自动建立索引，重复建索引只会浪费写入成本。
 
     op.create_table(
         "communication_permission_evidence",
@@ -299,10 +296,6 @@ def downgrade() -> None:
     )
     op.drop_table("communication_permission_evidence")
 
-    op.drop_index(
-        "ix_communication_jurisdiction_rule_scope",
-        table_name="communication_jurisdiction_rule",
-    )
     op.drop_table("communication_jurisdiction_rule")
 
     op.drop_index(

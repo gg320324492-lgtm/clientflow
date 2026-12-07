@@ -122,6 +122,12 @@ class CommunicationPolicyVersion(Base):
             "length(btrim(description)) > 0",
             name="description_present",
         ),
+        # 按租户读取「当前生效的策略版本」时用这条索引。
+        Index(
+            "ix_communication_policy_version_active",
+            "tenant_id",
+            "effective_from",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(

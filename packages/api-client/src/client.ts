@@ -13,6 +13,23 @@
 import type {
   ActivityFeedPage,
   ActivityFeedQuery,
+  CreateEmailConnectionRequest,
+  CreateHighLevelConnectionRequest,
+  CrmExternalRecordQuery,
+  CrmMappingItem,
+  CrmMappingListResponse,
+  CrmMappingQuery,
+  EmailConnection,
+  EmailConnectionListResponse,
+  EmailConnectionTestResponse,
+  EmailSender,
+  EmailSenderVerifyResponse,
+  FieldMappingProfile,
+  FieldMappingQuery,
+  HighLevelCapabilities,
+  HighLevelConnection,
+  HighLevelConnectionListResponse,
+  HighLevelConnectionTestResponse,
   LeadActivityQuery,
   LeadActivityResponse,
   LeadDetailResponse,
@@ -22,12 +39,16 @@ import type {
   OverviewSummary,
   PermissionsResponse,
   ProblemDetails,
+  RegisterEmailSenderRequest,
   RetryPreviewRequest,
   RetryPreviewResponse,
   ReviewOverrideRequest,
   ReviewQueueQuery,
   ReviewQueueResponse,
   ReviewResolutionRecord,
+  RevokeHighLevelConnectionResponse,
+  RotateEmailConnectionRequest,
+  RotateHighLevelConnectionRequest,
   RunActivityDetail,
   TenantContext,
 } from "./types";
@@ -128,6 +149,58 @@ export interface ApiClient {
     runId: string,
     request?: RetryPreviewRequest,
   ): Promise<RetryPreviewResponse>;
+  /** GoHighLevel 已获批的只读能力声明（CF-077）。 */
+  getHighLevelCapabilities(): Promise<HighLevelCapabilities>;
+  /** GoHighLevel 连接列表；读模型不含令牌。 */
+  listHighLevelConnections(): Promise<HighLevelConnectionListResponse>;
+  /** 创建 GoHighLevel 连接；令牌只在请求体里出现一次。 */
+  createHighLevelConnection(
+    request: CreateHighLevelConnectionRequest,
+  ): Promise<HighLevelConnection>;
+  /** 单个 GoHighLevel 连接；读模型不含令牌。 */
+  getHighLevelConnection(connectionId: string): Promise<HighLevelConnection>;
+  /** 轮换 GoHighLevel 令牌；新令牌只在请求体里出现一次。 */
+  rotateHighLevelConnection(
+    connectionId: string,
+    request: RotateHighLevelConnectionRequest,
+  ): Promise<HighLevelConnection>;
+  /** 撤销 GoHighLevel 连接并擦除已保存的凭据。 */
+  revokeHighLevelConnection(
+    connectionId: string,
+  ): Promise<RevokeHighLevelConnectionResponse>;
+  /** 运行连接测试；默认是进程内合成探测，不触达真实供应商。 */
+  testHighLevelConnection(connectionId: string): Promise<HighLevelConnectionTestResponse>;
+  /** 邮件连接列表；只返回凭据指纹，不返回凭据。 */
+  listEmailConnections(): Promise<EmailConnectionListResponse>;
+  /** 创建邮件连接；凭据只在请求体里出现一次。 */
+  createEmailConnection(request: CreateEmailConnectionRequest): Promise<EmailConnection>;
+  /** 轮换邮件凭据；轮换后连接回到未验证状态。 */
+  rotateEmailConnection(
+    connectionId: string,
+    request: RotateEmailConnectionRequest,
+  ): Promise<EmailConnection>;
+  /** 运行邮件连接测试；默认传输实现拒绝一切外发。 */
+  testEmailConnection(connectionId: string): Promise<EmailConnectionTestResponse>;
+  /** 为邮件连接登记一个未验证的发件人身份。 */
+  registerEmailSender(
+    connectionId: string,
+    request: RegisterEmailSenderRequest,
+  ): Promise<EmailSender>;
+  /** 请注入的验证器验证发件人身份；默认验证器拒绝通过。 */
+  verifyEmailSender(senderId: string): Promise<EmailSenderVerifyResponse>;
+  /** 某个内部联系人的 CRM 外部记录映射（只读）。 */
+  listContactCrmMappings(
+    contactId: string,
+    query?: CrmMappingQuery,
+  ): Promise<CrmMappingListResponse>;
+  /** 工作区内全部 CRM 外部记录映射（只读）。 */
+  listCrmContactRecords(query?: CrmMappingQuery): Promise<CrmMappingListResponse>;
+  /** 按 ``(provider, external_contact_id)`` 反查映射（只读）。 */
+  lookupCrmContactRecord(query: CrmExternalRecordQuery): Promise<CrmMappingItem>;
+  /** 当前生效的 CRM 字段映射配置（只读）。 */
+  getFieldMappings(query?: FieldMappingQuery): Promise<FieldMappingProfile>;
+  /** 指定版本的 CRM 字段映射配置（只读）。 */
+  getFieldMappingVersion(version: string): Promise<FieldMappingProfile>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -262,6 +335,143 @@ export function buildRunActivityPath(runId: string): string {
 /** ``POST /api/v1/runs/{run_id}/retry-preview`` 的路径（只读）。 */
 export function buildRetryPreviewPath(runId: string): string {
   return `/api/v1/runs/${encodeURIComponent(runId)}/retry-preview`;
+}
+
+/*
+ * 集成与设置路径（CF-077）。
+ *
+ * 常量与后端路由逐字一致（apps/api/routers/highlevel_connections.py、
+ * email_connections.py、crm_mappings.py）；路径参数一律做百分号编码。
+ */
+const HIGHLEVEL_PREFIX = "/api/v1/integrations/highlevel";
+const EMAIL_PREFIX = "/api/v1/integrations/email";
+const CRM_PREFIX = "/api/v1/integrations/crm";
+
+/**
+ * 把 allowlist 内的查询参数接到路径后面。
+ *
+ * ``undefined``、``null`` 与空字符串不发送；``offset`` 为 0 时也省略。
+ * 这里永远没有 ``tenant_id``：租户范围由服务端会话派生。
+ */
+function withQuery<T extends object>(
+  path: string,
+  query: T,
+  keys: readonly (keyof T & string)[],
+): string {
+  const search = new URLSearchParams();
+  for (const key of keys) {
+    const value = query[key] as string | number | null | undefined;
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    if (key === "offset" && value === 0) {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
+/** ``GET /api/v1/integrations/highlevel/capabilities`` 的路径。 */
+export function buildHighLevelCapabilitiesPath(): string {
+  return `${HIGHLEVEL_PREFIX}/capabilities`;
+}
+
+/** ``GET``/``POST /api/v1/integrations/highlevel/connections`` 的路径。 */
+export function buildHighLevelConnectionsPath(): string {
+  return `${HIGHLEVEL_PREFIX}/connections`;
+}
+
+/** ``GET /api/v1/integrations/highlevel/connections/{connection_id}`` 的路径。 */
+export function buildHighLevelConnectionPath(connectionId: string): string {
+  return `${buildHighLevelConnectionsPath()}/${encodeURIComponent(connectionId)}`;
+}
+
+/** ``POST /api/v1/integrations/highlevel/connections/{connection_id}/rotate`` 的路径。 */
+export function buildHighLevelConnectionRotatePath(connectionId: string): string {
+  return `${buildHighLevelConnectionPath(connectionId)}/rotate`;
+}
+
+/** ``POST /api/v1/integrations/highlevel/connections/{connection_id}/revoke`` 的路径。 */
+export function buildHighLevelConnectionRevokePath(connectionId: string): string {
+  return `${buildHighLevelConnectionPath(connectionId)}/revoke`;
+}
+
+/** ``POST /api/v1/integrations/highlevel/connections/{connection_id}/test`` 的路径。 */
+export function buildHighLevelConnectionTestPath(connectionId: string): string {
+  return `${buildHighLevelConnectionPath(connectionId)}/test`;
+}
+
+/** ``GET``/``POST /api/v1/integrations/email/connections`` 的路径。 */
+export function buildEmailConnectionsPath(): string {
+  return `${EMAIL_PREFIX}/connections`;
+}
+
+/** ``POST /api/v1/integrations/email/connections/{connection_id}/rotate`` 的路径。 */
+export function buildEmailConnectionRotatePath(connectionId: string): string {
+  return `${buildEmailConnectionsPath()}/${encodeURIComponent(connectionId)}/rotate`;
+}
+
+/** ``POST /api/v1/integrations/email/connections/{connection_id}/test`` 的路径。 */
+export function buildEmailConnectionTestPath(connectionId: string): string {
+  return `${buildEmailConnectionsPath()}/${encodeURIComponent(connectionId)}/test`;
+}
+
+/** ``POST /api/v1/integrations/email/connections/{connection_id}/senders`` 的路径。 */
+export function buildEmailConnectionSendersPath(connectionId: string): string {
+  return `${buildEmailConnectionsPath()}/${encodeURIComponent(connectionId)}/senders`;
+}
+
+/** ``POST /api/v1/integrations/email/senders/{sender_id}/verify`` 的路径。 */
+export function buildEmailSenderVerifyPath(senderId: string): string {
+  return `${EMAIL_PREFIX}/senders/${encodeURIComponent(senderId)}/verify`;
+}
+
+/** ``GET /api/v1/integrations/crm/contacts/{contact_id}/mappings`` 的路径与查询串。 */
+export function buildContactCrmMappingsPath(
+  contactId: string,
+  query: CrmMappingQuery = {},
+): string {
+  return withQuery(
+    `${CRM_PREFIX}/contacts/${encodeURIComponent(contactId)}/mappings`,
+    query,
+    ["provider", "limit", "offset"],
+  );
+}
+
+/** ``GET /api/v1/integrations/crm/contact-records`` 的路径与查询串。 */
+export function buildCrmContactRecordsPath(query: CrmMappingQuery = {}): string {
+  return withQuery(`${CRM_PREFIX}/contact-records`, query, ["provider", "limit", "offset"]);
+}
+
+/**
+ * ``GET /api/v1/integrations/crm/contact-records/by-external-id`` 的路径与查询串。
+ *
+ * ``provider`` 与 ``external_contact_id`` 都是后端必填查询参数，缺失时抛错，
+ * 避免发出注定 422 的请求。
+ */
+export function buildCrmContactRecordByExternalIdPath(query: CrmExternalRecordQuery): string {
+  if (!query.provider) {
+    throw new TypeError("buildCrmContactRecordByExternalIdPath 需要 provider");
+  }
+  if (!query.external_contact_id) {
+    throw new TypeError("buildCrmContactRecordByExternalIdPath 需要 external_contact_id");
+  }
+  return withQuery(`${CRM_PREFIX}/contact-records/by-external-id`, query, [
+    "provider",
+    "external_contact_id",
+  ]);
+}
+
+/** ``GET /api/v1/integrations/crm/field-mappings`` 的路径与查询串。 */
+export function buildFieldMappingsPath(query: FieldMappingQuery = {}): string {
+  return withQuery(`${CRM_PREFIX}/field-mappings`, query, ["version"]);
+}
+
+/** ``GET /api/v1/integrations/crm/field-mappings/{version}`` 的路径。 */
+export function buildFieldMappingVersionPath(version: string): string {
+  return `${CRM_PREFIX}/field-mappings/${encodeURIComponent(version)}`;
 }
 
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
@@ -401,6 +611,67 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         method: "POST",
         body,
       }),
+    getHighLevelCapabilities: () =>
+      request<HighLevelCapabilities>(buildHighLevelCapabilitiesPath()),
+    listHighLevelConnections: () =>
+      request<HighLevelConnectionListResponse>(buildHighLevelConnectionsPath()),
+    createHighLevelConnection: (body) =>
+      request<HighLevelConnection>(buildHighLevelConnectionsPath(), {
+        method: "POST",
+        body,
+      }),
+    getHighLevelConnection: (connectionId) =>
+      request<HighLevelConnection>(buildHighLevelConnectionPath(connectionId)),
+    rotateHighLevelConnection: (connectionId, body) =>
+      request<HighLevelConnection>(buildHighLevelConnectionRotatePath(connectionId), {
+        method: "POST",
+        body,
+      }),
+    revokeHighLevelConnection: (connectionId) =>
+      request<RevokeHighLevelConnectionResponse>(
+        buildHighLevelConnectionRevokePath(connectionId),
+        { method: "POST" },
+      ),
+    testHighLevelConnection: (connectionId) =>
+      request<HighLevelConnectionTestResponse>(
+        buildHighLevelConnectionTestPath(connectionId),
+        { method: "POST" },
+      ),
+    listEmailConnections: () =>
+      request<EmailConnectionListResponse>(buildEmailConnectionsPath()),
+    createEmailConnection: (body) =>
+      request<EmailConnection>(buildEmailConnectionsPath(), {
+        method: "POST",
+        body,
+      }),
+    rotateEmailConnection: (connectionId, body) =>
+      request<EmailConnection>(buildEmailConnectionRotatePath(connectionId), {
+        method: "POST",
+        body,
+      }),
+    testEmailConnection: (connectionId) =>
+      request<EmailConnectionTestResponse>(buildEmailConnectionTestPath(connectionId), {
+        method: "POST",
+      }),
+    registerEmailSender: (connectionId, body) =>
+      request<EmailSender>(buildEmailConnectionSendersPath(connectionId), {
+        method: "POST",
+        body,
+      }),
+    verifyEmailSender: (senderId) =>
+      request<EmailSenderVerifyResponse>(buildEmailSenderVerifyPath(senderId), {
+        method: "POST",
+      }),
+    listContactCrmMappings: (contactId, query = {}) =>
+      request<CrmMappingListResponse>(buildContactCrmMappingsPath(contactId, query)),
+    listCrmContactRecords: (query = {}) =>
+      request<CrmMappingListResponse>(buildCrmContactRecordsPath(query)),
+    lookupCrmContactRecord: (query) =>
+      request<CrmMappingItem>(buildCrmContactRecordByExternalIdPath(query)),
+    getFieldMappings: (query = {}) =>
+      request<FieldMappingProfile>(buildFieldMappingsPath(query)),
+    getFieldMappingVersion: (version) =>
+      request<FieldMappingProfile>(buildFieldMappingVersionPath(version)),
     logout: async () => {
       await request<void>("/auth/logout", { method: "POST" });
     },

@@ -1916,3 +1916,279 @@ code {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- 集成与设置（CF-077） ---------- */
+
+.page-settings {
+  max-width: 1080px;
+}
+
+.integration-health-legend {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.integration-health-legend li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.integration-readonly-banner {
+  margin: 0 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  padding: 10px 12px;
+}
+
+/* 连接健康三态与发件人验证状态：按语义着色，不复用其他徽章的颜色。 */
+.badge-health-unverified,
+.badge-sender-unverified {
+  background: var(--warning-surface);
+  color: #7a4b00;
+}
+
+.badge-health-verified,
+.badge-sender-verified {
+  background: #e5f4ea;
+  color: var(--success);
+}
+
+.badge-health-disabled {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.badge-sender-failed {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+.integration-section {
+  margin: 0 0 28px;
+}
+
+.integration-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.integration-section-header h2 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+
+.integration-section-header p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  max-width: 66ch;
+}
+
+.integration-section-note {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.integration-notice {
+  margin: 0 0 12px;
+  border: 1px solid #b7dcc3;
+  background: #e5f4ea;
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+
+.integration-card-list {
+  display: grid;
+  gap: 14px;
+}
+
+.integration-card-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.integration-card .detail-list {
+  margin-bottom: 12px;
+}
+
+.integration-inline-badge {
+  margin-left: 8px;
+}
+
+.integration-test-result {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+
+.integration-card-note {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.integration-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.integration-card .api-error {
+  margin: 0 0 12px;
+}
+
+.integration-confirm {
+  margin-top: 12px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-surface);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.integration-confirm p {
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+}
+
+.integration-credential-form {
+  margin: 12px 0 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.integration-credential-form h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.integration-credential-form .filter-field input,
+.integration-credential-form .filter-field select {
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+
+.integration-credential-form .filter-hint {
+  margin: 0;
+}
+
+.integration-credential-form .filter-actions {
+  margin-top: 0;
+}
+
+.integration-sender-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.integration-sender {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-muted);
+  border-radius: 8px;
+}
+
+.integration-sender-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.integration-sender-meta {
+  margin: 0;
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.integration-mapping-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.integration-mapping-name {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.integration-version-select {
+  max-width: 220px;
+  margin-bottom: 12px;
+}
+
+.integration-mapping-group {
+  margin-bottom: 16px;
+}
+
+.integration-mapping-group h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.integration-mapping-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.86rem;
+}
+
+.integration-mapping-table th,
+.integration-mapping-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.integration-mapping-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+  background: var(--surface-muted);
+}
+
+.integration-mapping-table tbody tr:last-child td {
+  border-bottom: none;
+}

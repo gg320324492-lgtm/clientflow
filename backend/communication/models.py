@@ -81,6 +81,30 @@ class EvidenceSource(StrEnum):
     SYSTEM = "system"
 
 
+class WebhookEventType(StrEnum):
+    """归一化后的供应商投递事件类型（CF-108）。
+
+    供应商原始载荷必须先映射到这四种之一；未知类型一律拒绝，不能作为
+    静默忽略的未知事件入库。
+    """
+
+    DELIVERY = "delivery"
+    BOUNCE = "bounce"
+    COMPLAINT = "complaint"
+    UNSUBSCRIBE = "unsubscribe"
+
+
+class WebhookDeliveryState(StrEnum):
+    """provider-neutral 投递状态，与 CF-063 的 ``DeliveryState`` 保持一致。"""
+
+    ACCEPTED = "accepted"
+    DELIVERED = "delivered"
+    DEFERRED = "deferred"
+    BOUNCED = "bounced"
+    REJECTED = "rejected"
+    UNKNOWN = "unknown"
+
+
 def _enum_values(enum_type: type[PyEnum]) -> list[str]:
     """Persist lowercase values rather than Python member names."""
 
@@ -569,6 +593,113 @@ class CommunicationUnsubscribeToken(Base):
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CommunicationWebhookEvent(Base):
+    """One received provider webhook event (CF-108).
+
+    Rows are tenant-scoped through the provider configuration resolved on the
+    server, never through a value supplied by the payload. The raw payload is
+    not stored: ``payload_digest`` is its SHA-256 digest and
+    ``idempotency_fingerprint`` is a digest of the normalized event content
+    (provider, type, delivery state, recipient). The recipient itself is only
+    written to the suppression history, never to this table.
+
+    Uniqueness is twofold: one row per provider event id and one row per
+    content fingerprint. A repeat delivery with the same fingerprint is a
+    duplicate (``200``); the same event id with a different fingerprint is a
+    conflict (``409``).
+    """
+
+    __tablename__ = "communication_webhook_event"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "provider",
+            "provider_event_id",
+            name="uq_communication_webhook_event_provider_event",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "provider",
+            "idempotency_fingerprint",
+            name="uq_communication_webhook_event_fingerprint",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_webhook_event_tenant",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_communication_webhook_event_received",
+            "tenant_id",
+            "received_at",
+        ),
+        CheckConstraint(
+            "provider IN ('sparkpost', 'mailgun', 'fake')",
+            name="provider_valid",
+        ),
+        CheckConstraint(
+            "event_type IN ('delivery', 'bounce', 'complaint', 'unsubscribe')",
+            name="event_type_valid",
+        ),
+        CheckConstraint(
+            "delivery_state IN"
+            " ('accepted', 'delivered', 'deferred', 'bounced', 'rejected', 'unknown')",
+            name="delivery_state_valid",
+        ),
+        CheckConstraint(
+            "length(btrim(provider_event_id)) > 0",
+            name="provider_event_id_present",
+        ),
+        CheckConstraint(
+            "idempotency_fingerprint ~ '^[0-9a-f]{64}$'",
+            name="fingerprint_format",
+        ),
+        CheckConstraint(
+            "payload_digest ~ '^[0-9a-f]{64}$'",
+            name="payload_digest_format",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider_event_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    event_type: Mapped[WebhookEventType] = mapped_column(
+        Enum(
+            WebhookEventType,
+            native_enum=False,
+            length=16,
+            name="communication_webhook_event_type",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    delivery_state: Mapped[WebhookDeliveryState] = mapped_column(
+        Enum(
+            WebhookDeliveryState,
+            native_enum=False,
+            length=16,
+            name="communication_webhook_delivery_state",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    idempotency_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

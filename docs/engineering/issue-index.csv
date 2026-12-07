@@ -37,7 +37,7 @@ CF-063,35,https://github.com/gg320324492-lgtm/clientflow/issues/35,Email adapter
 CF-064,36,https://github.com/gg320324492-lgtm/clientflow/issues/36,Send-time policy gate,E06,M6,P0,blocked,"CF-060, CF-061"
 CF-065,37,https://github.com/gg320324492-lgtm/clientflow/issues/37,Stop conditions and reply handling,E06,M6,P0,blocked,"CF-063, CF-064"
 CF-070,38,https://github.com/gg320324492-lgtm/clientflow/issues/38,App shell and navigation,E07,M7,P0,completed,
-CF-071,39,https://github.com/gg320324492-lgtm/clientflow/issues/39,Dashboard,E07,M7,P0,ready,"CF-024, CF-045"
+CF-071,39,https://github.com/gg320324492-lgtm/clientflow/issues/39,Dashboard,E07,M7,P0,completed,
 CF-072,40,https://github.com/gg320324492-lgtm/clientflow/issues/40,Leads Inbox,E07,M7,P0,completed,
 CF-073,41,https://github.com/gg320324492-lgtm/clientflow/issues/41,Lead Detail,E07,M7,P0,completed,
 CF-074,42,https://github.com/gg320324492-lgtm/clientflow/issues/42,Review Queue,E07,M7,P0,completed,

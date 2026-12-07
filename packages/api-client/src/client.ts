@@ -19,6 +19,7 @@ import type {
   LeadInboxQuery,
   LeadInboxResponse,
   MeResponse,
+  OverviewSummary,
   PermissionsResponse,
   ProblemDetails,
   RetryPreviewRequest,
@@ -107,6 +108,8 @@ export interface ApiClient {
   ): Promise<LeadActivityResponse>;
   /** 复核队列一页（CF-074）；偏移分页与排序均由服务端决定。 */
   listReviewQueue(query?: ReviewQueueQuery): Promise<ReviewQueueResponse>;
+  /** 事件驱动的总览计数与数据新鲜度（CF-071）。 */
+  getOverviewSummary(): Promise<OverviewSummary>;
   /** 追加一次人工复核结论；重复覆盖等冲突由后端 4xx 返回。 */
   overrideReview(
     routingDecisionId: string,
@@ -206,6 +209,15 @@ export function buildReviewQueuePath(query: ReviewQueueQuery = {}): string {
   }
   const suffix = search.toString();
   return suffix ? `/api/v1/reviews/queue?${suffix}` : "/api/v1/reviews/queue";
+}
+
+/**
+ * ``GET /api/v1/overview/summary`` 的路径。
+ *
+ * 总览计数没有查询参数：租户与统计口径全部由服务端会话和固定窗口决定。
+ */
+export function buildOverviewSummaryPath(): string {
+  return "/api/v1/overview/summary";
 }
 
 /** ``POST /api/v1/reviews/{routing_decision_id}/override`` 的路径。 */
@@ -373,6 +385,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<LeadActivityResponse>(buildLeadActivityPath(leadId, query)),
     listReviewQueue: (query = {}) =>
       request<ReviewQueueResponse>(buildReviewQueuePath(query)),
+    getOverviewSummary: () =>
+      request<OverviewSummary>(buildOverviewSummaryPath()),
     overrideReview: (routingDecisionId, body) =>
       request<ReviewResolutionRecord>(buildReviewOverridePath(routingDecisionId), {
         method: "POST",

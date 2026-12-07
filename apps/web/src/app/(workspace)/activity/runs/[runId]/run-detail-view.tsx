@@ -150,7 +150,8 @@ export function RunDetailView({ runId, client: injectedClient }: RunDetailViewPr
       <RunSteps steps={run.steps} />
       <RunOperations operations={run.operations} />
       <RunTimeline events={run.timeline} />
-      <RetryPreviewPanel runId={runId} client={injectedClient} />
+      {/* key 保证切换运行时预览结果不会残留。 */}
+      <RetryPreviewPanel key={runId} runId={runId} client={injectedClient} />
     </div>
   );
 }

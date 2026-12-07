@@ -59,6 +59,20 @@ class ReasonCode(StrEnum):
     JURISDICTION_NOT_ALLOWED = "jurisdiction_not_allowed"
     OUTSIDE_ALLOWED_WINDOW = "outside_allowed_window"
     FREQUENCY_LIMIT_EXCEEDED = "frequency_limit_exceeded"
+    # CF-064 send gate. Appended only: the codes above keep their meaning and
+    # ``evaluate_send_permission`` never returns the codes below.
+    IDEMPOTENCY_KEY_MISSING = "idempotency_key_missing"
+    SENDER_IDENTITY_MISSING = "sender_identity_missing"
+    SENDER_IDENTITY_UNVERIFIED = "sender_identity_unverified"
+    WORKFLOW_CONTEXT_MISSING = "workflow_context_missing"
+    WORKFLOW_RUN_MISSING = "workflow_run_missing"
+    WORKFLOW_STEP_MISSING = "workflow_step_missing"
+    WORKFLOW_RUN_STOPPED = "workflow_run_stopped"
+    WORKFLOW_STEP_STOPPED = "workflow_step_stopped"
+    RECIPIENT_SUPPRESSED = "recipient_suppressed"
+    SUPPRESSION_CHECK_UNAVAILABLE = "suppression_check_unavailable"
+    FREQUENCY_INPUT_MISSING = "frequency_input_missing"
+    GATE_INPUT_MISSING = "gate_input_missing"
 
 
 class _FrozenModel(BaseModel):

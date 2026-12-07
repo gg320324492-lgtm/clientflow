@@ -139,6 +139,8 @@ def test_canonical_contact_has_no_free_form_provider_bag() -> None:
         "phone",
         "company",
         "external_id",
+        "source",
+        "custom_fields",
     }
 
 

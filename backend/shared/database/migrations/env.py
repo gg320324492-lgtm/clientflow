@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import backend.identity.auth.models  # noqa: F401  (registers auth_session)
 import backend.identity.models  # noqa: F401  (registers models on Base.metadata)
+import backend.integrations.contacts.models  # noqa: F401  (registers crm_contact_record)
 import backend.integrations.highlevel.models  # noqa: F401  (registers highlevel_connection)
 import backend.leads.contacts.models  # noqa: F401  (registers contact, contact_identifier)
 import backend.leads.domain.models  # noqa: F401  (registers lead, source and activity events)

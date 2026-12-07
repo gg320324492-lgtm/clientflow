@@ -125,11 +125,29 @@ class ContactMatchCriteria:
 
 
 @dataclass(frozen=True, slots=True)
+class CustomFieldValue:
+    """One provider-neutral custom field value.
+
+    ``name`` is the CRM-side field key produced by the explicit field mapping
+    profile; it is never an arbitrary vendor payload key.
+    """
+
+    name: str
+    value: str
+
+    def __post_init__(self) -> None:
+        _require_non_empty(self.name, "name")
+        _require_non_empty(self.value, "value")
+
+
+@dataclass(frozen=True, slots=True)
 class CanonicalContact:
     """Provider-neutral contact fields accepted for an upsert.
 
     ``external_id`` is set only when the caller already knows the external
     record (for example after a lookup); otherwise the adapter matches first.
+    ``source`` and ``custom_fields`` are carried explicitly so a write cannot
+    silently lose information the mapping profile accepted.
     """
 
     full_name: str
@@ -137,13 +155,18 @@ class CanonicalContact:
     phone: str | None = None
     company: str | None = None
     external_id: str | None = None
+    source: str | None = None
+    custom_fields: tuple[CustomFieldValue, ...] = ()
 
     def __post_init__(self) -> None:
         _require_non_empty(self.full_name, "full_name")
-        for field_name in ("email", "phone", "company", "external_id"):
+        for field_name in ("email", "phone", "company", "external_id", "source"):
             value = getattr(self, field_name)
             if value is not None:
                 _require_non_empty(value, field_name)
+        names = [field.name for field in self.custom_fields]
+        if len(names) != len(set(names)):
+            raise ValueError("custom field names must be unique")
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,10 +181,15 @@ class ContactRecord:
     owner_external_id: str | None = None
     pipeline_external_id: str | None = None
     pipeline_stage_external_id: str | None = None
+    source: str | None = None
+    custom_fields: tuple[CustomFieldValue, ...] = ()
 
     def __post_init__(self) -> None:
         _require_non_empty(self.external_id, "external_id")
         _require_non_empty(self.full_name, "full_name")
+        names = [field.name for field in self.custom_fields]
+        if len(names) != len(set(names)):
+            raise ValueError("custom field names must be unique")
 
 
 @dataclass(frozen=True, slots=True)

@@ -42,13 +42,19 @@ class RecoverySweeper:
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._dispatcher = dispatcher
+        # Retained for API compatibility; expiry uses the database clock
+        # unless the caller pins ``now`` (CF-123).
         self._clock = clock
 
     async def sweep(self, *, now: datetime | None = None) -> RecoveryResult:
-        """Recover expired outbox and job leases once."""
-        clock_now = now or self._clock()
-        outbox_recovered = await self._dispatcher.outbox.sweep_expired(now=clock_now)
-        job_recovered = await self._dispatcher.jobs.sweep_expired(now=clock_now)
+        """Recover expired outbox and job leases once.
+
+        Expiry is decided on the database clock that wrote ``lease_expires_at``
+        unless the caller pins ``now``. A host-local clock that lags PostgreSQL
+        must not make a genuinely expired lease look live.
+        """
+        outbox_recovered = await self._dispatcher.outbox.sweep_expired(now=now)
+        job_recovered = await self._dispatcher.jobs.sweep_expired(now=now)
         return RecoveryResult(
             outbox_recovered=outbox_recovered,
             job_recovered=job_recovered,

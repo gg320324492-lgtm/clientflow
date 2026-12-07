@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -44,6 +44,7 @@ from backend.leads.intake.outbox import (
     OutboxEventType,
     OutboxStatus,
 )
+from backend.shared.database.clock import due_reference, lease_deadline
 
 
 def fingerprint_payload(raw_body: bytes) -> str:
@@ -233,14 +234,19 @@ class SqlOutboxRepository:
         lease_seconds: int,
         now: datetime | None = None,
     ) -> OutboxEvent | None:
+        """Lease the oldest due pending row, or return ``None``.
+
+        ``available_at`` is written by the database, so due-ness and the new
+        lease deadline are both evaluated on the database clock unless the
+        caller pins an explicit ``now`` (deterministic tests do).
+        """
         if lease_seconds <= 0:
             raise ValueError("The lease duration must be positive.")
-        claimed_at = now or datetime.now(UTC)
         statement = (
             select(OutboxEvent)
             .where(
                 OutboxEvent.status == OutboxStatus.PENDING,
-                OutboxEvent.available_at <= claimed_at,
+                OutboxEvent.available_at <= due_reference(now),
             )
             .order_by(OutboxEvent.available_at, OutboxEvent.created_at)
             .limit(1)
@@ -252,7 +258,10 @@ class SqlOutboxRepository:
             return None
         row.status = OutboxStatus.PROCESSING
         row.lease_owner = lease_owner
-        row.lease_expires_at = claimed_at + timedelta(seconds=lease_seconds)
+        row.lease_expires_at = lease_deadline(now, lease_seconds=lease_seconds)
         row.attempts += 1
+        await self._session.flush()
+        if now is None:
+            await self._session.refresh(row, ["lease_expires_at"])
         await self._session.commit()
         return row

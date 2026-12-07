@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.workflows.definitions.errors import (
     ConcurrentWorkflowUpdateError,
     DuplicateWorkflowKeyError,
+    InvalidAutomationPauseStateError,
     InvalidRollbackTargetError,
     InvalidWorkflowInputError,
     PublishedVersionImmutableError,
@@ -301,6 +302,79 @@ class WorkflowDefinitionService:
                 version_id=target.id,
                 from_version_id=previous_active,
                 to_version_id=target.id,
+            )
+        )
+        await self._commit()
+        return definition
+
+    # -- automation pause (CF-113) -------------------------------------
+
+    async def pause_automation(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        *,
+        actor_membership_id: UUID | None,
+    ) -> WorkflowDefinition:
+        """Stop new triggers/runs while every in-flight run keeps running.
+
+        Only an ``active`` automation can be paused. The definition row is
+        locked so two concurrent pause/resume calls serialize.
+        """
+        definition = await self._repository.get_definition(tenant_id, workflow_id, for_update=True)
+        if definition is None:
+            raise WorkflowNotFoundError(workflow_id)
+        if definition.status is not WorkflowDefinitionStatus.ACTIVE:
+            raise InvalidAutomationPauseStateError(definition.status.value, "pause")
+        definition.status = WorkflowDefinitionStatus.PAUSED
+        await self._repository.add_audit(
+            self._audit(
+                tenant_id,
+                workflow_id,
+                WorkflowDefinitionAuditAction.PAUSED,
+                actor_membership_id=actor_membership_id,
+                version_id=definition.active_version_id,
+            )
+        )
+        await self._commit()
+        return definition
+
+    async def resume_automation(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        *,
+        actor_membership_id: UUID | None,
+    ) -> WorkflowDefinition:
+        """Return a paused automation to ``active`` after revalidation.
+
+        The active version must still be published and its graph must still
+        pass publish-grade validation. Integration and policy revalidation are
+        not modeled in this card (no definition-to-integration link exists);
+        ``docs/engineering/cf-113-automation-pause.md`` states that limitation
+        explicitly.
+        """
+        definition = await self._repository.get_definition(tenant_id, workflow_id, for_update=True)
+        if definition is None:
+            raise WorkflowNotFoundError(workflow_id)
+        if definition.status is not WorkflowDefinitionStatus.PAUSED:
+            raise InvalidAutomationPauseStateError(definition.status.value, "resume")
+        if definition.active_version_id is None:
+            raise InvalidWorkflowInputError("A paused automation has no active version to resume.")
+        active = await self._repository.get_version(
+            tenant_id, workflow_id, definition.active_version_id
+        )
+        if active is None or active.status is not WorkflowVersionStatus.PUBLISHED:
+            raise InvalidWorkflowInputError("The active version is missing or no longer published.")
+        self._validate_graph(active.graph_json, require_nodes=True)
+        definition.status = WorkflowDefinitionStatus.ACTIVE
+        await self._repository.add_audit(
+            self._audit(
+                tenant_id,
+                workflow_id,
+                WorkflowDefinitionAuditAction.RESUMED,
+                actor_membership_id=actor_membership_id,
+                version_id=active.id,
             )
         )
         await self._commit()

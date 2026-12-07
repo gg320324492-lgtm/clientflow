@@ -20,7 +20,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.workflows.definitions.models import WorkflowVersion
+from backend.workflows.definitions.models import WorkflowDefinition, WorkflowVersion
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.models import (
     WorkflowRun,
@@ -123,6 +123,16 @@ class WorkflowRuntimeRepository(Protocol):
         version_id: UUID,
     ) -> WorkflowVersion | None:
         """Return a tenant-owned workflow version, if it exists."""
+        ...
+
+    async def get_definition(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowDefinition | None:
+        """Return the definition that owns a version (CF-113 pause check)."""
         ...
 
     async def add_run(self, run: WorkflowRun) -> None:
@@ -328,6 +338,21 @@ class SqlWorkflowRuntimeRepository:
             WorkflowVersion.tenant_id == tenant_id,
             WorkflowVersion.id == version_id,
         )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def get_definition(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowDefinition | None:
+        statement = select(WorkflowDefinition).where(
+            WorkflowDefinition.tenant_id == tenant_id,
+            WorkflowDefinition.id == workflow_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
         return (await self._session.execute(statement)).scalar_one_or_none()
 
     async def add_run(self, run: WorkflowRun) -> None:

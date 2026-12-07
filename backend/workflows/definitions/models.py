@@ -71,6 +71,10 @@ class WorkflowDefinitionAuditAction(StrEnum):
     DRAFT_CREATED = "draft_created"
     PUBLISHED = "published"
     ROLLED_BACK = "rolled_back"
+    # CF-113 automation pause. Appended only; existing actions keep their
+    # meaning and the migration widens the check constraint.
+    PAUSED = "paused"
+    RESUMED = "resumed"
 
 
 def _enum_values(enum_type: type[PyEnum]) -> list[str]:

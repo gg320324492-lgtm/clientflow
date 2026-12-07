@@ -242,11 +242,16 @@ class FakeWorkflowRepository:
 class FakeRuntimeRepository:
     """In-memory run/step/attempt repository with the same semantics as SQL."""
 
-    def __init__(self, versions: Sequence[WorkflowVersion] | None = None) -> None:
+    def __init__(
+        self,
+        versions: Sequence[WorkflowVersion] | None = None,
+        definitions: Sequence[WorkflowDefinition] | None = None,
+    ) -> None:
         self.runs: dict[UUID, WorkflowRun] = {}
         self.steps: dict[UUID, WorkflowStepRun] = {}
         self.attempts: dict[UUID, WorkflowStepAttempt] = {}
         self.versions = {version.id: version for version in (versions or ())}
+        self.definitions = {definition.id: definition for definition in (definitions or ())}
         self.retry_jobs: list[dict[str, object]] = []
         self.commits = 0
         self.rollbacks = 0
@@ -395,6 +400,38 @@ class FakeRuntimeRepository:
     ) -> WorkflowVersion | None:
         version = self.versions.get(version_id)
         return version if version is not None and version.tenant_id == tenant_id else None
+
+    async def get_definition(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> WorkflowDefinition | None:
+        definition = self.definitions.get(workflow_id)
+        if definition is not None:
+            return definition if definition.tenant_id == tenant_id else None
+        # A published version belongs to an active automation in production.
+        # Tests that need a paused automation register the definition first.
+        version = next(
+            (
+                version
+                for version in self.versions.values()
+                if version.tenant_id == tenant_id and version.workflow_id == workflow_id
+            ),
+            None,
+        )
+        if version is None:
+            return None
+        definition = WorkflowDefinition(
+            id=workflow_id,
+            tenant_id=tenant_id,
+            key=f"fake-{workflow_id.hex[:8]}",
+            name="Fake workflow",
+            status=WorkflowDefinitionStatus.ACTIVE,
+        )
+        self.definitions[workflow_id] = definition
+        return definition
 
     async def add_run(self, run: WorkflowRun) -> None:
         _ensure_identity(run)

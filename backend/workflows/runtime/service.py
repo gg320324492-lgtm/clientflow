@@ -26,13 +26,17 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from backend.workflows.definitions.models import WorkflowVersionStatus
+from backend.workflows.definitions.models import (
+    WorkflowDefinitionStatus,
+    WorkflowVersionStatus,
+)
 from backend.workflows.runtime.errors import (
     ActiveAttemptError,
     DuplicateStepNodeError,
     InvalidRuntimeInputError,
     InvalidStepTransitionError,
     NoActiveAttemptError,
+    WorkflowNotActiveError,
     WorkflowRunNotActiveError,
     WorkflowRunNotFoundError,
     WorkflowStepRunNotFoundError,
@@ -241,10 +245,18 @@ class WorkflowRuntimeService:
         request_id: str | None = None,
         input_summary: dict[str, Any] | None = None,
     ) -> WorkflowRun:
-        """Create a queued run bound to one immutable published version."""
+        """Create a queued run bound to one immutable published version.
+
+        Automation pause (CF-113) is checked here, at the single new-run entry
+        point, before the run row is enqueued. It deliberately never touches an
+        existing run: in-flight runs continue under their pinned version.
+        """
         version = await self._repository.get_version(tenant_id, workflow_version_id)
         if version is None or version.status is not WorkflowVersionStatus.PUBLISHED:
             raise WorkflowVersionNotRunnableError(workflow_version_id)
+        definition = await self._repository.get_definition(tenant_id, version.workflow_id)
+        if definition is None or definition.status is not WorkflowDefinitionStatus.ACTIVE:
+            raise WorkflowNotActiveError(version.workflow_id)
 
         normalized_correlation = _normalize_identifier(correlation_id, "correlation_id")
         if normalized_correlation is None:

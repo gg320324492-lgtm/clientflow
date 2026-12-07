@@ -76,3 +76,15 @@ class ConcurrentWorkflowUpdateError(WorkflowDefinitionError):
 
     status_code = 409
     code = "concurrent_workflow_update"
+
+
+class InvalidAutomationPauseStateError(WorkflowDefinitionError):
+    """Pause/resume does not apply to the definition's current state (CF-113)."""
+
+    status_code = 409
+    code = "invalid_automation_pause_state"
+
+    def __init__(self, current: str, action: str) -> None:
+        super().__init__(f"Cannot {action} a workflow whose status is {current}.")
+        self.current = current
+        self.action = action

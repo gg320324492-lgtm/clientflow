@@ -23,6 +23,17 @@ class InvalidRuntimeInputError(WorkflowRuntimeError):
     code = "runtime_input_invalid"
 
 
+class WorkflowNotActiveError(WorkflowRuntimeError):
+    """New trigger rejected: the automation is paused or not active (CF-113)."""
+
+    status_code = 409
+    code = "workflow_not_active"
+
+    def __init__(self, workflow_id: object) -> None:
+        super().__init__(f"Workflow {workflow_id} is not active; new runs are blocked.")
+        self.workflow_id = workflow_id
+
+
 class WorkflowRunNotFoundError(WorkflowRuntimeError):
     """No run with that id belongs to the caller's tenant."""
 

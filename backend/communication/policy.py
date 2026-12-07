@@ -73,6 +73,9 @@ class ReasonCode(StrEnum):
     SUPPRESSION_CHECK_UNAVAILABLE = "suppression_check_unavailable"
     FREQUENCY_INPUT_MISSING = "frequency_input_missing"
     GATE_INPUT_MISSING = "gate_input_missing"
+    # CF-113 emergency outbound pause. Appended only; the workspace control is
+    # a separate switch from workflow/automation pause.
+    OUTBOUND_EMERGENCY_PAUSED = "outbound_emergency_paused"
 
 
 class _FrozenModel(BaseModel):

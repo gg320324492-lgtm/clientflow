@@ -298,6 +298,42 @@ async def get_node_registry(
     )
 
 
+@router.post(
+    "/{workflow_id}/pause",
+    response_model=WorkflowDefinitionSummary,
+    summary="Pause an automation: block new triggers, keep in-flight runs",
+)
+async def pause_automation(
+    workflow_id: UUID,
+    authz: Annotated[AuthorizationService, Depends(require_workflow_manage)],
+    service: Annotated[WorkflowDefinitionService, Depends(get_workflow_definition_service)],
+) -> WorkflowDefinitionSummary:
+    definition = await service.pause_automation(
+        authz.context.tenant_id,
+        workflow_id,
+        actor_membership_id=authz.context.membership_id,
+    )
+    return _definition_summary(definition)
+
+
+@router.post(
+    "/{workflow_id}/resume",
+    response_model=WorkflowDefinitionSummary,
+    summary="Resume a paused automation after graph revalidation",
+)
+async def resume_automation(
+    workflow_id: UUID,
+    authz: Annotated[AuthorizationService, Depends(require_workflow_manage)],
+    service: Annotated[WorkflowDefinitionService, Depends(get_workflow_definition_service)],
+) -> WorkflowDefinitionSummary:
+    definition = await service.resume_automation(
+        authz.context.tenant_id,
+        workflow_id,
+        actor_membership_id=authz.context.membership_id,
+    )
+    return _definition_summary(definition)
+
+
 @router.get(
     "/{workflow_id}",
     response_model=WorkflowDefinitionDetail,

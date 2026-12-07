@@ -44,7 +44,7 @@ from backend.workflows.runtime.dispatcher import (
     DurableJobQueue,
     OutboxWorkQueue,
 )
-from backend.workflows.runtime.jobs import DurableJob, DurableJobType
+from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.leasing import LeaseLostError
 from backend.workflows.runtime.models import (
     WorkflowRun,
@@ -120,6 +120,49 @@ async def _source_and_outbox(
         session.add(outbox)
         await session.commit()
         return event.id, outbox.id
+
+
+async def _insert_outbox(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    *,
+    available_at: datetime | None = None,
+) -> UUID:
+    """Insert an outbox row, letting the database write ``available_at``.
+
+    When ``available_at`` is omitted PostgreSQL applies its own clock through
+    ``server_default=func.now()``, which mirrors how ingest commits a row.
+    """
+    async with session_factory() as session:
+        event = LeadSourceEvent(
+            tenant_id=tenant_id,
+            source="synthetic",
+            payload_hash="b" * 64,
+            processing_state=SourceEventProcessingState.RECEIVED,
+        )
+        session.add(event)
+        await session.flush()
+        outbox = OutboxEvent(
+            tenant_id=tenant_id,
+            aggregate_type="lead_source_event",
+            aggregate_id=event.id,
+            event_type="lead.source.received",
+            payload_ref=f"lead_source_event:{event.id}",
+            status=OutboxStatus.PENDING,
+            attempts=0,
+        )
+        if available_at is not None:
+            outbox.available_at = available_at
+        session.add(outbox)
+        await session.commit()
+        return outbox.id
+
+
+async def _database_now(session_factory: async_sessionmaker[AsyncSession]) -> datetime:
+    async with session_factory() as session:
+        value = await session.scalar(select(func.now()))
+    assert isinstance(value, datetime)
+    return value
 
 
 async def _published_version(
@@ -318,7 +361,9 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
     outbox_tick = await worker.run_once(limit=10)
     assert outbox_tick.completed == 1
 
-    swept = await scheduler.sweep(now=datetime.now(UTC))
+    # Production path: neither the sweep nor the claim pins an app time, so
+    # both use the database clock (CF-123).
+    swept = await scheduler.sweep()
     assert swept.run_jobs == 1
     assert swept.step_jobs == 1
     # One tick claims both the run job and the step job.
@@ -371,7 +416,7 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
         assert stored_run is not None and stored_run.source_event_id == event_id
 
     # Further worker/scheduler ticks must not re-fire the unknown operation.
-    await scheduler.sweep(now=datetime.now(UTC))
+    await scheduler.sweep()
     await worker.run_once(limit=10)
     async with auth_session_factory() as session:
         operation = await SqlExternalOperationRepository(session).get(tenant.id, operation_id)
@@ -486,3 +531,190 @@ async def test_worker_retry_releases_lease_with_backoff(
         assert row.status is OutboxStatus.PENDING
         assert row.lease_owner is None
         assert row.last_error_code == "synthetic_retry"
+
+
+# -- CF-123: database clock is authoritative for due/expiry ----------------
+
+
+def _lagging(seconds: int) -> datetime:
+    return datetime.now(UTC) - timedelta(seconds=seconds)
+
+
+async def test_outbox_claim_ignores_a_lagging_app_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    """A row committed on the database clock is due even if the app clock lags."""
+    outbox_id = await _insert_outbox(auth_session_factory, tenant.id)
+
+    queue = OutboxWorkQueue(auth_session_factory, clock=lambda: _lagging(5))
+    claimed = await queue.claim_due("worker-a", limit=10)
+
+    assert [item.id for item in claimed] == [outbox_id]
+    assert claimed[0].attempts == 1
+    assert claimed[0].lease_expires_at is not None
+
+
+async def test_job_claim_ignores_a_lagging_app_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    db_now = await _database_now(auth_session_factory)
+    jobs = DurableJobQueue(auth_session_factory, clock=lambda: _lagging(5))
+    job = await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_run:cf-123",
+        available_at=db_now,
+    )
+
+    claimed = await jobs.claim_due("worker-a", limit=10)
+
+    assert [item.id for item in claimed] == [job.id]
+    assert claimed[0].attempts == 1
+
+
+async def test_outbox_sweep_ignores_a_lagging_app_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    db_now = await _database_now(auth_session_factory)
+    await _insert_outbox(
+        auth_session_factory, tenant.id, available_at=db_now - timedelta(seconds=60)
+    )
+    queue = OutboxWorkQueue(auth_session_factory, clock=lambda: _lagging(300))
+    claimed = await queue.claim_due(
+        "worker-a", limit=1, lease_seconds=5, now=db_now - timedelta(seconds=60)
+    )
+    assert len(claimed) == 1
+
+    # The lease expired 55s before the database clock, but the injected app
+    # clock is five minutes behind; expiry must be judged on the database clock.
+    assert await queue.sweep_expired() == 1
+
+
+async def test_job_sweep_ignores_a_lagging_app_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    db_now = await _database_now(auth_session_factory)
+    jobs = DurableJobQueue(auth_session_factory, clock=lambda: _lagging(300))
+    await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+        aggregate_type="workflow_step",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_step:cf-123",
+        available_at=db_now - timedelta(seconds=60),
+    )
+    claimed = await jobs.claim_due(
+        "worker-a", limit=1, lease_seconds=5, now=db_now - timedelta(seconds=60)
+    )
+    assert len(claimed) == 1
+
+    assert await jobs.sweep_expired() == 1
+
+
+async def test_status_counts_use_the_database_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    db_now = await _database_now(auth_session_factory)
+    # One due pending row and one row whose lease expired before db_now.
+    await _insert_outbox(auth_session_factory, tenant.id)
+    await _insert_outbox(
+        auth_session_factory, tenant.id, available_at=db_now - timedelta(seconds=60)
+    )
+    outbox = OutboxWorkQueue(auth_session_factory)
+    await outbox.claim_due("worker-a", limit=1, lease_seconds=5, now=db_now - timedelta(seconds=60))
+
+    jobs = DurableJobQueue(auth_session_factory)
+    await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_run:due",
+        available_at=db_now,
+    )
+    await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+        aggregate_type="workflow_step",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_step:expired",
+        available_at=db_now - timedelta(seconds=60),
+    )
+    await jobs.claim_due("worker-a", limit=1, lease_seconds=5, now=db_now - timedelta(seconds=60))
+
+    async with auth_session_factory() as session:
+        status = await read_runtime_status(session, tenant.id, clock=lambda: _lagging(300))
+
+    assert status.outbox.due == 1
+    assert status.outbox.expired_leases == 1
+    assert status.jobs.due == 1
+    assert status.jobs.expired_leases == 1
+
+
+async def test_scheduler_writes_due_time_on_the_database_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A sweep whose app clock runs ahead must still produce claimable jobs."""
+    version_id = await _published_version(auth_session_factory, tenants, tenant)
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        run = await runtime.create_run(tenant.id, workflow_version_id=version_id)
+        await runtime.create_step_run(tenant.id, run.id, node_id="send", node_type="SendEmail")
+
+    jobs = DurableJobQueue(auth_session_factory)
+    scheduler = DueJobScheduler(
+        auth_session_factory,
+        jobs=jobs,
+        clock=lambda: datetime.now(UTC) + timedelta(seconds=5),
+    )
+    swept = await scheduler.sweep()
+    assert swept.run_jobs == 1
+    assert swept.step_jobs == 1
+
+    # The claim follows the same production path (no explicit now).
+    claimed = await jobs.claim_due("worker-a", limit=10)
+    assert len(claimed) == 2
+
+
+async def test_enqueue_reactivation_uses_the_database_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    jobs = DurableJobQueue(auth_session_factory)
+    job = await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_run:reactivate",
+        available_at=func.now(),
+    )
+    claimed = await jobs.claim_due("worker-a", limit=1)
+    assert [item.id for item in claimed] == [job.id]
+    await jobs.complete(claimed[0])
+
+    reactivated = await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=job.aggregate_id,
+        payload_ref="workflow_run:reactivate",
+        available_at=func.now(),
+        reactivate=True,
+    )
+    assert reactivated.id == job.id
+    assert reactivated.status is DurableJobStatus.PENDING
+    # The SQL expression was resolved to a concrete timestamp on flush.
+    assert isinstance(reactivated.available_at, datetime)
+
+    again = await jobs.claim_due("worker-b", limit=1)
+    assert [item.id for item in again] == [job.id]

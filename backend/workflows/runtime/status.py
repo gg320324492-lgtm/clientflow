@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
+from backend.shared.database.clock import due_reference
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus
 from backend.workflows.runtime.leasing import utc_now
 
@@ -47,7 +48,7 @@ async def _counts(
     *,
     model: type[OutboxEvent] | type[DurableJob],
     tenant_id: UUID,
-    now: datetime,
+    now: datetime | None,
     pending: str,
     processing: str,
     done: str,
@@ -69,7 +70,7 @@ async def _counts(
         .where(
             model.tenant_id == tenant_id,
             model.status == pending,
-            model.available_at <= now,
+            model.available_at <= due_reference(now),
         )
     )
     expired = await session.scalar(
@@ -78,7 +79,7 @@ async def _counts(
         .where(
             model.tenant_id == tenant_id,
             model.status == processing,
-            model.lease_expires_at <= now,
+            model.lease_expires_at <= due_reference(now),
         )
     )
     return SourceStatus(
@@ -98,13 +99,16 @@ async def read_runtime_status(
     clock: Callable[[], datetime] = utc_now,
     now: datetime | None = None,
 ) -> RuntimeStatus:
-    """Return the tenant's durable-work counters."""
-    clock_now = now or clock()
+    """Return the tenant's durable-work counters.
+
+    Due/expired counters use the database clock unless ``now`` pins a time, so
+    they agree with the timestamps the database wrote.
+    """
     outbox = await _counts(
         session,
         model=OutboxEvent,
         tenant_id=tenant_id,
-        now=clock_now,
+        now=now,
         pending=OutboxStatus.PENDING,
         processing=OutboxStatus.PROCESSING,
         done=OutboxStatus.PUBLISHED,
@@ -114,10 +118,10 @@ async def read_runtime_status(
         session,
         model=DurableJob,
         tenant_id=tenant_id,
-        now=clock_now,
+        now=now,
         pending=DurableJobStatus.PENDING,
         processing=DurableJobStatus.PROCESSING,
         done=DurableJobStatus.COMPLETED,
         failed=DurableJobStatus.FAILED,
     )
-    return RuntimeStatus(outbox=outbox, jobs=jobs, generated_at=clock_now)
+    return RuntimeStatus(outbox=outbox, jobs=jobs, generated_at=now or clock())

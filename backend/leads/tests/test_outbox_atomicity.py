@@ -4,6 +4,7 @@ Synthetic data only. Every test drives the real unit of work so the assertions
 cover the actual commit/rollback boundary rather than a mock.
 """
 
+from datetime import UTC, datetime, timedelta, tzinfo
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.leads.domain.models import LeadSourceEvent, SourceEventProcessingState
+from backend.leads.intake import outbox_repository
 from backend.leads.intake.errors import EventPersistenceError
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
 from backend.leads.intake.outbox_repository import (
@@ -191,6 +193,39 @@ async def test_outbox_lease_claim_is_exclusive(
             )
             is None
         )
+
+
+async def test_claim_next_ignores_a_lagging_app_clock(
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+    tenants: tuple[TenantFixture, TenantFixture],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A row the database just committed stays claimable when the app lags.
+
+    ``available_at`` is written by PostgreSQL (``server_default=func.now()``).
+    A process clock running a few seconds behind must not hide that row.
+    """
+    recorded = await SqlSourceEventWriter(session).record_accepted(_accepted(tenants[0]))
+    lagging = datetime.now(UTC) - timedelta(seconds=5)
+
+    class LaggingClock:
+        @staticmethod
+        def now(tz: tzinfo | None = None) -> datetime:  # pragma: no cover
+            return lagging
+
+    # The pre-fix implementation called ``datetime.now(UTC)`` from the module;
+    # the fixed one never consults it when ``now`` is omitted.
+    monkeypatch.setattr(outbox_repository, "datetime", LaggingClock)
+
+    async with session_factory() as worker:
+        claimed = await SqlOutboxRepository(worker).claim_next(
+            lease_owner="worker-a", lease_seconds=30
+        )
+
+    assert claimed is not None
+    assert claimed.id == recorded.outbox_id
+    assert claimed.lease_expires_at is not None
 
 
 async def test_outbox_rejects_non_positive_lease(

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
+from backend.shared.database.clock import Timestamp, due_reference, lease_deadline
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus
 from backend.workflows.runtime.leasing import (
     ClaimedWork,
@@ -35,6 +36,17 @@ SessionFactory = async_sessionmaker[AsyncSession]
 DEFAULT_LEASE_SECONDS = 60.0
 DEFAULT_MAX_ATTEMPTS = 5
 DEFAULT_RETRY_BACKOFF_SECONDS = 30.0
+
+
+def _claimed_expiry(work: OutboxEvent | DurableJob) -> datetime:
+    """Return the lease deadline populated by a claim.
+
+    A claim always writes ``lease_expires_at``; the assertion keeps the type
+    narrow after the synchronised bulk update.
+    """
+    expires_at = work.lease_expires_at
+    assert isinstance(expires_at, datetime)
+    return expires_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +105,8 @@ class OutboxWorkQueue:
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._session_factory = session_factory
+        # Retained for API compatibility; CF-123 makes the database clock
+        # authoritative for due/expiry unless a caller pins ``now``.
         self._clock = clock
 
     async def claim_due(
@@ -103,32 +117,40 @@ class OutboxWorkQueue:
         lease_seconds: float = DEFAULT_LEASE_SECONDS,
         now: datetime | None = None,
     ) -> list[ClaimedWork]:
-        """Atomically claim up to ``limit`` due, unleased outbox rows."""
+        """Atomically claim up to ``limit`` due, unleased outbox rows.
+
+        ``available_at`` is a database-written timestamp, so due-ness and the
+        lease deadline both use the database clock unless ``now`` is passed.
+        """
         if limit <= 0:
             return []
-        clock_now = now or self._clock()
-        expires_at = clock_now + timedelta(seconds=lease_seconds)
         async with self._session_factory() as session:
             stmt = (
                 select(OutboxEvent)
                 .where(
                     OutboxEvent.status == OutboxStatus.PENDING,
-                    OutboxEvent.available_at <= clock_now,
+                    OutboxEvent.available_at <= due_reference(now),
                 )
                 .order_by(OutboxEvent.available_at, OutboxEvent.created_at, OutboxEvent.id)
                 .with_for_update(skip_locked=True)
                 .limit(limit)
             )
             rows = list((await session.scalars(stmt)).all())
-            claimed: list[ClaimedWork] = []
+            if not rows:
+                await session.commit()
+                return []
+            lease_expires_at = lease_deadline(now, lease_seconds=lease_seconds)
             for row in rows:
                 row.status = OutboxStatus.PROCESSING
                 row.attempts += 1
                 row.lease_owner = worker_id
-                row.lease_expires_at = expires_at
-                claimed.append(_outbox_claim(row, worker_id, expires_at))
+                row.lease_expires_at = lease_expires_at
+            await session.flush()
+            if now is None:
+                for row in rows:
+                    await session.refresh(row, ["lease_expires_at"])
             await session.commit()
-            return claimed
+            return [_outbox_claim(row, worker_id, _claimed_expiry(row)) for row in rows]
 
     async def renew(
         self,
@@ -138,8 +160,6 @@ class OutboxWorkQueue:
         now: datetime | None = None,
     ) -> datetime:
         """Extend a live lease; a lost or expired lease raises."""
-        clock_now = now or self._clock()
-        expires_at = clock_now + timedelta(seconds=lease_seconds)
         async with self._session_factory() as session:
             result = await session.execute(
                 update(OutboxEvent)
@@ -147,27 +167,29 @@ class OutboxWorkQueue:
                     OutboxEvent.id == work.id,
                     OutboxEvent.status == OutboxStatus.PROCESSING,
                     OutboxEvent.lease_owner == work.lease_owner,
-                    OutboxEvent.lease_expires_at > clock_now,
+                    OutboxEvent.lease_expires_at > due_reference(now),
                 )
-                .values(lease_expires_at=expires_at)
+                .values(lease_expires_at=lease_deadline(now, lease_seconds=lease_seconds))
+                .returning(OutboxEvent.lease_expires_at)
+                .execution_options(synchronize_session=False)
             )
-            result = cast(CursorResult[Any], result)
-            if result.rowcount != 1:
+            expires_at = result.scalar_one_or_none()
+            if expires_at is None:
                 await session.rollback()
                 raise LeaseLostError(work.id)
+            assert isinstance(expires_at, datetime)
             await session.commit()
         return expires_at
 
     async def complete(self, work: ClaimedWork, *, now: datetime | None = None) -> None:
         """Mark an owned outbox row published."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             result = await session.execute(
                 update(OutboxEvent)
                 .where(*self._owned(work))
                 .values(
                     status=OutboxStatus.PUBLISHED,
-                    published_at=clock_now,
+                    published_at=due_reference(now),
                     lease_owner=None,
                     lease_expires_at=None,
                     last_error_code=None,
@@ -226,17 +248,16 @@ class OutboxWorkQueue:
 
     async def sweep_expired(self, *, now: datetime | None = None) -> int:
         """Return expired ``processing`` rows to ``pending``."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             result = await session.execute(
                 update(OutboxEvent)
                 .where(
                     OutboxEvent.status == OutboxStatus.PROCESSING,
-                    OutboxEvent.lease_expires_at <= clock_now,
+                    OutboxEvent.lease_expires_at <= due_reference(now),
                 )
                 .values(
                     status=OutboxStatus.PENDING,
-                    available_at=clock_now,
+                    available_at=due_reference(now),
                     lease_owner=None,
                     lease_expires_at=None,
                     last_error_code="lease_expired",
@@ -253,7 +274,6 @@ class OutboxWorkQueue:
         now: datetime | None = None,
     ) -> StatusCounts:
         """Return tenant-scoped status counts for the API read model."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             grouped = dict(
                 (
@@ -270,7 +290,7 @@ class OutboxWorkQueue:
                 .where(
                     OutboxEvent.tenant_id == tenant_id,
                     OutboxEvent.status == OutboxStatus.PENDING,
-                    OutboxEvent.available_at <= clock_now,
+                    OutboxEvent.available_at <= due_reference(now),
                 )
             )
             expired = await session.scalar(
@@ -279,7 +299,7 @@ class OutboxWorkQueue:
                 .where(
                     OutboxEvent.tenant_id == tenant_id,
                     OutboxEvent.status == OutboxStatus.PROCESSING,
-                    OutboxEvent.lease_expires_at <= clock_now,
+                    OutboxEvent.lease_expires_at <= due_reference(now),
                 )
             )
         return StatusCounts(
@@ -310,6 +330,8 @@ class DurableJobQueue:
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._session_factory = session_factory
+        # Retained for API compatibility; CF-123 makes the database clock
+        # authoritative for due/expiry unless a caller pins ``now``.
         self._clock = clock
 
     async def enqueue(
@@ -320,7 +342,7 @@ class DurableJobQueue:
         aggregate_type: str,
         aggregate_id: UUID,
         payload_ref: str,
-        available_at: datetime,
+        available_at: Timestamp,
         correlation_id: str | None = None,
         request_id: str | None = None,
         reactivate: bool = False,
@@ -332,6 +354,9 @@ class DurableJobQueue:
         the loser re-read the winner's row. With ``reactivate`` a terminal row
         (completed/failed) is reset to pending so a later state transition can
         schedule the same aggregate again. A processing row is never touched.
+
+        ``available_at`` may be a ``func.now()`` expression so the due time and
+        the later claim comparison share the database clock (CF-123).
         """
         async with self._session_factory() as session:
             await session.execute(
@@ -373,6 +398,9 @@ class DurableJobQueue:
                 job.last_error_code = None
                 job.lease_owner = None
                 job.lease_expires_at = None
+                if not isinstance(available_at, datetime):
+                    await session.flush()
+                    await session.refresh(job, ["available_at"])
             await session.commit()
             return job
 
@@ -384,32 +412,40 @@ class DurableJobQueue:
         lease_seconds: float = DEFAULT_LEASE_SECONDS,
         now: datetime | None = None,
     ) -> list[ClaimedWork]:
-        """Atomically claim up to ``limit`` due, unleased jobs."""
+        """Atomically claim up to ``limit`` due, unleased jobs.
+
+        ``available_at`` is a database-written timestamp, so due-ness and the
+        lease deadline both use the database clock unless ``now`` is passed.
+        """
         if limit <= 0:
             return []
-        clock_now = now or self._clock()
-        expires_at = clock_now + timedelta(seconds=lease_seconds)
         async with self._session_factory() as session:
             stmt = (
                 select(DurableJob)
                 .where(
                     DurableJob.status == DurableJobStatus.PENDING,
-                    DurableJob.available_at <= clock_now,
+                    DurableJob.available_at <= due_reference(now),
                 )
                 .order_by(DurableJob.available_at, DurableJob.created_at, DurableJob.id)
                 .with_for_update(skip_locked=True)
                 .limit(limit)
             )
             rows = list((await session.scalars(stmt)).all())
-            claimed: list[ClaimedWork] = []
+            if not rows:
+                await session.commit()
+                return []
+            lease_expires_at = lease_deadline(now, lease_seconds=lease_seconds)
             for row in rows:
                 row.status = DurableJobStatus.PROCESSING
                 row.attempts += 1
                 row.lease_owner = worker_id
-                row.lease_expires_at = expires_at
-                claimed.append(_job_claim(row, worker_id, expires_at))
+                row.lease_expires_at = lease_expires_at
+            await session.flush()
+            if now is None:
+                for row in rows:
+                    await session.refresh(row, ["lease_expires_at"])
             await session.commit()
-            return claimed
+            return [_job_claim(row, worker_id, _claimed_expiry(row)) for row in rows]
 
     async def renew(
         self,
@@ -419,8 +455,6 @@ class DurableJobQueue:
         now: datetime | None = None,
     ) -> datetime:
         """Extend a live lease; a lost or expired lease raises."""
-        clock_now = now or self._clock()
-        expires_at = clock_now + timedelta(seconds=lease_seconds)
         async with self._session_factory() as session:
             result = await session.execute(
                 update(DurableJob)
@@ -428,27 +462,29 @@ class DurableJobQueue:
                     DurableJob.id == work.id,
                     DurableJob.status == DurableJobStatus.PROCESSING,
                     DurableJob.lease_owner == work.lease_owner,
-                    DurableJob.lease_expires_at > clock_now,
+                    DurableJob.lease_expires_at > due_reference(now),
                 )
-                .values(lease_expires_at=expires_at)
+                .values(lease_expires_at=lease_deadline(now, lease_seconds=lease_seconds))
+                .returning(DurableJob.lease_expires_at)
+                .execution_options(synchronize_session=False)
             )
-            result = cast(CursorResult[Any], result)
-            if result.rowcount != 1:
+            expires_at = result.scalar_one_or_none()
+            if expires_at is None:
                 await session.rollback()
                 raise LeaseLostError(work.id)
+            assert isinstance(expires_at, datetime)
             await session.commit()
         return expires_at
 
     async def complete(self, work: ClaimedWork, *, now: datetime | None = None) -> None:
         """Finish an owned job."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             result = await session.execute(
                 update(DurableJob)
                 .where(*self._owned(work))
                 .values(
                     status=DurableJobStatus.COMPLETED,
-                    completed_at=clock_now,
+                    completed_at=due_reference(now),
                     last_error_code=None,
                     lease_owner=None,
                     lease_expires_at=None,
@@ -507,17 +543,16 @@ class DurableJobQueue:
 
     async def sweep_expired(self, *, now: datetime | None = None) -> int:
         """Return expired ``processing`` jobs to ``pending``."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             result = await session.execute(
                 update(DurableJob)
                 .where(
                     DurableJob.status == DurableJobStatus.PROCESSING,
-                    DurableJob.lease_expires_at <= clock_now,
+                    DurableJob.lease_expires_at <= due_reference(now),
                 )
                 .values(
                     status=DurableJobStatus.PENDING,
-                    available_at=clock_now,
+                    available_at=due_reference(now),
                     lease_owner=None,
                     lease_expires_at=None,
                     last_error_code="lease_expired",
@@ -534,7 +569,6 @@ class DurableJobQueue:
         now: datetime | None = None,
     ) -> StatusCounts:
         """Return tenant-scoped status counts for the API read model."""
-        clock_now = now or self._clock()
         async with self._session_factory() as session:
             grouped = dict(
                 (
@@ -551,7 +585,7 @@ class DurableJobQueue:
                 .where(
                     DurableJob.tenant_id == tenant_id,
                     DurableJob.status == DurableJobStatus.PENDING,
-                    DurableJob.available_at <= clock_now,
+                    DurableJob.available_at <= due_reference(now),
                 )
             )
             expired = await session.scalar(
@@ -560,7 +594,7 @@ class DurableJobQueue:
                 .where(
                     DurableJob.tenant_id == tenant_id,
                     DurableJob.status == DurableJobStatus.PROCESSING,
-                    DurableJob.lease_expires_at <= clock_now,
+                    DurableJob.lease_expires_at <= due_reference(now),
                 )
             )
         return StatusCounts(

@@ -13,6 +13,7 @@ import backend.communication.models  # noqa: F401  (registers communication tabl
 import backend.identity.auth.models  # noqa: F401  (registers auth_session)
 import backend.identity.models  # noqa: F401  (registers models on Base.metadata)
 import backend.integrations.contacts.models  # noqa: F401  (registers crm_contact_record)
+import backend.integrations.email.connection.models  # noqa: F401  (registers email tables)
 import backend.integrations.highlevel.models  # noqa: F401  (registers highlevel_connection)
 import backend.leads.contacts.models  # noqa: F401  (registers contact, contact_identifier)
 import backend.leads.domain.models  # noqa: F401  (registers lead, source and activity events)

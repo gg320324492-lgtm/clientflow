@@ -1,17 +1,32 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Suspense } from "react";
 
-import { PlannedPage } from "@/components/planned-page";
+import { LoadingState } from "@/components/async-state";
+
+import { ActivityFeed } from "./activity-feed";
 
 export const metadata: Metadata = { title: "活动记录" };
 
+/**
+ * 活动记录（CF-076）。
+ *
+ * 筛选与游标来自 URL 查询串，因此静态骨架外使用 Suspense 边界；
+ * 所有数据请求在客户端完成，租户由服务端会话派生。
+ */
 export default function ActivityPage() {
   return (
-    <PlannedPage
-      title="活动记录"
-      summary="运行历史、步骤时间线、错误与重试预览。"
-      plannedBy="CF-076"
-      detail={<Link href="/activity/runs/demo-run">查看运行详情路由示例</Link>}
-    />
+    <section className="page page-activity">
+      <header className="page-header">
+        <p className="eyebrow">可观测性</p>
+        <h1>活动记录</h1>
+        <p className="page-summary">
+          查看运行历史、失败原因与重试资格预览。本页只读，不执行重试、取消或对账。
+        </p>
+      </header>
+
+      <Suspense fallback={<LoadingState label="正在加载运行记录…" />}>
+        <ActivityFeed />
+      </Suspense>
+    </section>
   );
 }

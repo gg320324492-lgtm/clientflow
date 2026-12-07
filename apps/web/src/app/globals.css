@@ -1281,3 +1281,522 @@ code {
   margin: 4px 0 0 !important;
   font-size: 0.82rem;
 }
+
+/* ---------- 活动记录（CF-076） ---------- */
+
+.page-activity,
+.page-run-detail {
+  max-width: 1120px;
+}
+
+.activity-meta {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.activity-run-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.activity-run-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.activity-run-row:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.activity-run-main {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.activity-run-id {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.activity-run-source {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.activity-run-times,
+.activity-run-meta {
+  display: flex;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.activity-run-times {
+  grid-column: 1;
+}
+
+.activity-run-meta {
+  grid-column: 1;
+}
+
+.activity-run-label {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.activity-run-open {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.badge-run {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.badge-run-running,
+.badge-run-waiting,
+.badge-run-waiting_for_review {
+  background: #e8eeff;
+  border-color: #c9d5f8;
+  color: var(--accent-strong);
+}
+
+.badge-run-queued {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.badge-run-succeeded {
+  background: #e5f4ea;
+  border-color: #c5e4d0;
+  color: var(--success);
+}
+
+.badge-run-retryable_failed {
+  background: var(--warning-surface);
+  border-color: var(--warning-border);
+  color: #7a4b00;
+}
+
+.badge-run-permanently_failed {
+  background: var(--danger-surface);
+  border-color: #f2c4c0;
+  color: var(--danger);
+}
+
+.badge-run-cancelled {
+  background: #efe9e9;
+  color: #6b4b47;
+}
+
+.activity-pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.activity-pager-end {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* 运行详情 */
+
+.run-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.run-back {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.run-detail-id {
+  overflow-wrap: anywhere;
+}
+
+.run-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+}
+
+.run-section h2 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.run-section h3 {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+}
+
+.run-definition-grid,
+.run-summary-grid,
+.run-operation-grid,
+.run-retry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+
+.run-definition-grid dt,
+.run-summary-grid dt,
+.run-operation-grid dt,
+.run-retry-grid dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.run-definition-grid dd,
+.run-summary-grid dd,
+.run-operation-grid dd,
+.run-retry-grid dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.run-summary-grid dd {
+  font-size: 0.88rem;
+}
+
+.run-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.run-safe-error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--danger-surface);
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.run-step-list,
+.run-operation-list,
+.run-retry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.run-step,
+.run-operation,
+.run-retry-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--surface-muted);
+}
+
+.run-step-head,
+.run-operation-head,
+.run-retry-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
+.run-step-type {
+  margin-left: 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.run-step-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.run-step-attempts {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.run-step-window,
+.run-attempt-window {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.run-attempt-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run-attempt-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.run-attempt-state {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.badge-step,
+.badge-operation {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.badge-step-running,
+.badge-step-waiting,
+.badge-step-pending,
+.badge-operation-submitted,
+.badge-operation-reconciling {
+  background: #e8eeff;
+  border-color: #c9d5f8;
+  color: var(--accent-strong);
+}
+
+.badge-step-succeeded,
+.badge-operation-confirmed {
+  background: #e5f4ea;
+  border-color: #c5e4d0;
+  color: var(--success);
+}
+
+.badge-step-retryable_failed,
+.badge-step-needs_review,
+.badge-operation-retryable_failed,
+.badge-operation-needs_review {
+  background: var(--warning-surface);
+  border-color: var(--warning-border);
+  color: #7a4b00;
+}
+
+.badge-step-permanently_failed,
+.badge-operation-permanently_failed {
+  background: var(--danger-surface);
+  border-color: #f2c4c0;
+  color: var(--danger);
+}
+
+.badge-operation-outcome_unknown {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.run-operation-id {
+  margin-left: 8px;
+  font-size: 0.75rem;
+}
+
+.run-operation-unknown {
+  border-color: var(--danger);
+  background: var(--danger-surface);
+}
+
+.run-outcome-unknown {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.run-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.run-timeline-item {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.run-timeline-item:last-child {
+  border-bottom: 0;
+}
+
+.run-timeline-item time {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.run-timeline-body p {
+  margin: 4px 0 0;
+}
+
+.run-timeline-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.run-timeline-actor,
+.run-timeline-state {
+  color: var(--text-muted);
+}
+
+/* 重试预览：始终只读 */
+
+.run-retry {
+  border-color: var(--warning-border);
+}
+
+.run-retry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.run-retry-head h2 {
+  margin: 0;
+}
+
+.run-retry-note {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.run-retry-result {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.run-retry-item-safe {
+  border-color: #c5e4d0;
+  background: #f4fbf6;
+}
+
+.run-retry-item-blocked {
+  border-color: var(--warning-border);
+  background: var(--warning-surface);
+}
+
+.run-retry-grid {
+  margin-top: 10px;
+}
+
+.run-retry-operation {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
+
+.run-retry-detail {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.run-retry-action {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.run-retry-action button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.run-retry-safe {
+  margin: 0;
+  color: var(--success);
+  font-size: 0.82rem;
+}
+
+.run-retry-blocked {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+
+.run-retry-denied {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 720px) {
+  .activity-run-row {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-run-open {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .run-timeline-item {
+    grid-template-columns: 1fr;
+  }
+}

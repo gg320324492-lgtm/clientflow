@@ -28,6 +28,7 @@ class Permission(StrEnum):
     TEAM_READ = "team:read"
     INTEGRATION_READ = "integration:read"
     WORKFLOW_READ = "workflow:read"
+    COMMUNICATION_READ = "communication:read"
 
     # Operator：处理线索、评审与可重试操作
     LEAD_WRITE = "lead:write"
@@ -48,6 +49,7 @@ class Permission(StrEnum):
     # Owner：工作区级、发布与治理能力
     WORKFLOW_PUBLISH = "workflow:publish"
     POLICY_MANAGE = "policy:manage"
+    COMMUNICATION_POLICY_MANAGE = "communication:policy_manage"
     WORKSPACE_MANAGE = "workspace:manage"
     WORKSPACE_TRANSFER_OWNERSHIP = "workspace:transfer_ownership"
     WORKSPACE_DELETE = "workspace:delete"
@@ -64,6 +66,7 @@ READ_ONLY_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.TEAM_READ,
         Permission.INTEGRATION_READ,
         Permission.WORKFLOW_READ,
+        Permission.COMMUNICATION_READ,
     }
 )
 
@@ -93,6 +96,7 @@ OWNER_PERMISSIONS: frozenset[Permission] = ADMIN_PERMISSIONS | frozenset(
     {
         Permission.WORKFLOW_PUBLISH,
         Permission.POLICY_MANAGE,
+        Permission.COMMUNICATION_POLICY_MANAGE,
         Permission.WORKSPACE_MANAGE,
         Permission.WORKSPACE_TRANSFER_OWNERSHIP,
         Permission.WORKSPACE_DELETE,

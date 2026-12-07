@@ -32,6 +32,7 @@ READ_ONLY = frozenset(
         Permission.TEAM_READ,
         Permission.INTEGRATION_READ,
         Permission.WORKFLOW_READ,
+        Permission.COMMUNICATION_READ,
     }
 )
 OPERATOR_EXTRA = frozenset(
@@ -58,6 +59,7 @@ OWNER_EXTRA = frozenset(
     {
         Permission.WORKFLOW_PUBLISH,
         Permission.POLICY_MANAGE,
+        Permission.COMMUNICATION_POLICY_MANAGE,
         Permission.WORKSPACE_MANAGE,
         Permission.WORKSPACE_TRANSFER_OWNERSHIP,
         Permission.WORKSPACE_DELETE,

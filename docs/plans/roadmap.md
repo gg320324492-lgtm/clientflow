@@ -4,13 +4,13 @@
 - **Date:** 2026-12-06
 - **Source of truth:** `docs/specs/v0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md`
 - **Structure rules:** [`docs/engineering/repository-structure.md`](../engineering/repository-structure.md)
-- **Authorization:** M1, M2, M3a and M4 merged 2026-12-06. M3b and M5–M9 remain blocked behind their milestone gates; M4's clock-source defect (M4-C1) was fixed in CF-123.
+- **Authorization:** M1, M2, M3a, M4, M3b and M5 merged 2026-12-06/07. M6–M9 remain blocked behind their milestone gates.
 
 > This roadmap adds one thing the normative roadmap does not: **which directory levels appear at which milestone**. It does not change milestone scope, ordering or gates.
 
 ## 1. Rules that govern the roadmap
 
-1. **Milestone gates.** Phase 1 Exit approved 2026-12-06; M1, M2, M3a and M4 merged (OD-20). M3b, M5–M9 remain blocked behind their own milestone gates; M4-C1 (clock-source fix) is closed.
+1. **Milestone gates.** Phase 1 Exit approved 2026-12-06; M1, M2, M3a, M4, M3b and M5 merged. M6–M9 remain blocked behind their own milestone gates; M4-C1 (clock-source fix) is closed.
 2. **M3b must not precede M4.** CRM writes require the operation ledger and reconciliation — both now merged, but they run on the same lease/claim path that M4-C1 fixes.
 3. **One vertical slice at a time.** Do not build a broad shell to "prepare" later milestones.
 4. **Directories appear with their first real file**, never as empty scaffolding.
@@ -27,7 +27,7 @@
 | **M3a** | CRM feasibility & contract | CF-030…CF-032 | `backend/integrations/{contracts,highlevel}` (L3) | Provider-neutral contract; PIT feasibility evidence; encrypted PIT connection storage; **no unattended writes** | **Done** |
 | **M4** | Workflow runtime & operation ledger | CF-034, CF-040…CF-045, CF-110, CF-113 | `apps/scheduler` (L2), `backend/workflows/{definitions,runtime,nodes}` (L3) | State-machine and crash-recovery tests; operation ledger; `outcome_unknown` reconciliation; pause semantics | **Merged — CF-113 blocked by CF-064** |
 | **M3b** | Safe CRM writes | CF-033, CF-109 | no new L2; `backend/integrations/highlevel` write paths (L3) | Upsert + field mapping verified in sandbox; external record mapping; ledger used for every write | **Done — CF-033 and CF-109 merged (2026-12-07)** |
-| **M5** | AI qualification | CF-050…CF-056, CF-117 | `backend/leads/{qualification,review}` (L3), `evals/{datasets,reports}` (L2) | Schema-valid ≥99%, grounding ≥98%, false-qualified ≤2%, review recall ≥95%; prompt-injection suite; versioned datasets | **In progress — CF-050…CF-056 merged; CF-117 open** |
+| **M5** | AI qualification | CF-050…CF-056, CF-117 | `backend/leads/{qualification,review}` (L3), `evals/{datasets,reports}` (L2) | Schema-valid ≥99%, grounding ≥98%, false-qualified ≤2%, review recall ≥95%; prompt-injection suite; versioned datasets | **Done — all issues merged (2026-12-07)** |
 | **M6** | Safe communication | CF-060…CF-065, CF-107, CF-108, CF-118 | `backend/communication/{policy,delivery}` (L3), `backend/integrations/email` (L3) | Permission evidence append-only; suppression at send time; provider webhook/unsubscribe; race tests; legal decisions | Blocked |
 | **M7** | P0 product UI | CF-070…CF-077, CF-106 | `apps/web` (L2), `packages/api-client` (L2), `tests/e2e` (L2) | Dashboard/inbox/detail/review/automations/activity/integrations usable against stable APIs | Blocked |
 | **M8** | Assistant & limited editor | CF-080…CF-092, CF-111, CF-112 | `backend/agent/{conversation,tools,actions}` (L3), web editor routes | Allowlisted tools only; durable single-use proposals; typed node graph; red-team suite | Blocked |

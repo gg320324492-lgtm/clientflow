@@ -17,15 +17,19 @@ export interface IntegrationErrorView {
 }
 
 /**
- * 把集成页的错误翻译成中文提示（CF-077）。
+ * 把服务端错误翻译成中文提示（CF-077；CF-075 复用同一约定）。
  *
  * 403 永远不会被吞掉：无论来自列表加载还是写操作，都返回「没有权限」提示。
  * 前端的权限过滤只是体验优化，真正的拒绝由服务端 403 决定，这里负责把它
  * 如实渲染出来。返回 ``null`` 只表示没有错误需要展示。
+ *
+ * ``subject`` 只替换加载语境下「无权查看……」里的对象名（默认「集成设置」，
+ * 自动化状态页传「自动化状态」），分类、标题与下一步保持同一套。
  */
 export function describeIntegrationError(
   error: unknown,
   context: IntegrationErrorContext,
+  subject = "集成设置",
 ): IntegrationErrorView | null {
   if (error === null || error === undefined) {
     return null;
@@ -38,7 +42,7 @@ export function describeIntegrationError(
       message:
         context === "action"
           ? "当前工作区角色无权执行此操作，请联系管理员调整权限。"
-          : "当前工作区角色无权查看集成设置，请联系管理员调整权限。",
+          : `当前工作区角色无权查看${subject}，请联系管理员调整权限。`,
       nextStep: "contact-admin",
     };
   }
@@ -67,12 +71,19 @@ export interface IntegrationErrorNoticeProps {
   error: unknown;
   /** ``load`` 用于列表加载，``action`` 用于写操作；两者的 403 文案不同。 */
   context: IntegrationErrorContext;
+  /** 加载语境下「无权查看……」的对象名，默认「集成设置」。 */
+  subject?: string;
   onRetry?: () => void;
 }
 
 /** 行内错误提示（``role="alert"``），用于写操作与局部加载失败。 */
-export function IntegrationErrorNotice({ error, context, onRetry }: IntegrationErrorNoticeProps) {
-  const view = describeIntegrationError(error, context);
+export function IntegrationErrorNotice({
+  error,
+  context,
+  subject,
+  onRetry,
+}: IntegrationErrorNoticeProps) {
+  const view = describeIntegrationError(error, context, subject);
   if (!view) {
     return null;
   }
@@ -96,12 +107,14 @@ export function IntegrationErrorNotice({ error, context, onRetry }: IntegrationE
 
 export interface IntegrationLoadErrorProps {
   error: unknown;
+  /** 加载语境下「无权查看……」的对象名，默认「集成设置」。 */
+  subject?: string;
   onRetry?: () => void;
 }
 
 /** 整块加载失败，复用既有 ``ErrorState`` 的错误模式。 */
-export function IntegrationLoadError({ error, onRetry }: IntegrationLoadErrorProps) {
-  const view = describeIntegrationError(error, "load");
+export function IntegrationLoadError({ error, subject, onRetry }: IntegrationLoadErrorProps) {
+  const view = describeIntegrationError(error, "load", subject);
   if (!view) {
     return null;
   }

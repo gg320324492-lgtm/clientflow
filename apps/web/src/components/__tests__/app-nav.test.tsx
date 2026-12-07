@@ -24,6 +24,7 @@ describe("AppNav", () => {
       "线索收件箱",
       "复核队列",
       "活动记录",
+      "自动化",
       "设置",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -31,6 +32,7 @@ describe("AppNav", () => {
       "/leads",
       "/reviews",
       "/activity",
+      "/automations",
       "/settings",
     ]);
   });
@@ -51,6 +53,7 @@ describe("AppNav", () => {
     expect(screen.getByRole("link", { name: "线索收件箱" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "复核队列" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "活动记录" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "自动化" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "设置" })).not.toBeInTheDocument();
   });
 
@@ -66,9 +69,20 @@ describe("AppNav", () => {
     expect(screen.queryByRole("link", { name: "设置" })).not.toBeInTheDocument();
   });
 
-  it("不渲染自动化状态入口", () => {
-    render(<AppNav permissions={READ_PERMISSIONS} pathname="/" />);
+  it("自动化入口按 workflow:read 过滤", () => {
+    const { unmount } = render(
+      <AppNav permissions={["workflow:read"]} pathname="/automations" />,
+    );
 
-    expect(screen.queryByText(/自动化/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "自动化" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "活动记录" })).not.toHaveAttribute("aria-current");
+    unmount();
+
+    render(<AppNav permissions={["workflow:manage"]} pathname="/automations" />);
+
+    expect(screen.queryByRole("link", { name: "自动化" })).not.toBeInTheDocument();
   });
 });

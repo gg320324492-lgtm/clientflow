@@ -24,6 +24,8 @@ import type {
   EmailConnectionTestResponse,
   EmailSender,
   EmailSenderVerifyResponse,
+  EmergencyPauseRequest,
+  EmergencyPauseState,
   FieldMappingProfile,
   FieldMappingQuery,
   HighLevelCapabilities,
@@ -51,6 +53,9 @@ import type {
   RotateHighLevelConnectionRequest,
   RunActivityDetail,
   TenantContext,
+  WorkflowDefinitionDetail,
+  WorkflowDefinitionSummary,
+  WorkflowListQuery,
 } from "./types";
 
 export const DEFAULT_CSRF_COOKIE_NAME = "cf_csrf";
@@ -201,6 +206,20 @@ export interface ApiClient {
   getFieldMappings(query?: FieldMappingQuery): Promise<FieldMappingProfile>;
   /** 指定版本的 CRM 字段映射配置（只读）。 */
   getFieldMappingVersion(version: string): Promise<FieldMappingProfile>;
+  /** 自动化定义列表（CF-075）；读模型不含图快照。 */
+  listWorkflows(query?: WorkflowListQuery): Promise<WorkflowDefinitionSummary[]>;
+  /** 单个自动化定义、版本历史与活动版本（CF-075）。 */
+  getWorkflow(workflowId: string): Promise<WorkflowDefinitionDetail>;
+  /** 暂停一条自动化：只阻断新触发，进行中的运行继续（CF-075）。 */
+  pauseWorkflow(workflowId: string): Promise<WorkflowDefinitionSummary>;
+  /** 恢复一条已暂停的自动化（CF-075）。 */
+  resumeWorkflow(workflowId: string): Promise<WorkflowDefinitionSummary>;
+  /** 工作区紧急出站暂停的当前状态；仅 Owner/Admin（CF-075）。 */
+  getEmergencyOutboundPause(): Promise<EmergencyPauseState>;
+  /** 发起紧急出站暂停：阻断新的 provider 提交，不撤回已提交请求（CF-075）。 */
+  pauseOutbound(request: EmergencyPauseRequest): Promise<EmergencyPauseState>;
+  /** 恢复新的 provider 提交（CF-075）。 */
+  resumeOutbound(reason?: string): Promise<EmergencyPauseState>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -335,6 +354,55 @@ export function buildRunActivityPath(runId: string): string {
 /** ``POST /api/v1/runs/{run_id}/retry-preview`` 的路径（只读）。 */
 export function buildRetryPreviewPath(runId: string): string {
   return `/api/v1/runs/${encodeURIComponent(runId)}/retry-preview`;
+}
+
+/*
+ * 自动化状态与紧急出站暂停路径（CF-075）。
+ *
+ * 常量与后端路由逐字一致（apps/api/routers/workflows.py、outbound_pause.py）；
+ * 路径参数一律做百分号编码。两组路径互不相干：自动化暂停是单条定义的
+ * ``/{workflow_id}/pause``，紧急出站暂停是工作区级的
+ * ``/api/v1/settings/outbound/emergency-pause``。
+ */
+const WORKFLOWS_PREFIX = "/api/v1/workflows";
+const OUTBOUND_SETTINGS_PREFIX = "/api/v1/settings/outbound";
+
+/**
+ * ``GET /api/v1/workflows`` 的查询串。
+ *
+ * 只发送后端声明过的 ``status`` 与 ``limit``；空值不发送。没有 ``tenant_id``。
+ */
+export function buildWorkflowsPath(query: WorkflowListQuery = {}): string {
+  return withQuery(WORKFLOWS_PREFIX, query, ["status", "limit"]);
+}
+
+/** ``GET /api/v1/workflows/{workflow_id}`` 的路径。 */
+export function buildWorkflowPath(workflowId: string): string {
+  return `${WORKFLOWS_PREFIX}/${encodeURIComponent(workflowId)}`;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/pause`` 的路径。 */
+export function buildWorkflowPausePath(workflowId: string): string {
+  return `${buildWorkflowPath(workflowId)}/pause`;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/resume`` 的路径。 */
+export function buildWorkflowResumePath(workflowId: string): string {
+  return `${buildWorkflowPath(workflowId)}/resume`;
+}
+
+/** ``GET``/``POST``/``DELETE /api/v1/settings/outbound/emergency-pause`` 的路径。 */
+export function buildEmergencyOutboundPausePath(): string {
+  return `${OUTBOUND_SETTINGS_PREFIX}/emergency-pause`;
+}
+
+/**
+ * ``DELETE /api/v1/settings/outbound/emergency-pause`` 的路径。
+ *
+ * 恢复时后端接受可选的 ``reason`` 查询参数（进入审计记录）。
+ */
+export function buildEmergencyOutboundResumePath(reason?: string): string {
+  return withQuery(buildEmergencyOutboundPausePath(), { reason }, ["reason"]);
 }
 
 /*
@@ -672,6 +740,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<FieldMappingProfile>(buildFieldMappingsPath(query)),
     getFieldMappingVersion: (version) =>
       request<FieldMappingProfile>(buildFieldMappingVersionPath(version)),
+    listWorkflows: (query = {}) =>
+      request<WorkflowDefinitionSummary[]>(buildWorkflowsPath(query)),
+    getWorkflow: (workflowId) =>
+      request<WorkflowDefinitionDetail>(buildWorkflowPath(workflowId)),
+    pauseWorkflow: (workflowId) =>
+      request<WorkflowDefinitionSummary>(buildWorkflowPausePath(workflowId), {
+        method: "POST",
+      }),
+    resumeWorkflow: (workflowId) =>
+      request<WorkflowDefinitionSummary>(buildWorkflowResumePath(workflowId), {
+        method: "POST",
+      }),
+    getEmergencyOutboundPause: () =>
+      request<EmergencyPauseState>(buildEmergencyOutboundPausePath()),
+    pauseOutbound: (body) =>
+      request<EmergencyPauseState>(buildEmergencyOutboundPausePath(), {
+        method: "POST",
+        body,
+      }),
+    resumeOutbound: (reason) =>
+      request<EmergencyPauseState>(buildEmergencyOutboundResumePath(reason), {
+        method: "DELETE",
+      }),
     logout: async () => {
       await request<void>("/auth/logout", { method: "POST" });
     },

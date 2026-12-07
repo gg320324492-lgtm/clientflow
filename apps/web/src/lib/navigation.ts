@@ -3,10 +3,11 @@ import type { MembershipRole } from "@clientflow/api-client";
 /**
  * 导航项只包含 API 已在 ``main`` 上提供的页面。
  *
- * CF-077（集成与设置）依赖的 M6 接口已合并，因此加入「设置」入口；它的内容
- * 全部由 ``integration:read`` 保护的后端端点提供，导航也用同一权限过滤。
- * CF-075（自动化状态）仍被 CF-113 阻塞，按
- * docs/decisions/DECISION-20261207-01-m7-scope.md 不创建入口，也不创建占位页。
+ * CF-077（集成与设置）的内容全部由 ``integration:read`` 保护的后端端点提供，
+ * 导航也用同一权限过滤。CF-075（自动化状态）依赖的 CF-113 已合并，因此加入
+ * 「自动化」入口；它的列表、详情与最近一次运行都由 ``workflow:read`` 保护，
+ * 导航用同一权限过滤。写操作（自动化暂停 ``workflow:manage``、紧急出站暂停
+ * ``settings:manage``）不是导航权限，页面内各自判断。
  */
 export interface NavItem {
   href: string;
@@ -38,6 +39,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: "/activity",
     label: "活动记录",
     description: "运行历史、步骤时间线与错误",
+    permission: "workflow:read",
+  },
+  {
+    href: "/automations",
+    label: "自动化",
+    description: "预置自动化、状态、最近一次运行与安全设置",
     permission: "workflow:read",
   },
   {

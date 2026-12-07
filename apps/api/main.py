@@ -18,6 +18,7 @@ from apps.api.routers import (
     leads,
     onboarding,
     operations,
+    review_queue,
     run_control,
     runs,
     runtime,
@@ -154,6 +155,7 @@ def create_app(
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
     app.include_router(crm_mappings.router)
+    app.include_router(review_queue.router)
     app.include_router(operations.router)
     app.include_router(workflows.router)
     app.include_router(runs.router)

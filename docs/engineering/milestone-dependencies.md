@@ -11,7 +11,7 @@
 | M5 | AI Qualification | Extraction, deterministic rules, human review, evaluation | M2 + M4 | **Done — all issues merged (2026-12-07)** |
 | M6 | Safe Communication | Permission evidence, suppression, provider webhooks, unsubscribe, send-time gate | M2 + M4 + provider/legal decisions | **Complete 2026-12-07**; real sending still gated by DECISION-20261207-02 §9 |
 | M7 | P0 Product UI | Dashboard, inbox, detail, review, activity, integrations | Stable APIs from M1–M6 | **Complete 2026-12-07** — all eight cards merged (CF-075 was last, PR #207) |
-| M8 | Assistant & Limited Workflow Editor | Safe proposals, allowlist, typed nodes | M4 + M7 | **In progress 2026-12-08** (DECISION-20261208-01); CF-080 (#209) and CF-081 (#211) merged |
+| M8 | Assistant & Limited Workflow Editor | Safe proposals, allowlist, typed nodes | M4 + M7 | **In progress 2026-12-08** (DECISION-20261208-01); CF-080 (#209), CF-081 (#211), CF-083 (#213) merged |
 | M9 | Pilot Release | Deployment, monitoring, restore, support, controlled pilot | M3b + M5 + M6 + M7 + owner approval | Blocked |
 
 ## Critical ordering rule

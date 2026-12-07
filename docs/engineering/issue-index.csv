@@ -47,7 +47,7 @@ CF-077,45,https://github.com/gg320324492-lgtm/clientflow/issues/45,Integrations 
 CF-080,46,https://github.com/gg320324492-lgtm/clientflow/issues/46,Read-only Assistant queries,E08,M8,P1,completed,
 CF-081,47,https://github.com/gg320324492-lgtm/clientflow/issues/47,Typed Assistant action proposals,E08,M8,P1,completed,
 CF-082,48,https://github.com/gg320324492-lgtm/clientflow/issues/48,Confirmation and action audit,E08,M8,P1,ready,
-CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red-team and evaluation,E08,M8,P1,ready,
+CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red-team and evaluation,E08,M8,P1,completed,
 CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,blocked,"M4, M7"
 CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow editor UI,E09,M8,P1,blocked,"CF-090, CF-111"
 CF-092,52,https://github.com/gg320324492-lgtm/clientflow/issues/52,"Validate, test, publish and rollback",E09,M8,P1,blocked,CF-091

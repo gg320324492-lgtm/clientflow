@@ -57,5 +57,6 @@ markers = [
     "tenant: tenant-isolation checks",
     "authorization: role and object authorization checks",
     "reliability: fault-injection and resilience checks",
+    "redteam: deterministic prompt-injection red-team suite (CF-056)",
 ]
 pythonpath = ["."]

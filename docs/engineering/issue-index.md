@@ -44,8 +44,8 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-061 | [#33](https://github.com/gg320324492-lgtm/clientflow/issues/33) | E06 | M6 | P0 | completed | —
 | CF-062 | [#34](https://github.com/gg320324492-lgtm/clientflow/issues/34) | E06 | M6 | P0 | completed | —
 | CF-063 | [#35](https://github.com/gg320324492-lgtm/clientflow/issues/35) | E06 | M6 | P0 | completed | —
-| CF-064 | [#36](https://github.com/gg320324492-lgtm/clientflow/issues/36) | E06 | M6 | P0 | ready | —
-| CF-065 | [#37](https://github.com/gg320324492-lgtm/clientflow/issues/37) | E06 | M6 | P0 | blocked | CF-063, CF-064 |
+| CF-064 | [#36](https://github.com/gg320324492-lgtm/clientflow/issues/36) | E06 | M6 | P0 | completed | —
+| CF-065 | [#37](https://github.com/gg320324492-lgtm/clientflow/issues/37) | E06 | M6 | P0 | ready | — |
 | CF-070 | [#38](https://github.com/gg320324492-lgtm/clientflow/issues/38) | E07 | M7 | P0 | completed | — |
 | CF-071 | [#39](https://github.com/gg320324492-lgtm/clientflow/issues/39) | E07 | M7 | P0 | completed | —
 | CF-072 | [#40](https://github.com/gg320324492-lgtm/clientflow/issues/40) | E07 | M7 | P0 | completed | —
@@ -80,7 +80,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-115 | [#68](https://github.com/gg320324492-lgtm/clientflow/issues/68) | E06 | M6 | P2 | blocked | P2 approval |
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | completed | — |
-| CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | ready | CF-062 |
+| CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | completed | — |
 | CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | completed | CF-021, CF-022 |
 | CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
 | CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | completed | — |

@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
+**Latest approval:** M7 scope decided on 2026-12-07 (CF-075/CF-077 out of navigation, mock login page) — see [`DECISION-20261207-01`](DECISION-20261207-01-m7-scope.md). OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
 
 ## Open decisions (blocking future milestones)
 

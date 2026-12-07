@@ -98,6 +98,116 @@ export interface LeadInboxQuery {
   limit?: number;
 }
 
+/** 线索详情中的线索本体（CF-073），字段与后端 ``LeadDetailLead`` 对齐。 */
+export interface LeadDetailLead {
+  id: string;
+  source: string;
+  source_external_id: string | null;
+  message_summary: string | null;
+  lifecycle_state: string;
+  qualification_state: QualificationState;
+  assigned_membership_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 线索详情中的联系人摘要。 */
+export interface LeadContact {
+  id: string;
+  display_name: string;
+  company: string | null;
+}
+
+/** 最新一次不可变抽取结果（``latest_extraction``）。 */
+export interface LeadExtraction {
+  id: string;
+  version: number;
+  request_id: string;
+  provider: string;
+  model_id: string;
+  prompt_version: string;
+  schema_version: string;
+  summary_strategy_version: string;
+  extraction: Record<string, unknown>;
+  summary: string;
+  latency_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  created_at: string;
+}
+
+/** 最新一次自动路由判定（``latest_routing``）。 */
+export interface LeadRoutingDecision {
+  id: string;
+  extraction_result_id: string;
+  policy_version: string;
+  routing_version: string;
+  outcome: string;
+  reasons: Array<Record<string, unknown>>;
+  created_at: string;
+}
+
+/** 最新一次人工复核（``latest_review``），存在时覆盖自动路由。 */
+export interface LeadReview {
+  id: string;
+  routing_decision_id: string;
+  actor_membership_id: string;
+  original_outcome: string;
+  outcome: string;
+  reason: string;
+  created_at: string;
+}
+
+/** 与该线索关联的最新一次外部 CRM 写入（``crm_write``）。 */
+export interface LeadCrmWrite {
+  id: string;
+  provider: string;
+  operation_type: string;
+  state: string;
+  attempt_count: number;
+  last_error_code: string | null;
+  last_error_class: string | null;
+  external_id: string | null;
+  created_at: string;
+  updated_at: string;
+  submitted_at: string | null;
+}
+
+/** ``GET /api/v1/leads/{lead_id}`` 响应；可选区块可能为 ``null``。 */
+export interface LeadDetailResponse {
+  lead: LeadDetailLead;
+  contact: LeadContact;
+  latest_extraction: LeadExtraction | null;
+  latest_routing: LeadRoutingDecision | null;
+  latest_review: LeadReview | null;
+  crm_write: LeadCrmWrite | null;
+}
+
+/** 活动时间线上的一个只追加事件。 */
+export interface LeadActivityEvent {
+  id: string;
+  activity_type: string;
+  actor_type: string;
+  actor_id: string | null;
+  summary: string | null;
+  payload_metadata: Record<string, unknown> | null;
+  occurred_at: string;
+}
+
+/** ``GET /api/v1/leads/{lead_id}/activity`` 的一页事件。 */
+export interface LeadActivityResponse {
+  lead_id: string;
+  events: LeadActivityEvent[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+/** 活动时间线查询；游标由服务端签发，客户端原样回传。 */
+export interface LeadActivityQuery {
+  cursor?: string;
+  limit?: number;
+}
+
 /**
  * RFC 9457 problem-details 响应体。
  *

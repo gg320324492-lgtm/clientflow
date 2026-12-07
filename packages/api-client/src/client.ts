@@ -11,6 +11,9 @@
  */
 
 import type {
+  LeadActivityQuery,
+  LeadActivityResponse,
+  LeadDetailResponse,
   LeadInboxQuery,
   LeadInboxResponse,
   MeResponse,
@@ -86,6 +89,13 @@ export interface ApiClient {
   getPermissions(): Promise<PermissionsResponse>;
   /** 线索收件箱一页（CF-072）；游标分页与排序均由服务端决定。 */
   listLeads(query?: LeadInboxQuery): Promise<LeadInboxResponse>;
+  /** 单条线索详情及其最新资格上下文（CF-073）。 */
+  getLead(leadId: string): Promise<LeadDetailResponse>;
+  /** 单条线索的活动时间线一页（CF-073）。 */
+  listLeadActivity(
+    leadId: string,
+    query?: LeadActivityQuery,
+  ): Promise<LeadActivityResponse>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -117,6 +127,28 @@ export function buildLeadInboxPath(query: LeadInboxQuery = {}): string {
   }
   const suffix = search.toString();
   return suffix ? `/api/v1/leads?${suffix}` : "/api/v1/leads";
+}
+
+/** ``GET /api/v1/leads/{lead_id}`` 的路径。 */
+export function buildLeadDetailPath(leadId: string): string {
+  return `/api/v1/leads/${encodeURIComponent(leadId)}`;
+}
+
+/** ``GET /api/v1/leads/{lead_id}/activity`` 的路径与查询串。 */
+export function buildLeadActivityPath(
+  leadId: string,
+  query: LeadActivityQuery = {},
+): string {
+  const path = `${buildLeadDetailPath(leadId)}/activity`;
+  const search = new URLSearchParams();
+  if (query.cursor) {
+    search.set("cursor", query.cursor);
+  }
+  if (query.limit !== undefined && query.limit !== null) {
+    search.set("limit", String(query.limit));
+  }
+  const suffix = search.toString();
+  return suffix ? `${path}?${suffix}` : path;
 }
 
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
@@ -235,6 +267,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getTenantContext: () => request<TenantContext>("/auth/tenant"),
     getPermissions: () => request<PermissionsResponse>("/auth/permissions"),
     listLeads: (query = {}) => request<LeadInboxResponse>(buildLeadInboxPath(query)),
+    getLead: (leadId) => request<LeadDetailResponse>(buildLeadDetailPath(leadId)),
+    listLeadActivity: (leadId, query = {}) =>
+      request<LeadActivityResponse>(buildLeadActivityPath(leadId, query)),
     logout: async () => {
       await request<void>("/auth/logout", { method: "POST" });
     },

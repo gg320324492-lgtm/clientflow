@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
+    action_proposals,
     activity,
     assistant,
     auth,
@@ -35,6 +36,7 @@ from apps.api.routers import (
     workflows,
 )
 from apps.api.settings import Settings
+from backend.agent.actions.audit import InMemoryActionProposalAuditLog
 from backend.agent.audit import InMemoryAgentAuditLog
 from backend.agent.ports import DisabledAssistantProvider
 from backend.identity.auth.contracts import IdentityProviderPort
@@ -110,6 +112,8 @@ def create_app(
     # The read-only assistant fails closed until a provider adapter is wired.
     app.state.assistant_provider = DisabledAssistantProvider()
     app.state.assistant_audit = InMemoryAgentAuditLog()
+    # CF-081 proposals are audited in memory until a durable sink is wired.
+    app.state.action_proposal_audit = InMemoryActionProposalAuditLog()
     app.state.identity_provider = provider
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box
@@ -190,6 +194,7 @@ def create_app(
     app.include_router(run_control.router)
     app.include_router(activity.router)
     app.include_router(assistant.router)
+    app.include_router(action_proposals.router)
     app.include_router(runtime.router)
     app.include_router(onboarding.router)
     app.include_router(overview.router)

@@ -1,0 +1,6 @@
+# ClientFlow 前端工作区（CF-070）
+# 层级规则见 docs/engineering/repository-structure.md：
+#   apps/web 为 L2，packages/* 为 L2。
+packages:
+  - "apps/web"
+  - "packages/*"

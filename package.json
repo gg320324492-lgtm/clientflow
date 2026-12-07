@@ -1,0 +1,17 @@
+{
+  "name": "clientflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ClientFlow 工作区根配置：前端应用与共享包统一由 pnpm 管理。",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @clientflow/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

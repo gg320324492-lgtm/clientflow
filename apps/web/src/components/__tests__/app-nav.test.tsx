@@ -1,0 +1,60 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { AppNav } from "@/components/app-nav";
+
+const READ_PERMISSIONS = [
+  "workspace:read",
+  "dashboard:read",
+  "lead:read",
+  "review:read",
+  "workflow:read",
+];
+
+describe("AppNav", () => {
+  it("渲染已批准的导航项及正确链接", () => {
+    render(<AppNav permissions={READ_PERMISSIONS} pathname="/leads" />);
+
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const links = within(nav).getAllByRole("link");
+
+    expect(links.map((link) => link.textContent)).toEqual([
+      "总览",
+      "线索收件箱",
+      "复核队列",
+      "活动记录",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/",
+      "/leads",
+      "/reviews",
+      "/activity",
+    ]);
+  });
+
+  it("标出当前页面", () => {
+    render(<AppNav permissions={READ_PERMISSIONS} pathname="/leads/abc" />);
+
+    expect(screen.getByRole("link", { name: "线索收件箱" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "总览" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("没有权限的角色看不到对应入口", () => {
+    render(<AppNav permissions={["lead:read"]} pathname="/leads" />);
+
+    expect(screen.getByRole("link", { name: "线索收件箱" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "复核队列" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "活动记录" })).not.toBeInTheDocument();
+  });
+
+  it("不渲染自动化状态与集成设置入口", () => {
+    render(<AppNav permissions={READ_PERMISSIONS} pathname="/" />);
+
+    expect(screen.queryByText(/自动化/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/集成/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/设置/)).not.toBeInTheDocument();
+  });
+});

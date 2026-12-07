@@ -45,6 +45,7 @@ class Permission(StrEnum):
     CREDENTIAL_MANAGE = "credential:manage"
     WORKFLOW_MANAGE = "workflow:manage"
     OPERATION_RECONCILE = "operation:reconcile"
+    COMMUNICATION_MANAGE = "communication:manage"
 
     # Owner：工作区级、发布与治理能力
     WORKFLOW_PUBLISH = "workflow:publish"
@@ -89,6 +90,7 @@ ADMIN_PERMISSIONS: frozenset[Permission] = OPERATOR_PERMISSIONS | frozenset(
         Permission.CREDENTIAL_MANAGE,
         Permission.WORKFLOW_MANAGE,
         Permission.OPERATION_RECONCILE,
+        Permission.COMMUNICATION_MANAGE,
     }
 )
 

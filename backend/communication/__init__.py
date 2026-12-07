@@ -37,8 +37,10 @@ from backend.communication.service import (
     PolicyVersionConflictError,
     append_permission_evidence,
     append_policy_version,
+    find_permission_evidence_conflict,
     load_active_policy_version,
     load_jurisdiction_rules,
+    load_permission_evidence,
 )
 
 __all__ = [
@@ -64,6 +66,8 @@ __all__ = [
     "append_policy_version",
     "canonical_rules_hash",
     "evaluate_send_permission",
+    "find_permission_evidence_conflict",
     "load_active_policy_version",
     "load_jurisdiction_rules",
+    "load_permission_evidence",
 ]

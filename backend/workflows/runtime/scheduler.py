@@ -25,6 +25,7 @@ from uuid import UUID
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.shared.database.clock import Timestamp, due_reference
 from backend.workflows.runtime.dispatcher import DurableJobQueue
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.leasing import utc_now
@@ -62,7 +63,7 @@ class _DueJob:
     correlation_id: str | None = None
     request_id: str | None = None
 
-    async def enqueue(self, jobs: DurableJobQueue, available_at: datetime) -> None:
+    async def enqueue(self, jobs: DurableJobQueue, available_at: Timestamp) -> None:
         await jobs.enqueue(
             tenant_id=self.tenant_id,
             job_type=self.job_type,
@@ -99,17 +100,23 @@ class DueJobScheduler:
     ) -> None:
         self._session_factory = session_factory
         self._jobs = jobs
+        # Retained for API compatibility; CF-123 makes the database clock
+        # authoritative for written ``available_at`` unless ``now`` is pinned.
         self._clock = clock
         self._batch_size = batch_size
 
     async def sweep(self, *, now: datetime | None = None) -> SweepResult:
-        """Enqueue due run and step jobs once per scheduler tick."""
-        clock_now = now or self._clock()
-        run_jobs = await self._enqueue_due_runs(clock_now)
-        step_jobs = await self._enqueue_due_steps(clock_now)
+        """Enqueue due run and step jobs once per scheduler tick.
+
+        The written ``available_at`` uses the same clock as the later claim
+        comparison: the database clock when ``now`` is omitted.
+        """
+        available_at = due_reference(now)
+        run_jobs = await self._enqueue_due_runs(available_at)
+        step_jobs = await self._enqueue_due_steps(available_at)
         return SweepResult(run_jobs=run_jobs, step_jobs=step_jobs)
 
-    async def _enqueue_due_runs(self, now: datetime) -> int:
+    async def _enqueue_due_runs(self, available_at: Timestamp) -> int:
         async with self._session_factory() as session:
             job_exists = exists(
                 select(DurableJob.id).where(
@@ -142,10 +149,10 @@ class DueJobScheduler:
                 for run in runs
             ]
         for item in materialised:
-            await item.enqueue(self._jobs, now)
+            await item.enqueue(self._jobs, available_at)
         return len(materialised)
 
-    async def _enqueue_due_steps(self, now: datetime) -> int:
+    async def _enqueue_due_steps(self, available_at: Timestamp) -> int:
         async with self._session_factory() as session:
             job_exists = exists(
                 select(DurableJob.id).where(
@@ -176,5 +183,5 @@ class DueJobScheduler:
                 for step in steps
             ]
         for item in materialised:
-            await item.enqueue(self._jobs, now)
+            await item.enqueue(self._jobs, available_at)
         return len(materialised)

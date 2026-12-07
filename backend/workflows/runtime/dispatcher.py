@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
-from backend.shared.database.clock import due_reference, lease_deadline
+from backend.shared.database.clock import Timestamp, due_reference, lease_deadline
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus
 from backend.workflows.runtime.leasing import (
     ClaimedWork,
@@ -342,7 +342,7 @@ class DurableJobQueue:
         aggregate_type: str,
         aggregate_id: UUID,
         payload_ref: str,
-        available_at: datetime,
+        available_at: Timestamp,
         correlation_id: str | None = None,
         request_id: str | None = None,
         reactivate: bool = False,
@@ -354,6 +354,9 @@ class DurableJobQueue:
         the loser re-read the winner's row. With ``reactivate`` a terminal row
         (completed/failed) is reset to pending so a later state transition can
         schedule the same aggregate again. A processing row is never touched.
+
+        ``available_at`` may be a ``func.now()`` expression so the due time and
+        the later claim comparison share the database clock (CF-123).
         """
         async with self._session_factory() as session:
             await session.execute(
@@ -395,6 +398,9 @@ class DurableJobQueue:
                 job.last_error_code = None
                 job.lease_owner = None
                 job.lease_expires_at = None
+                if not isinstance(available_at, datetime):
+                    await session.flush()
+                    await session.refresh(job, ["available_at"])
             await session.commit()
             return job
 

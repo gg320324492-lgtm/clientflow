@@ -44,7 +44,7 @@ from backend.workflows.runtime.dispatcher import (
     DurableJobQueue,
     OutboxWorkQueue,
 )
-from backend.workflows.runtime.jobs import DurableJob, DurableJobType
+from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.leasing import LeaseLostError
 from backend.workflows.runtime.models import (
     WorkflowRun,
@@ -361,7 +361,9 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
     outbox_tick = await worker.run_once(limit=10)
     assert outbox_tick.completed == 1
 
-    swept = await scheduler.sweep(now=datetime.now(UTC))
+    # Production path: neither the sweep nor the claim pins an app time, so
+    # both use the database clock (CF-123).
+    swept = await scheduler.sweep()
     assert swept.run_jobs == 1
     assert swept.step_jobs == 1
     # One tick claims both the run job and the step job.
@@ -414,7 +416,7 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
         assert stored_run is not None and stored_run.source_event_id == event_id
 
     # Further worker/scheduler ticks must not re-fire the unknown operation.
-    await scheduler.sweep(now=datetime.now(UTC))
+    await scheduler.sweep()
     await worker.run_once(limit=10)
     async with auth_session_factory() as session:
         operation = await SqlExternalOperationRepository(session).get(tenant.id, operation_id)
@@ -654,3 +656,65 @@ async def test_status_counts_use_the_database_clock(
     assert status.outbox.expired_leases == 1
     assert status.jobs.due == 1
     assert status.jobs.expired_leases == 1
+
+
+async def test_scheduler_writes_due_time_on_the_database_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A sweep whose app clock runs ahead must still produce claimable jobs."""
+    version_id = await _published_version(auth_session_factory, tenants, tenant)
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        run = await runtime.create_run(tenant.id, workflow_version_id=version_id)
+        await runtime.create_step_run(tenant.id, run.id, node_id="send", node_type="SendEmail")
+
+    jobs = DurableJobQueue(auth_session_factory)
+    scheduler = DueJobScheduler(
+        auth_session_factory,
+        jobs=jobs,
+        clock=lambda: datetime.now(UTC) + timedelta(seconds=5),
+    )
+    swept = await scheduler.sweep()
+    assert swept.run_jobs == 1
+    assert swept.step_jobs == 1
+
+    # The claim follows the same production path (no explicit now).
+    claimed = await jobs.claim_due("worker-a", limit=10)
+    assert len(claimed) == 2
+
+
+async def test_enqueue_reactivation_uses_the_database_clock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenant,
+) -> None:
+    jobs = DurableJobQueue(auth_session_factory)
+    job = await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=uuid4(),
+        payload_ref="workflow_run:reactivate",
+        available_at=func.now(),
+    )
+    claimed = await jobs.claim_due("worker-a", limit=1)
+    assert [item.id for item in claimed] == [job.id]
+    await jobs.complete(claimed[0])
+
+    reactivated = await jobs.enqueue(
+        tenant_id=tenant.id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+        aggregate_type="workflow_run",
+        aggregate_id=job.aggregate_id,
+        payload_ref="workflow_run:reactivate",
+        available_at=func.now(),
+        reactivate=True,
+    )
+    assert reactivated.id == job.id
+    assert reactivated.status is DurableJobStatus.PENDING
+    # The SQL expression was resolved to a concrete timestamp on flush.
+    assert isinstance(reactivated.available_at, datetime)
+
+    again = await jobs.claim_due("worker-b", limit=1)
+    assert [item.id for item in again] == [job.id]

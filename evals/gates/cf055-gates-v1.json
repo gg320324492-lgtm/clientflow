@@ -1,0 +1,13 @@
+{
+  "gates_version": "cf055_gates.v1",
+  "schema_valid_rate": {"min_rate": 0.99},
+  "field_accuracy_overall": {"min_rate": 0.98},
+  "field_accuracy_per_field": {
+    "contact_name": {"min_rate": 0.98},
+    "company": {"min_rate": 0.98},
+    "intent": {"min_rate": 0.98}
+  },
+  "qualification_agreement": {"min_rate": 0.90},
+  "needs_review_recall": {"min_rate": 0.95},
+  "false_qualified_rate": {"max_rate": 0.02}
+}

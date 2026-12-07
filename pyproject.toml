@@ -31,14 +31,14 @@ package = false
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["apps", "backend", "tests"]
+src = ["apps", "backend", "tests", "evals"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "backend"]
+known-first-party = ["apps", "backend", "evals"]
 
 [tool.mypy]
 python_version = "3.12"

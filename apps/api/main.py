@@ -14,6 +14,7 @@ from apps.api.routers import (
     auth,
     communication,
     crm_mappings,
+    email_connections,
     health,
     highlevel_connections,
     leads,
@@ -123,6 +124,9 @@ def create_app(
     app.state.highlevel_token_box = highlevel_connections.build_connection_secret_box(
         resolved_settings
     )
+    app.state.email_credential_box = email_connections.build_email_credential_secret_box(
+        resolved_settings
+    )
     app.state.contact_mapping_registry = DEFAULT_CONTACT_MAPPING_REGISTRY
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.add_exception_handler(
@@ -132,6 +136,10 @@ def create_app(
     app.add_exception_handler(
         highlevel_connections.ConnectionLifecycleError,
         highlevel_connections.highlevel_connection_problem_handler,
+    )
+    app.add_exception_handler(
+        email_connections.EmailConnectionLifecycleError,
+        email_connections.email_connection_problem_handler,
     )
     app.add_exception_handler(
         OperationLedgerError,
@@ -156,6 +164,7 @@ def create_app(
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
+    app.include_router(email_connections.router)
     app.include_router(communication.router)
     app.include_router(crm_mappings.router)
     app.include_router(review_queue.router)

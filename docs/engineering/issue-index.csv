@@ -45,8 +45,8 @@ CF-075,43,https://github.com/gg320324492-lgtm/clientflow/issues/43,Automations s
 CF-076,44,https://github.com/gg320324492-lgtm/clientflow/issues/44,Activity and Run Detail,E07,M7,P0,completed,
 CF-077,45,https://github.com/gg320324492-lgtm/clientflow/issues/45,Integrations and Settings,E07,M7,P0,completed,
 CF-080,46,https://github.com/gg320324492-lgtm/clientflow/issues/46,Read-only Assistant queries,E08,M8,P1,completed,
-CF-081,47,https://github.com/gg320324492-lgtm/clientflow/issues/47,Typed Assistant action proposals,E08,M8,P1,ready,
-CF-082,48,https://github.com/gg320324492-lgtm/clientflow/issues/48,Confirmation and action audit,E08,M8,P1,blocked,CF-081
+CF-081,47,https://github.com/gg320324492-lgtm/clientflow/issues/47,Typed Assistant action proposals,E08,M8,P1,completed,
+CF-082,48,https://github.com/gg320324492-lgtm/clientflow/issues/48,Confirmation and action audit,E08,M8,P1,ready,
 CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red-team and evaluation,E08,M8,P1,ready,
 CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,blocked,"M4, M7"
 CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow editor UI,E09,M8,P1,blocked,"CF-090, CF-111"
@@ -63,7 +63,7 @@ CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webh
 CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,completed,
 CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,completed,
 CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,blocked,CF-043
-CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,blocked,CF-081
+CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,ready,
 CF-113,66,https://github.com/gg320324492-lgtm/clientflow/issues/66,Automation pause/in-flight/emergency outbound pause semantics,E04,M4,P0,completed,
 CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05"
 CF-115,68,https://github.com/gg320324492-lgtm/clientflow/issues/68,Notification scope decision,E06,M6,P2,blocked,P2 approval

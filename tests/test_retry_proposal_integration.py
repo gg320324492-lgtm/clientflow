@@ -87,6 +87,7 @@ async def _failed_step(
     session: AsyncSession,
     tenants: TenantDataFactory,
     tenant,
+    clock: Clock | None = None,
 ) -> tuple[UUID, UUID, UUID]:
     user = await tenants.create_user()
     membership = await tenants.create_membership(tenant=tenant, user=user)
@@ -104,7 +105,15 @@ async def _failed_step(
         draft.id,
         actor_membership_id=membership.id,
     )
-    runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+    # The runtime writes ``finished_at`` from its clock, and the retry decision
+    # compares that timestamp against the test's fixed ``now``. Sharing one
+    # clock keeps the two comparable; with the real clock the comparison drifts
+    # until the wall time passes NOW and every retry starts reporting
+    # ``backoff_active``.
+    runtime = WorkflowRuntimeService(
+        SqlWorkflowRuntimeRepository(session),
+        clock=clock or Clock(),
+    )
     run = await runtime.create_run(tenant.id, workflow_version_id=published.id)
     await runtime.transition_run(tenant.id, run.id, WorkflowRunState.RUNNING)
     step = await runtime.create_step_run(tenant.id, run.id, node_id="send", node_type="SendEmail")
@@ -143,9 +152,9 @@ async def test_proposal_persists_hash_and_confirm_appends_one_attempt(
 ) -> None:
     tenant = await tenants.create_tenant()
     async with auth_session_factory() as session:
-        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant)
-        await session.commit()
         clock = Clock()
+        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant, clock)
+        await session.commit()
         service = _proposal_service(session, clock)
 
         proposal = await service.propose(tenant.id, membership_id, run_id, step_id)
@@ -190,9 +199,9 @@ async def test_expired_proposal_is_rejected_and_marked_expired(
 ) -> None:
     tenant = await tenants.create_tenant()
     async with auth_session_factory() as session:
-        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant)
-        await session.commit()
         clock = Clock()
+        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant, clock)
+        await session.commit()
         service = _proposal_service(session, clock)
         proposal = await service.propose(tenant.id, membership_id, run_id, step_id)
         clock.now = NOW + timedelta(seconds=601)
@@ -222,9 +231,9 @@ async def test_proposal_is_tenant_scoped(
     tenant_a = await tenants.create_tenant()
     tenant_b = await tenants.create_tenant()
     async with auth_session_factory() as session:
-        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant_a)
-        await session.commit()
         clock = Clock()
+        run_id, step_id, membership_id = await _failed_step(session, tenants, tenant_a, clock)
+        await session.commit()
         service = _proposal_service(session, clock)
         await service.propose(tenant_a.id, membership_id, run_id, step_id)
 

@@ -26,6 +26,7 @@ import backend.workflows.definitions.models  # noqa: F401  (registers workflow_d
 import backend.workflows.operations.models  # noqa: F401  (registers external_operation)
 import backend.workflows.runtime.jobs  # noqa: F401  (registers durable_job)
 import backend.workflows.runtime.models  # noqa: F401  (registers workflow_run)
+import backend.workflows.stops.models  # noqa: F401  (registers workflow_stop)
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment
 

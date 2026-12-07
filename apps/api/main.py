@@ -16,6 +16,7 @@ from apps.api.routers import (
     communication_webhooks,
     crm_mappings,
     email_connections,
+    followup_stops,
     health,
     highlevel_connections,
     leads,
@@ -50,6 +51,7 @@ from backend.shared.database.health import DatabaseProbe, ReadinessProbe
 from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
 from backend.workflows.runtime.errors import WorkflowRuntimeError
+from backend.workflows.stops.errors import FollowupStopError
 
 API_VERSION = "0.1.0"
 
@@ -158,6 +160,10 @@ def create_app(
         WorkflowRuntimeError,
         runs.runtime_problem_handler,
     )
+    app.add_exception_handler(
+        FollowupStopError,
+        followup_stops.followup_stop_problem_handler,
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
@@ -166,6 +172,7 @@ def create_app(
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
     app.include_router(email_connections.router)
+    app.include_router(followup_stops.router)
     app.include_router(communication.router)
     app.include_router(communication_webhooks.router)
     app.include_router(crm_mappings.router)

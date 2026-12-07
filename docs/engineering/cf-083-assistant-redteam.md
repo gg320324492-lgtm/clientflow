@@ -193,9 +193,9 @@ database is unavailable):
 | Gate | Result |
 | --- | --- |
 | `uv run ruff check .` | passed |
-| `uv run ruff format --check .` | passed, 519 files |
-| `uv run mypy apps backend evals` | passed, 337 files |
-| `uv run pytest -q` | 1191 passed (17 new tests) |
+| `uv run ruff format --check .` | passed, 531 files |
+| `uv run mypy apps backend evals` | passed, 346 files |
+| `uv run pytest -q` | 1219 passed (17 new tests) |
 
 ## Mutation evidence
 

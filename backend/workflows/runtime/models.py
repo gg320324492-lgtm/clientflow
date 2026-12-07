@@ -106,6 +106,38 @@ class ActionProposalStatus(StrEnum):
     EXPIRED = "expired"
 
 
+class ActionProposalActionType(StrEnum):
+    """The frozen set of actions the assistant may propose (CF-081).
+
+    This is intentionally a closed vocabulary: the database CHECK constraint
+    and the assistant allowlist both read from it, so a model cannot invent a
+    seventh action. CF-081 only records intent; CF-082 confirms it.
+    """
+
+    ASSIGN_LEAD = "lead.assign"
+    PAUSE_FOLLOW_UP = "lead.followup.pause"
+    RESUME_FOLLOW_UP = "lead.followup.resume"
+    PAUSE_AUTOMATION = "automation.pause"
+    RESUME_AUTOMATION = "automation.resume"
+    RETRY_WORKFLOW_STEP = "workflow_step.retry"
+
+
+class ActionProposalTargetType(StrEnum):
+    """The closed set of targets a proposal may point at."""
+
+    LEAD = "lead"
+    WORKFLOW_DEFINITION = "workflow_definition"
+    WORKFLOW_STEP_RUN = "workflow_step_run"
+
+
+ACTION_PROPOSAL_TYPES: frozenset[str] = frozenset(
+    action.value for action in ActionProposalActionType
+)
+ACTION_PROPOSAL_TARGET_TYPES: frozenset[str] = frozenset(
+    target.value for target in ActionProposalTargetType
+)
+
+
 def _enum_values(enum_type: type[PyEnum]) -> list[str]:
     """Persist lowercase values rather than Python member names."""
     return [member.value for member in enum_type]
@@ -115,6 +147,7 @@ _RUN_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowRunState)
 _STEP_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepRunState)
 _ATTEMPT_STATE_LIST = ", ".join(f"'{state.value}'" for state in WorkflowStepAttemptState)
 _PROPOSAL_STATUS_LIST = ", ".join(f"'{state.value}'" for state in ActionProposalStatus)
+_ACTION_TYPE_LIST = ", ".join(f"'{action.value}'" for action in ActionProposalActionType)
 
 _TERMINAL_RUN_STATE_LIST = ", ".join(
     f"'{state.value}'"
@@ -398,9 +431,11 @@ class ActionProposal(Base):
     route. Confirmation re-reads the current run/step/ledger state and only
     then appends a new attempt.
 
-    ``target_id`` is the workflow step run for the ``workflow_step.retry``
-    action. The composite ``(tenant_id, target_id)`` foreign key makes a
-    cross-tenant target impossible at the database level.
+    ``target_id`` is the canonical id of the proposal's target. CF-081 made
+    the target polymorphic: exactly one of ``target_lead_id``,
+    ``target_workflow_definition_id`` or ``target_step_run_id`` is set, and
+    each has its own composite ``(tenant_id, id)`` foreign key, so a
+    cross-tenant target is impossible at the database level.
     """
 
     __tablename__ = "action_proposal"
@@ -408,7 +443,19 @@ class ActionProposal(Base):
         # Expected lookup key for a follow-up confirmation by id.
         UniqueConstraint("tenant_id", "id", name="uq_action_proposal_tenant_id"),
         ForeignKeyConstraint(
-            ["tenant_id", "target_id"],
+            ["tenant_id", "target_lead_id"],
+            ["lead.tenant_id", "lead.id"],
+            name="fk_action_proposal_target_lead",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_workflow_definition_id"],
+            ["workflow_definition.tenant_id", "workflow_definition.id"],
+            name="fk_action_proposal_target_workflow_definition",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_step_run_id"],
             ["workflow_step_run.tenant_id", "workflow_step_run.id"],
             name="fk_action_proposal_target_step_run",
             ondelete="CASCADE",
@@ -420,8 +467,33 @@ class ActionProposal(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(f"status IN ({_PROPOSAL_STATUS_LIST})", name="status_valid"),
+        CheckConstraint(
+            f"action_type IN ({_ACTION_TYPE_LIST})",
+            name="action_type_valid",
+        ),
         CheckConstraint("action_type <> ''", name="action_type_present"),
         CheckConstraint("target_type <> ''", name="target_type_present"),
+        # The action and its target kind form a fixed pair, and exactly one
+        # tenant-scoped typed target column carries the id.
+        CheckConstraint(
+            "("
+            "action_type IN ('lead.assign', 'lead.followup.pause', "
+            "'lead.followup.resume') AND target_type = 'lead' "
+            "AND target_lead_id IS NOT NULL AND target_id = target_lead_id "
+            "AND target_workflow_definition_id IS NULL AND target_step_run_id IS NULL"
+            ") OR ("
+            "action_type IN ('automation.pause', 'automation.resume') "
+            "AND target_type = 'workflow_definition' "
+            "AND target_workflow_definition_id IS NOT NULL "
+            "AND target_id = target_workflow_definition_id "
+            "AND target_lead_id IS NULL AND target_step_run_id IS NULL"
+            ") OR ("
+            "action_type = 'workflow_step.retry' AND target_type = 'workflow_step_run' "
+            "AND target_step_run_id IS NOT NULL AND target_id = target_step_run_id "
+            "AND target_lead_id IS NULL AND target_workflow_definition_id IS NULL"
+            ")",
+            name="action_target_consistent",
+        ),
         CheckConstraint("payload_fingerprint <> ''", name="payload_fingerprint_present"),
         CheckConstraint(
             "status <> 'proposed' OR confirmation_token_hash IS NOT NULL",
@@ -449,7 +521,21 @@ class ActionProposal(Base):
     action_type: Mapped[str] = mapped_column(String(80), nullable=False)
     target_type: Mapped[str] = mapped_column(String(80), nullable=False)
     target_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # Exactly one typed target column is set; see ``action_target_consistent``.
+    target_lead_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    target_workflow_definition_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    target_step_run_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    # Displayed with every proposal (CF-081): readable target, deterministic
+    # effect, bounded scope, expiry and the permission checked at propose time.
+    target_label: Mapped[str] = mapped_column(String(255), nullable=False)
+    effect_summary: Mapped[str] = mapped_column(String(500), nullable=False)
     scope_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    required_permission: Mapped[str] = mapped_column(String(80), nullable=False)
+    permission_basis: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
     payload_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)

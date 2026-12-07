@@ -276,6 +276,8 @@ class MockCrmAdapter:
                 email=contact.email,
                 phone=contact.phone,
                 company=contact.company,
+                source=contact.source,
+                custom_fields=contact.custom_fields,
             )
             record = self._apply_mapping(record, mapping)
             self._contacts[record.external_id] = record
@@ -287,6 +289,10 @@ class MockCrmAdapter:
             email=contact.email if contact.email is not None else existing.email,
             phone=contact.phone if contact.phone is not None else existing.phone,
             company=contact.company if contact.company is not None else existing.company,
+            source=contact.source if contact.source is not None else existing.source,
+            custom_fields=(
+                contact.custom_fields if contact.custom_fields else existing.custom_fields
+            ),
         )
         updated = self._apply_mapping(updated, mapping)
         self._contacts[updated.external_id] = updated

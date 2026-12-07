@@ -35,7 +35,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-045 | [#24](https://github.com/gg320324492-lgtm/clientflow/issues/24) | E04 | M4 | P0 | completed | — |
 | CF-050 | [#25](https://github.com/gg320324492-lgtm/clientflow/issues/25) | E05 | M5 | P0 | completed | — |
 | CF-051 | [#26](https://github.com/gg320324492-lgtm/clientflow/issues/26) | E05 | M5 | P0 | completed | — |
-| CF-052 | [#27](https://github.com/gg320324492-lgtm/clientflow/issues/27) | E05 | M5 | P0 | blocked | CF-050 |
+| CF-052 | [#27](https://github.com/gg320324492-lgtm/clientflow/issues/27) | E05 | M5 | P0 | completed | — |
 | CF-053 | [#28](https://github.com/gg320324492-lgtm/clientflow/issues/28) | E05 | M5 | P0 | blocked | CF-051, CF-052 |
 | CF-054 | [#29](https://github.com/gg320324492-lgtm/clientflow/issues/29) | E05 | M5 | P0 | blocked | CF-053 |
 | CF-055 | [#30](https://github.com/gg320324492-lgtm/clientflow/issues/30) | E05 | M5 | P0 | blocked | CF-050 |
@@ -70,7 +70,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-106 | [#59](https://github.com/gg320324492-lgtm/clientflow/issues/59) | E07 | M7 | P0 | blocked | CF-024, CF-045 |
 | CF-107 | [#60](https://github.com/gg320324492-lgtm/clientflow/issues/60) | E06 | M6 | P0 | blocked | CF-060, CF-061 |
 | CF-108 | [#61](https://github.com/gg320324492-lgtm/clientflow/issues/61) | E06 | M6 | P0 | blocked | CF-061, CF-063 |
-| CF-109 | [#62](https://github.com/gg320324492-lgtm/clientflow/issues/62) | E03 | M3b | P0 | blocked | CF-033, CF-034; M4 |
+| CF-109 | [#62](https://github.com/gg320324492-lgtm/clientflow/issues/62) | E03 | M3b | P0 | completed | — |
 | CF-110 | [#63](https://github.com/gg320324492-lgtm/clientflow/issues/63) | E04 | M4 | P0 | completed | — |
 | CF-111 | [#64](https://github.com/gg320324492-lgtm/clientflow/issues/64) | E09 | M8 | P1 | blocked | CF-043 |
 | CF-112 | [#65](https://github.com/gg320324492-lgtm/clientflow/issues/65) | E08 | M8 | P1 | blocked | CF-081 |
@@ -105,5 +105,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **76**
-- Ready: **1** (CF-003) · completed: **32** (CF-001, CF-002, CF-010…CF-014, CF-020…CF-024, CF-030…CF-034, CF-040…CF-045, CF-050, CF-051, CF-105, CF-110, CF-119, CF-120…CF-123) · blocked: remainder (M3b, M5–M9, CF-113)
-- Blocked behind milestone sequencing: **43**
+- Ready: **1** (CF-003) · completed: **34** (CF-001, CF-002, CF-010…CF-014, CF-020…CF-024, CF-030…CF-034, CF-040…CF-045, CF-050…CF-052, CF-105, CF-109, CF-110, CF-119, CF-120…CF-123) · blocked: remainder (M3b, M5–M9, CF-113)
+- Blocked behind milestone sequencing: **41**

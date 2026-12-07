@@ -371,10 +371,214 @@ class CommunicationPermissionEvidence(Base):
     )
 
 
+class SuppressionReason(StrEnum):
+    """Why a recipient must not be contacted on a channel (CF-061).
+
+    Every value is a hard stop for automated sending. Withdrawing a
+    suppression is deliberately not modelled here: history is append-only, so
+    a future release reason would have to be a new record, never an update.
+    """
+
+    UNSUBSCRIBED = "unsubscribed"
+    COMPLAINED = "complained"
+    HARD_BOUNCED = "hard_bounced"
+    MANUAL = "manual"
+
+
+class CommunicationSuppression(Base):
+    """One append-only suppression record (CF-061).
+
+    There is intentionally **no** foreign key to ``lead`` or ``contact``.
+    Suppression must outlive the lead that triggered it: deleting a lead (or
+    the whole contact) must not silently re-enable sending. The recipient is
+    identified by the normalized ``recipient_identifier`` value alone.
+
+    Multiple records for the same recipient and channel are expected: a
+    recipient can unsubscribe, complain and hard-bounce over time. Readers
+    take the newest row by ``(captured_at, id)``; all rows are kept.
+    """
+
+    __tablename__ = "communication_suppression"
+    __table_args__ = (
+        # One exact event once; repeats with a different time/reason/source
+        # are separate history rows.
+        UniqueConstraint(
+            "tenant_id",
+            "recipient_identifier",
+            "channel",
+            "captured_at",
+            "reason",
+            "evidence_ref",
+            name="uq_communication_suppression_event",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_suppression_tenant",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_communication_suppression_lookup",
+            "tenant_id",
+            "recipient_identifier",
+            "channel",
+            "captured_at",
+        ),
+        CheckConstraint(
+            "channel IN ('email')",
+            name="channel_valid",
+        ),
+        CheckConstraint(
+            "reason IN ('unsubscribed', 'complained', 'hard_bounced', 'manual')",
+            name="reason_valid",
+        ),
+        CheckConstraint(
+            "source IN ('user', 'import', 'provider', 'system')",
+            name="source_valid",
+        ),
+        CheckConstraint(
+            "length(btrim(recipient_identifier)) > 0",
+            name="recipient_present",
+        ),
+        CheckConstraint(
+            "length(btrim(evidence_ref)) > 0",
+            name="evidence_ref_present",
+        ),
+        CheckConstraint(
+            "length(btrim(policy_version)) > 0",
+            name="policy_version_present",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # 规范化后的收件人标识（邮箱小写、去空白）。绝不能出现在日志或错误信息中。
+    recipient_identifier: Mapped[str] = mapped_column(String(320), nullable=False)
+    channel: Mapped[CommunicationChannel] = mapped_column(
+        Enum(
+            CommunicationChannel,
+            native_enum=False,
+            length=16,
+            name="communication_channel",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    reason: Mapped[SuppressionReason] = mapped_column(
+        Enum(
+            SuppressionReason,
+            native_enum=False,
+            length=16,
+            name="communication_suppression_reason",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    source: Mapped[EvidenceSource] = mapped_column(
+        Enum(
+            EvidenceSource,
+            native_enum=False,
+            length=16,
+            name="communication_evidence_source",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # 指向外部系统（供应商 webhook、导入批次、人工工单）的不透明引用。
+    evidence_ref: Mapped[str] = mapped_column(String(200), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CommunicationUnsubscribeToken(Base):
+    """A single-use, opaque unsubscribe token (CF-061).
+
+    Only the SHA-256 hash of the token is stored. The plaintext is returned
+    once by :func:`backend.communication.suppression_service.issue_unsubscribe_token`
+    and is never persisted, so a database leak cannot reconstruct a usable
+    link. ``consumed_at`` is the only mutable column on this table; it is set
+    exactly once to prevent replay.
+    """
+
+    __tablename__ = "communication_unsubscribe_token"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "token_hash",
+            name="uq_communication_unsubscribe_token_hash",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name="fk_communication_unsubscribe_token_tenant",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "token_hash ~ '^[0-9a-f]{64}$'",
+            name="token_hash_format",
+        ),
+        CheckConstraint(
+            "channel IN ('email')",
+            name="channel_valid",
+        ),
+        CheckConstraint(
+            "length(btrim(recipient_identifier)) > 0",
+            name="recipient_present",
+        ),
+        CheckConstraint(
+            "expires_at > issued_at",
+            name="expiry_after_issue",
+        ),
+        CheckConstraint(
+            "consumed_at IS NULL OR consumed_at >= issued_at",
+            name="consumed_after_issue",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    recipient_identifier: Mapped[str] = mapped_column(String(320), nullable=False)
+    channel: Mapped[CommunicationChannel] = mapped_column(
+        Enum(
+            CommunicationChannel,
+            native_enum=False,
+            length=16,
+            name="communication_channel",
+            values_callable=_enum_values,
+            validate_strings=True,
+        ),
+        nullable=False,
+    )
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
 APPEND_ONLY_TABLES: tuple[str, ...] = (
     "communication_permission_evidence",
     "communication_policy_version",
     "communication_jurisdiction_rule",
+    "communication_suppression",
 )
 
 # 数据库级不可改写保证。测试通过 ``Base.metadata.create_all`` 建表，因此还需要
@@ -407,6 +611,11 @@ APPEND_ONLY_TRIGGER_SQL: tuple[str, ...] = (
     """
     CREATE TRIGGER communication_jurisdiction_rule_append_only
     BEFORE UPDATE OR DELETE ON communication_jurisdiction_rule
+    FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
+    """,
+    """
+    CREATE TRIGGER communication_suppression_append_only
+    BEFORE UPDATE OR DELETE ON communication_suppression
     FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
     """,
 )

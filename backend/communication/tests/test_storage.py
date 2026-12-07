@@ -18,12 +18,15 @@ def test_communication_tables_are_registered() -> None:
         "communication_permission_evidence",
         "communication_policy_version",
         "communication_jurisdiction_rule",
+        "communication_suppression",
+        "communication_unsubscribe_token",
     ):
         assert table_name in Base.metadata.tables
     assert set(APPEND_ONLY_TABLES) == {
         "communication_permission_evidence",
         "communication_policy_version",
         "communication_jurisdiction_rule",
+        "communication_suppression",
     }
 
 
@@ -106,3 +109,40 @@ def test_window_and_frequency_checks_are_present() -> None:
         "ck_communication_jurisdiction_rule_frequency_window_positive",
         "ck_communication_jurisdiction_rule_offset_range",
     } <= checks
+
+
+def test_suppression_is_independent_of_leads_and_contacts() -> None:
+    """Suppression must not vanish when the triggering lead is deleted."""
+
+    table = Base.metadata.tables["communication_suppression"]
+    targets = {element.target_fullname for element in table.foreign_keys}
+
+    assert targets == {"tenant.id"}
+
+
+def test_suppression_history_is_not_unique_per_recipient() -> None:
+    """Uniqueness must allow repeated suppressions while keeping history."""
+
+    table = Base.metadata.tables["communication_suppression"]
+    constraint = next(
+        item
+        for item in table.constraints
+        if isinstance(item, UniqueConstraint) and item.name == "uq_communication_suppression_event"
+    )
+
+    assert tuple(column.name for column in constraint.columns) == (
+        "tenant_id",
+        "recipient_identifier",
+        "channel",
+        "captured_at",
+        "reason",
+        "evidence_ref",
+    )
+
+
+def test_unsubscribe_token_stores_only_a_hash() -> None:
+    table = Base.metadata.tables["communication_unsubscribe_token"]
+
+    assert "token" not in table.columns
+    assert "token_hash" in table.columns
+    assert "consumed_at" in table.columns

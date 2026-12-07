@@ -48,7 +48,6 @@ async def get_run_detail(
             found=False,
             summary=_RUN_NOT_FOUND.message,
             unknowns=(_RUN_NOT_FOUND,),
-            data={"run_id": str(args.run_id)},
         )
 
     occurred_at = detail.started_at or detail.created_at

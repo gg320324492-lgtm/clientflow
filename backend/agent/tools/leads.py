@@ -170,7 +170,6 @@ async def get_lead_detail(
             found=False,
             summary=_LEAD_NOT_FOUND.message,
             unknowns=(_LEAD_NOT_FOUND,),
-            data={"lead_id": str(args.lead_id)},
         )
 
     lead = detail.lead
@@ -302,7 +301,6 @@ async def get_lead_records(
             found=False,
             summary=_LEAD_NOT_FOUND.message,
             unknowns=(_LEAD_NOT_FOUND,),
-            data={"lead_id": str(args.lead_id)},
         )
 
     extractions = list(await context.qualification_records.list_for_lead(tenant_id, args.lead_id))

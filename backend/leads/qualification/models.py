@@ -49,6 +49,15 @@ class LeadExtractionResult(Base):
             "version",
             name="uq_lead_extraction_result_version",
         ),
+        # Parent key for CF-053 routing decisions. The triple identifies the
+        # extraction inside its tenant and lead, which is what a routing row's
+        # composite foreign key needs to verify.
+        UniqueConstraint(
+            "tenant_id",
+            "lead_id",
+            "id",
+            name="uq_lead_extraction_result_identity",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "lead_id"],
             ["lead.tenant_id", "lead.id"],

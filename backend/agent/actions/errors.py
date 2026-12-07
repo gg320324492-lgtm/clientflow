@@ -76,3 +76,35 @@ class InvalidActionProposalInputError(ActionProposalError):
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
+
+
+class ActionNotConfirmableError(ActionProposalError):
+    """The proposal is valid but its effect cannot be applied yet.
+
+    The follow-up actions hit this path: CF-065 models a *terminal per-run
+    stop*, not a resumable per-lead pause, so ``lead.followup.pause`` and
+    ``lead.followup.resume`` stay non-confirmable instead of pretending to
+    flip state nothing reads.
+    """
+
+    status_code = 409
+    code = "action_not_confirmable"
+
+    def __init__(self, action_type: str, reason: str) -> None:
+        super().__init__(f"Action {action_type!r} cannot be confirmed: {reason}")
+        self.action_type = action_type
+        self.reason = reason
+
+
+class ActionTargetStateChangedError(ActionProposalError):
+    """The target changed after the proposal was issued."""
+
+    status_code = 409
+    code = "action_target_state_changed"
+
+    def __init__(self, action_type: str, reason: str) -> None:
+        super().__init__(
+            f"Action {action_type!r} cannot be confirmed because its target changed: {reason}"
+        )
+        self.action_type = action_type
+        self.reason = reason

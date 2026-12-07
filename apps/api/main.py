@@ -36,7 +36,7 @@ from apps.api.routers import (
     workflows,
 )
 from apps.api.settings import Settings
-from backend.agent.actions.audit import InMemoryActionProposalAuditLog
+from backend.agent.actions.audit import SqlActionProposalAuditSink
 from backend.agent.audit import InMemoryAgentAuditLog
 from backend.agent.ports import DisabledAssistantProvider
 from backend.identity.auth.contracts import IdentityProviderPort
@@ -112,8 +112,9 @@ def create_app(
     # The read-only assistant fails closed until a provider adapter is wired.
     app.state.assistant_provider = DisabledAssistantProvider()
     app.state.assistant_audit = InMemoryAgentAuditLog()
-    # CF-081 proposals are audited in memory until a durable sink is wired.
-    app.state.action_proposal_audit = InMemoryActionProposalAuditLog()
+    # CF-082: proposal lifecycle events are durable; the router binds the sink
+    # to the request session and fails closed if this factory is absent.
+    app.state.action_proposal_audit_factory = SqlActionProposalAuditSink
     app.state.identity_provider = provider
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box

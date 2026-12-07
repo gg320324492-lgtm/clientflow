@@ -140,6 +140,77 @@ async def append_permission_evidence(
     return evidence
 
 
+async def load_permission_evidence(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    recipient_identifier: str,
+    channel: CommunicationChannel,
+    message_purpose: MessagePurpose,
+) -> tuple[CommunicationPermissionEvidence, ...]:
+    """读取某个收件人在一个渠道/消息目的下的全部证据，最新在前。
+
+    ``tenant_id`` 必须来自服务端上下文，绝不是请求参数。``recipient_identifier``
+    必须是已经规范化的值（见
+    :func:`backend.communication.suppression.normalize_recipient_identifier`）；
+    本函数只把它当作查询键，不记录也不返回原文。
+    """
+
+    rows = (
+        await session.scalars(
+            select(CommunicationPermissionEvidence)
+            .where(
+                CommunicationPermissionEvidence.tenant_id == tenant_id,
+                CommunicationPermissionEvidence.recipient_identifier == recipient_identifier,
+                CommunicationPermissionEvidence.channel == channel,
+                CommunicationPermissionEvidence.message_purpose == message_purpose,
+            )
+            .order_by(
+                CommunicationPermissionEvidence.captured_at.desc(),
+                CommunicationPermissionEvidence.id.desc(),
+            )
+        )
+    ).all()
+    return tuple(rows)
+
+
+async def find_permission_evidence_conflict(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    recipient_identifier: str,
+    channel: CommunicationChannel,
+    message_purpose: MessagePurpose,
+    status: EvidenceStatus,
+    source: EvidenceSource,
+    captured_at: datetime,
+    evidence_ref: str,
+    policy_version: str,
+) -> CommunicationPermissionEvidence | None:
+    """判断同一业务事件是否已经追加过，用于拒绝重复提交。
+
+    表结构不允许新增唯一约束（本卡不引入迁移），因此这里做一次显式查询，
+    让 API 能返回明确的 409 而不是静默重复写入。即使并发提交绕过该查询，
+    追加式触发器仍然禁止任何 UPDATE / DELETE。
+    """
+
+    return await session.scalar(
+        select(CommunicationPermissionEvidence)
+        .where(
+            CommunicationPermissionEvidence.tenant_id == tenant_id,
+            CommunicationPermissionEvidence.recipient_identifier == recipient_identifier,
+            CommunicationPermissionEvidence.channel == channel,
+            CommunicationPermissionEvidence.message_purpose == message_purpose,
+            CommunicationPermissionEvidence.status == status,
+            CommunicationPermissionEvidence.source == source,
+            CommunicationPermissionEvidence.captured_at == captured_at,
+            CommunicationPermissionEvidence.evidence_ref == evidence_ref,
+            CommunicationPermissionEvidence.policy_version == policy_version,
+        )
+        .limit(1)
+    )
+
+
 async def load_jurisdiction_rules(
     session: AsyncSession,
     *,

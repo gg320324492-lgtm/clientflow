@@ -12,6 +12,7 @@ from apps.api.problems import ApiProblem, api_problem_handler
 from apps.api.routers import (
     activity,
     auth,
+    communication,
     crm_mappings,
     health,
     highlevel_connections,
@@ -155,6 +156,7 @@ def create_app(
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)
     app.include_router(highlevel_connections.router)
+    app.include_router(communication.router)
     app.include_router(crm_mappings.router)
     app.include_router(review_queue.router)
     app.include_router(operations.router)

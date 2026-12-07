@@ -27,7 +27,7 @@ CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway an
 CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,completed,
 CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,completed,
 CF-053,28,https://github.com/gg320324492-lgtm/clientflow/issues/28,Confidence and human-review routing,E05,M5,P0,completed,
-CF-054,29,https://github.com/gg320324492-lgtm/clientflow/issues/29,Review queue and manual overrides,E05,M5,P0,blocked,CF-053
+CF-054,29,https://github.com/gg320324492-lgtm/clientflow/issues/29,Review queue and manual overrides,E05,M5,P0,completed,
 CF-055,30,https://github.com/gg320324492-lgtm/clientflow/issues/30,AI evaluation harness,E05,M5,P0,blocked,CF-050
 CF-056,31,https://github.com/gg320324492-lgtm/clientflow/issues/31,Prompt-injection red-team suite,E05,M5,P0,blocked,CF-050
 CF-060,32,https://github.com/gg320324492-lgtm/clientflow/issues/32,Communication policy model,E06,M6,P0,blocked,"M2, M4; OD-06, OD-10"

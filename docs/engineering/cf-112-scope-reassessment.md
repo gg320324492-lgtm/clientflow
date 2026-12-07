@@ -86,7 +86,24 @@ CF-112 should be re-scoped to a single deliverable:
 Everything else in the CF-112 issue text is already delivered by CF-080 and
 CF-081, and the confirmation clause is CF-082's.
 
-## Open question for the owner
+## Owner decision (2026-12-08)
+
+**CF-112 is superseded by CF-082.** The owner chose option 2: audit lives in
+CF-082 alongside confirmation and cancellation, so propose / reject / confirm /
+cancel share one durable trail rather than two tables that must be kept
+consistent.
+
+Consequences:
+
+- CF-112 is marked `superseded` in the issue index and will not be
+  implemented as a separate card.
+- CF-082 must add the durable audit trail described under "audit" above —
+  including a persisted sink and coverage of rejected attempts — as part of
+  its own scope.
+- The issue text of CF-112 is left untouched; it is a generated import of the
+  backlog and must not be edited.
+
+## Options considered (historical)
 
 Two ways to close the audit gap, with different trade-offs:
 

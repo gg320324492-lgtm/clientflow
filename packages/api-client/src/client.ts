@@ -1,0 +1,208 @@
+/**
+ * ClientFlow API 传输层（CF-070）。
+ *
+ * 浏览器只与同源的 Next.js 应用通信，Next.js 将 ``/auth/*`` 与 ``/api/*``
+ * 反向代理到 FastAPI（见 apps/web/next.config.ts）。因此：
+ *
+ * - 默认 ``baseUrl`` 为空，请求走同源相对路径；
+ * - 会话 cookie 由后端以 ``HttpOnly`` 设置，客户端永远读不到，也永远不传
+ *   ``tenant_id``；
+ * - 变更类请求从可读的 CSRF cookie 取值并放进 ``X-CSRF-Token``。
+ */
+
+import type {
+  MeResponse,
+  PermissionsResponse,
+  ProblemDetails,
+  TenantContext,
+} from "./types";
+
+export const DEFAULT_CSRF_COOKIE_NAME = "cf_csrf";
+export const DEFAULT_CSRF_HEADER_NAME = "X-CSRF-Token";
+
+/** 后端返回非 2xx 时抛出的错误，保留 HTTP 状态与 problem-details。 */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly problem: ProblemDetails | null;
+  readonly request: string;
+
+  constructor(status: number, problem: ProblemDetails | null, request: string) {
+    const detail = problem?.detail ?? problem?.title;
+    super(detail ?? `请求失败（HTTP ${status}）`);
+    this.name = "ApiError";
+    this.status = status;
+    this.problem = problem;
+    this.request = request;
+  }
+
+  /** 会话缺失或已过期。 */
+  get isUnauthorized(): boolean {
+    return this.status === 401;
+  }
+
+  /** 已登录但当前角色没有权限。 */
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
+
+  /** 后端问题码，例如 ``permission_denied``。 */
+  get code(): string | null {
+    return this.problem?.code ?? null;
+  }
+}
+
+/** 网络层失败（DNS、连接被拒绝、超时等），没有 HTTP 响应。 */
+export class NetworkError extends Error {
+  constructor(message = "无法连接 ClientFlow API。", options?: ErrorOptions) {
+    super(message, options);
+    this.name = "NetworkError";
+  }
+}
+
+/** 请求选项；``body`` 为普通对象，由客户端序列化为 JSON。 */
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+}
+
+export interface ApiClientOptions {
+  /** API 根地址。默认空字符串，表示同源（由 Next.js 反向代理）。 */
+  baseUrl?: string;
+  /** 可注入的 fetch 实现，测试与 Node 环境使用。 */
+  fetchImpl?: typeof fetch;
+  /** 读取 cookie 字符串的函数，默认读取浏览器 ``document.cookie``。 */
+  cookieReader?: () => string;
+  /** 可读的 CSRF cookie 名。 */
+  csrfCookieName?: string;
+  /** CSRF 请求头名。 */
+  csrfHeaderName?: string;
+}
+
+export interface ApiClient {
+  request<T>(path: string, options?: ApiRequestOptions): Promise<T>;
+  getSession(): Promise<MeResponse>;
+  getTenantContext(): Promise<TenantContext>;
+  getPermissions(): Promise<PermissionsResponse>;
+  /** 撤销服务端会话并清除 cookie；204 无响应体。 */
+  logout(): Promise<void>;
+}
+
+/** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
+export function readCookie(cookieHeader: string, name: string): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+  for (const part of cookieHeader.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator === -1) {
+      continue;
+    }
+    const key = part.slice(0, separator).trim();
+    if (key === name) {
+      const value = part.slice(separator + 1).trim();
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+  return null;
+}
+
+async function parseProblem(response: Response): Promise<ProblemDetails | null> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("json")) {
+    return null;
+  }
+  try {
+    const payload: unknown = await response.json();
+    if (payload && typeof payload === "object") {
+      return payload as ProblemDetails;
+    }
+  } catch {
+    // 响应体不是合法 JSON 时保留空 problem，由状态码驱动用户提示。
+  }
+  return null;
+}
+
+function defaultCookieReader(): string {
+  return typeof document === "undefined" ? "" : document.cookie;
+}
+
+function joinUrl(baseUrl: string, path: string): string {
+  const root = baseUrl.replace(/\/+$/, "");
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  return `${root}${suffix}`;
+}
+
+/**
+ * 创建 API 客户端。
+ *
+ * 默认使用同源相对路径与 ``credentials: "include"``；测试可以注入
+ * ``fetchImpl`` 与 ``cookieReader``，不依赖真实浏览器或后端。
+ */
+export function createApiClient(options: ApiClientOptions = {}): ApiClient {
+  const baseUrl = options.baseUrl ?? "";
+  const fetchImpl: typeof fetch =
+    options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const cookieReader = options.cookieReader ?? defaultCookieReader;
+  const csrfCookieName = options.csrfCookieName ?? DEFAULT_CSRF_COOKIE_NAME;
+  const csrfHeaderName = options.csrfHeaderName ?? DEFAULT_CSRF_HEADER_NAME;
+
+  async function request<T>(path: string, requestOptions: ApiRequestOptions = {}): Promise<T> {
+    const { body, ...init } = requestOptions;
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+
+    let serializedBody: string | undefined;
+    if (body !== undefined) {
+      headers.set("Content-Type", "application/json");
+      serializedBody = JSON.stringify(body);
+    }
+
+    const isSafeMethod = method === "GET" || method === "HEAD" || method === "OPTIONS";
+    if (!isSafeMethod && !headers.has(csrfHeaderName)) {
+      const csrfToken = readCookie(cookieReader(), csrfCookieName);
+      if (csrfToken) {
+        headers.set(csrfHeaderName, csrfToken);
+      }
+    }
+
+    const requestInit: RequestInit = {
+      ...init,
+      method,
+      headers,
+      credentials: "include",
+    };
+    if (serializedBody !== undefined) {
+      requestInit.body = serializedBody;
+    }
+
+    let response: Response;
+    try {
+      response = await fetchImpl(joinUrl(baseUrl, path), requestInit);
+    } catch (cause) {
+      throw new NetworkError(undefined, { cause });
+    }
+
+    if (!response.ok) {
+      throw new ApiError(response.status, await parseProblem(response), `${method} ${path}`);
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  return {
+    request,
+    getSession: () => request<MeResponse>("/auth/me"),
+    getTenantContext: () => request<TenantContext>("/auth/tenant"),
+    getPermissions: () => request<PermissionsResponse>("/auth/permissions"),
+    logout: async () => {
+      await request<void>("/auth/logout", { method: "POST" });
+    },
+  };
+}

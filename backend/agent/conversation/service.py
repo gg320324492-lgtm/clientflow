@@ -135,6 +135,9 @@ class AssistantService:
 
             sources = _dedupe_sources(observations)
             unknowns = _collect_unknowns(observations)
+            ambiguity = _ambiguous_target_unknown(observations)
+            if ambiguity is not None:
+                unknowns = (*unknowns, ambiguity)
             state.source_count = len(sources)
             state.unknown_count = len(unknowns)
 
@@ -307,6 +310,40 @@ def _collect_unknowns(
             seen.add(key)
             collected.append(unknown)
     return tuple(collected)
+
+
+def _ambiguous_target_unknown(
+    observations: Sequence[ToolObservation],
+) -> UnknownNotice | None:
+    """Surface an ambiguous search instead of silently answering with one row.
+
+    A keyword search can legitimately match several leads. The tool returns
+    every match and a source for each, but a composed answer that names one of
+    them would be picking a target the operator did not identify. The service
+    therefore adds a stable ``ambiguous_target`` unknown whenever a search
+    matched more than one lead and no single-lead tool narrowed the result to
+    one of those matches.
+    """
+    candidates: set[str] = set()
+    narrowed: set[str] = set()
+    for observation in observations:
+        data = observation.data or {}
+        if observation.tool == "search_leads" and observation.found:
+            rows = data.get("leads")
+            if isinstance(rows, list):
+                for row in rows:
+                    if isinstance(row, dict) and isinstance(row.get("lead_id"), str):
+                        candidates.add(row["lead_id"])
+        if observation.tool in {"get_lead_detail", "get_lead_records"} and observation.found:
+            lead = data.get("lead")
+            if isinstance(lead, dict) and isinstance(lead.get("lead_id"), str):
+                narrowed.add(lead["lead_id"])
+    if len(candidates) >= 2 and not (candidates & narrowed):
+        return UnknownNotice(
+            code="ambiguous_target",
+            message="检索到多条匹配线索，请指明具体是哪一条。",
+        )
+    return None
 
 
 def _validate_references(

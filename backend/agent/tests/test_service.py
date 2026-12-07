@@ -263,6 +263,28 @@ async def test_provider_failure_is_typed_and_audited() -> None:
     assert entries[0].outcome is AgentCallOutcome.FAILED
 
 
+async def test_multi_match_search_surfaces_an_ambiguous_target() -> None:
+    provider = ScriptedProvider([PlannedToolCall("search_leads", {"query": "widget"})])
+    service, fakes, _ = _service(provider)
+    first = _seed_lead(fakes, message_summary="widget demo")
+    second = _seed_lead(fakes, message_summary="widget renewal")
+
+    answer = await service.query(tenant_id=TENANT_A, question="widget")
+
+    assert {source.id for source in answer.sources} == {first.id, second.id}
+    assert [unknown.code for unknown in answer.unknowns] == ["ambiguous_target"]
+
+
+async def test_single_match_search_does_not_surface_ambiguity() -> None:
+    provider = ScriptedProvider([PlannedToolCall("search_leads", {"query": "widget"})])
+    service, fakes, _ = _service(provider)
+    _seed_lead(fakes, message_summary="widget demo")
+
+    answer = await service.query(tenant_id=TENANT_A, question="widget")
+
+    assert "ambiguous_target" not in {unknown.code for unknown in answer.unknowns}
+
+
 async def test_plan_with_too_many_calls_is_rejected() -> None:
     provider = ScriptedProvider([PlannedToolCall("search_leads", {"query": "x"}) for _ in range(5)])
     service, fakes, audit = _service(provider)

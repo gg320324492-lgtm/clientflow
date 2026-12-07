@@ -6,7 +6,7 @@
 | M1 | Tenant Foundation | Auth/session (WorkOS adapter), tenant context, membership, roles, migrations | M0 + Phase 1 Exit | **Done — merged and gates passed (2026-12-06)** |
 | M2 | Durable Lead Intake | Webhook endpoint, source event, outbox, Contact/Lead semantics | M1 | **Done — merged and gates passed (2026-12-06)** |
 | M3a | CRM Feasibility & Contract | Provider-neutral contract; PIT-only read-first connection; webhook deferred; no unattended writes | M1/M2 | **Done — merged and gates passed (2026-12-06)** |
-| M4 | Workflow Runtime & Operation Ledger | Durable state machine, ExternalOperation, reconciliation, attempts, PostgreSQL-only worker/scheduler | M1/M2/M3a | **Merged 2026-12-06**; OD-14 resolved to PostgreSQL-only; CF-113 open (blocked by CF-064); M4-C1 clock-source fix merged (CF-123) |
+| M4 | Workflow Runtime & Operation Ledger | Durable state machine, ExternalOperation, reconciliation, attempts, PostgreSQL-only worker/scheduler | M1/M2/M3a | **Complete 2026-12-07**; OD-14 resolved to PostgreSQL-only; CF-113 merged (PR #205); M4-C1 clock-source fix merged (CF-123) |
 | M3b | Safe CRM Writes | CRM upsert and ExternalRecordMapping through completed runtime/ledger | M3a + M4 | **Done — CF-033 and CF-109 merged (2026-12-07)** |
 | M5 | AI Qualification | Extraction, deterministic rules, human review, evaluation | M2 + M4 | **Done — all issues merged (2026-12-07)** |
 | M6 | Safe Communication | Permission evidence, suppression, provider webhooks, unsubscribe, send-time gate | M2 + M4 + provider/legal decisions | Blocked |

@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** M7 scope decided on 2026-12-07 (CF-075/CF-077 out of navigation, mock login page) — see [`DECISION-20261207-01`](DECISION-20261207-01-m7-scope.md). OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
+**Latest approval:** OD-03, OD-06 and OD-10 decided on 2026-12-07 — SparkPost primary with Mailgun fallback, EU-only residency, and lead follow-up classified as marketing/outreach. See [`DECISION-20261207-02`](DECISION-20261207-02-od03-email-provider.md) and [`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md). M7 scope was decided on 2026-12-07 — see [`DECISION-20261207-01`](DECISION-20261207-01-m7-scope.md). OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
 
 ## Open decisions (blocking future milestones)
 
@@ -12,12 +12,12 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 |---|---|---|---|---|---|
 | OD-01 | GoHighLevel pilot account and authentication mode | **Approved — PIT-only; webhook/OAuth deferred** | Owner + Engineering | CF-032 read-first connection; live writes remain M3b | Approved 2026-12-06 |
 | OD-02 | First CRM field/pipeline/owner mapping | Customer-specific data mapping | Owner + customer workflow owner | CRM write enablement | Open |
-| OD-03 | Email provider and sender identity | Delivery, webhooks, unsubscribe, policy behaviour | Owner | Real email sending (M6) | Open |
+| OD-03 | Email provider and sender identity | Delivery, webhooks, unsubscribe, policy behaviour | Owner | Real email sending (M6) | **Approved 2026-12-07 — SparkPost primary, Mailgun fallback, EU region** (sender domain and DPA still open) |
 | OD-05 | Data retention periods by data category | Privacy, deletion and audit obligations | Owner + counsel | Real customer data, public launch | Open |
-| OD-06 | Initial target jurisdictions | Communication policy and legal obligations | Owner + counsel | Production communication | Open |
+| OD-06 | Initial target jurisdictions | Communication policy and legal obligations | Owner + counsel | Production communication | **Approved 2026-12-07 — EU-only data residency** (target-country list still open) |
 | OD-07 | Hosting provider and region | Data residency, operations, cost | Owner + Engineering | Production/staging deployment (M9) | Open |
 | OD-09 | Public release timing | Portfolio visibility vs incomplete implementation | Owner | Public announcement | Open |
-| OD-10 | Email communication legal classification | Whether/how particular messages may be sent | Owner + counsel | Send-time policy configuration | Open |
+| OD-10 | Email communication legal classification | Whether/how particular messages may be sent | Owner + counsel | Send-time policy configuration | **Approved 2026-12-07 — lead follow-up is marketing/outreach** |
 | OD-16 | AI model provider, region and data-processing terms | Required before real lead text is sent to a model | Owner | Real AI extraction (M5) | Open |
 | OD-17 | WorkOS AuthKit project, redirect URIs and environment credentials | Real (non-mock) login and staging verification | Owner | Real authentication testing; production auth | Open |
 

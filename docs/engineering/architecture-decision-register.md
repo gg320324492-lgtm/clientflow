@@ -45,7 +45,7 @@ All architecture decision records for ClientFlow. Specification-level ADRs (ADR-
 |---|---|---|
 | Worker framework | ADR-103 | **Resolved — PostgreSQL-only dispatcher/scheduler (OD-14)** |
 | GoHighLevel account/auth mode | ADR-106 | M3a (OD-01) |
-| Email provider and sender identity | ADR-106 | M6 (OD-03) |
+| Email provider and sender identity | ADR-106 | **Resolved — SparkPost primary, Mailgun fallback (OD-03)**; sender domain and DPA still open |
 | Production hosting and region | ADR-111 | M9 (OD-07) |
 | AI model provider | ADR-107 | M5 (OD-16) |
 | License | — | Deferred; no license added (OD-08) |

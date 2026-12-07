@@ -1,45 +1,49 @@
 # DECISION-20261207-02: OD-03 — email provider and sender identity
 
-- **Status:** Proposed (awaiting Owner decision; not approved)
+- **Status:** Approved
 - **Owner:** Project owner
-- **Co-decision required:** Counsel for the OD-06 (jurisdiction) and OD-10
-  (communication classification) dependencies
 - **Date:** 2026-12-07
-- **Source:** [CF-062 email provider selection memo](../engineering/cf-062-email-provider-selection.md)
+- **Source:** Owner selections in the decision card: "接受 SparkPost（推荐）";
+  and the companion decisions below for OD-06 and OD-10
+- **Supersedes:** the Proposed draft of the same date
 - **Related:** OD-03, OD-06, OD-10; CF-060, CF-061, CF-063, CF-064, CF-107,
   CF-108, CF-118; ADR-106
+- **Source research:** [CF-062 email provider selection memo](../engineering/cf-062-email-provider-selection.md)
 
 ## Context
 
 OD-03 is Open. M6 cannot send real email until a provider, sender identity and
 sending region are approved. CF-062 compared six providers on API, webhooks,
 idempotency/reconciliation, residency/DPA, sender authentication, suppression,
-sandbox, cost and contract terms. That memo contains the evidence and scores;
-this document asks the Owner to decide.
+sandbox, cost and contract terms. That memo contains the evidence and scores.
 
-This draft does **not** approve anything. It records the recommended answers so
-the Owner can accept, amend or reject them. OD-03 remains Open until the Owner
-marks a decision record Approved.
+The Owner has now decided all three linked questions in one pass, so this record
+is Approved. OD-06 and OD-10 are recorded separately in
+[`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md);
+this record depends on them and must be read together with them.
 
-## Proposed decisions
+**Nothing in this record enables real sending.** §9 lists the gates that must
+all be met first.
 
-### 1. Primary provider: SparkPost (Bird)
+## Decisions
+
+### 1. Primary provider: SparkPost (Bird) — **Approved**
 
 Use **SparkPost** as the first email adapter, implemented behind the
 provider-neutral `EmailAdapterPort` in `backend/integrations/email/sparkpost/`.
 
-**Recommended because:** native `Idempotency-Key` with replay semantics (24 h),
-EU deployment (`api.eu.sparkpost.com`), suppression types separated into
-transactional / non-transactional, rich delivery events, standard DPA with SCCs,
-and a competitive entry price. Native idempotency is the decisive factor for the
-M4 `outcome_unknown` contract.
+**Why:** native `Idempotency-Key` with replay semantics (24 h), EU deployment
+(`api.eu.sparkpost.com`), suppression types separated into transactional /
+non-transactional, rich delivery events, standard DPA with SCCs, and a
+competitive entry price. Native idempotency is the decisive factor for the M4
+`outcome_unknown` contract. Both load-bearing facts were verified against
+SparkPost's own documentation during review of CF-062.
 
-**Caveats the Owner should accept knowingly:** SparkPost's sandbox is weak
-(5 lifetime sandbox messages), custom `List-Unsubscribe` headers require
-account enablement through support, webhooks use basic/OAuth rather than HMAC,
-and the vendor does not negotiate custom DPAs.
+**Accepted caveats:** the sandbox is weak (5 lifetime sandbox messages), custom
+`List-Unsubscribe` headers require account enablement through support, webhooks
+use basic/OAuth rather than HMAC, and the vendor does not negotiate custom DPAs.
 
-### 2. Fallback provider: Mailgun (Sinch)
+### 2. Fallback provider: Mailgun (Sinch) — **Approved as declared fallback**
 
 If SparkPost EU contracting/price, use-case approval, or vendor stability is
 unacceptable, use **Mailgun** instead. Mailgun offers self-serve US/EU regions,
@@ -50,16 +54,36 @@ blind-retry.
 
 The fallback switch is an Owner decision; it is not automatic.
 
-### 3. Region follows OD-06
+### 3. Region: EU deployment — **Decided by OD-06**
 
-- If OD-06 selects an **EU** jurisdiction/requirement: use the provider's EU
-  deployment (SparkPost `api.eu.sparkpost.com`, or Mailgun EU if fallback).
-- If OD-06 selects **US**: use the US deployment.
-- If OD-06 remains Open: **no production sending**; sandbox/integration work
-  only.
+OD-06 selected **EU-only** residency
+([`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md)).
+Therefore:
 
-Postmark and Resend are excluded under an EU-storage requirement because both
-store message data in the US.
+- The first deployment uses **SparkPost EU** (`api.eu.sparkpost.com`), not the US
+  deployment.
+- Mailgun EU applies if the fallback is ever invoked.
+- **Postmark and Resend are excluded** — both store message data in the US and
+  cannot meet an EU-only requirement.
+- If a future provider is proposed, EU storage is a hard requirement, not a
+  preference.
+
+### 3a. Consequence for the send-time policy
+
+OD-10 classifies lead follow-up as **marketing/outreach**, not transactional
+([`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md)).
+Consequences this record must carry:
+
+- The adapter and CF-064 gate must treat lead follow-up as **non-transactional**
+  for suppression purposes; the transactional suppression type must not be used
+  for it.
+- Explicit consent/legitimate-interest evidence is required before send; AI
+  cannot infer it (CF-107).
+- Unsubscribe and `List-Unsubscribe` handling is mandatory on every marketing
+  message, which raises the importance of enabling custom headers with SparkPost
+  support early.
+- The provider's acceptable-use review for bulk/outreach sending is a
+  precondition of §8, not a formality.
 
 ### 4. Sender identity: dedicated sending subdomain
 
@@ -125,41 +149,42 @@ Real sending stays disabled until **all** of the following are true:
   sandbox integration check;
 - CF-118 connection/sender identity configuration completed.
 
-## Questions for the Owner
+## Owner answers
 
-| # | Question | Recommended answer |
+| # | Question | Answer |
 |---|---|---|
-| 1 | Approve SparkPost as primary provider? | **Yes**, subject to the caveats in §1 |
-| 2 | Approve Mailgun as the declared fallback? | **Yes**; switch only on an explicit Owner decision |
-| 3 | Which region for the first deployment? | **Follow OD-06**; EU if EU jurisdiction, otherwise US |
-| 4 | Sender subdomain and visible From/Reply-To? | Dedicated subdomain (`mail.<brand-domain>`), brand From, monitored Reply-To |
+| 1 | Approve SparkPost as primary provider? | **Approved**, with the caveats in §1 accepted |
+| 2 | Approve Mailgun as the declared fallback? | **Approved**; switch only on an explicit Owner decision |
+| 3 | Which region for the first deployment? | **EU** — OD-06 selected EU-only |
+| 4 | Sender subdomain and visible From/Reply-To? | Dedicated subdomain (`mail.<brand-domain>`), brand From, monitored Reply-To — concrete domain still to be supplied |
 | 5 | Shared or dedicated IP at launch? | **Shared**; dedicated only after volume and warm-up |
 | 6 | Who owns suppression/unsubscribe? | **CF-061**; provider list is a safety net |
-| 7 | Accept SparkPost's non-negotiable DPA? | Pending counsel review; Mailgun is the fallback if unacceptable |
+| 7 | Accept SparkPost's non-negotiable DPA? | **Not yet decided** — requires counsel review before any production send; Mailgun is the fallback if unacceptable |
 | 8 | Accept the idempotency/reconciliation design in §7? | **Yes**; it preserves M4 semantics |
-| 9 | What volume/budget should the plan tier assume? | Owner to provide; low thousands/month at pilot |
-| 10 | Is lead follow-up classified as transactional or marketing? | **OD-10 decision**; cannot be answered by engineering |
+| 9 | What volume/budget should the plan tier assume? | Still open; low thousands/month at pilot |
+| 10 | Is lead follow-up transactional or marketing? | **Marketing/outreach** — OD-10 decided |
 
-## What this draft does not authorize
+## What this record does not authorize
 
 - No provider account, trial, API key or DNS change.
 - No real email send, including "test" sends to real addresses.
-- No change to code, migrations, configuration, CI or dependencies.
 - No acceptance of a DPA or contract on the Owner's behalf.
-- No conclusion on OD-06 or OD-10.
+- No bypass of the activation gates in §9.
 
-## Consequences if approved
+## Consequences
 
-- OD-03 moves from `Open` to `Approved` with SparkPost primary and Mailgun
-  fallback.
+- OD-03 moves from `Open` to `Approved` with SparkPost primary, Mailgun
+  fallback and EU residency.
 - CF-063 and CF-118 can implement against the approved adapter boundary once
   their M6 prerequisites are merged.
 - CF-060/CF-064 can encode the chosen provider's suppression and idempotency
-  behaviour without leaking vendor details into domain code.
+  behaviour without leaking vendor details into domain code, and must treat lead
+  follow-up as **non-transactional / marketing**.
 - Real sending remains blocked by the activation gates in §9.
 
 ## Approval
 
-Owner approval is recorded by changing this record's status to `Approved`,
-recording the date, and noting any amendments to the recommended answers above.
-Until then this document is only a proposal.
+Approved by the Owner on 2026-12-07 via the decision card. Answers are recorded
+in the table above. Two items remain explicitly open and are **not** covered by
+this approval: the concrete sender domain (§4) and acceptance of SparkPost's DPA
+(§7), the latter pending counsel review.

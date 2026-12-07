@@ -19,6 +19,10 @@ import type {
   MeResponse,
   PermissionsResponse,
   ProblemDetails,
+  ReviewOverrideRequest,
+  ReviewQueueQuery,
+  ReviewQueueResponse,
+  ReviewResolutionRecord,
   TenantContext,
 } from "./types";
 
@@ -96,6 +100,13 @@ export interface ApiClient {
     leadId: string,
     query?: LeadActivityQuery,
   ): Promise<LeadActivityResponse>;
+  /** 复核队列一页（CF-074）；偏移分页与排序均由服务端决定。 */
+  listReviewQueue(query?: ReviewQueueQuery): Promise<ReviewQueueResponse>;
+  /** 追加一次人工复核结论；重复覆盖等冲突由后端 4xx 返回。 */
+  overrideReview(
+    routingDecisionId: string,
+    request: ReviewOverrideRequest,
+  ): Promise<ReviewResolutionRecord>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -149,6 +160,39 @@ export function buildLeadActivityPath(
   }
   const suffix = search.toString();
   return suffix ? `${path}?${suffix}` : path;
+}
+
+/**
+ * ``GET /api/v1/reviews/queue`` 的查询串。
+ *
+ * 只发送后端声明过的分页与过滤字段；空值不发送。offset 为 0 时也省略，
+ * 让默认请求保持简洁。
+ */
+export function buildReviewQueuePath(query: ReviewQueueQuery = {}): string {
+  const search = new URLSearchParams();
+  for (const key of [
+    "limit",
+    "offset",
+    "source",
+    "entered_after",
+    "entered_before",
+  ] as const) {
+    const value = query[key];
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    if (key === "offset" && value === 0) {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix ? `/api/v1/reviews/queue?${suffix}` : "/api/v1/reviews/queue";
+}
+
+/** ``POST /api/v1/reviews/{routing_decision_id}/override`` 的路径。 */
+export function buildReviewOverridePath(routingDecisionId: string): string {
+  return `/api/v1/reviews/${encodeURIComponent(routingDecisionId)}/override`;
 }
 
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
@@ -270,6 +314,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getLead: (leadId) => request<LeadDetailResponse>(buildLeadDetailPath(leadId)),
     listLeadActivity: (leadId, query = {}) =>
       request<LeadActivityResponse>(buildLeadActivityPath(leadId, query)),
+    listReviewQueue: (query = {}) =>
+      request<ReviewQueueResponse>(buildReviewQueuePath(query)),
+    overrideReview: (routingDecisionId, body) =>
+      request<ReviewResolutionRecord>(buildReviewOverridePath(routingDecisionId), {
+        method: "POST",
+        body,
+      }),
     logout: async () => {
       await request<void>("/auth/logout", { method: "POST" });
     },

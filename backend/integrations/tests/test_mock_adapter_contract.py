@@ -152,6 +152,8 @@ async def test_upsert_creates_then_updates_a_canonical_contact(adapter: MockCrmA
         "owner_external_id",
         "pipeline_external_id",
         "pipeline_stage_external_id",
+        "source",
+        "custom_fields",
     }
 
     updated = await adapter.upsert_contact(

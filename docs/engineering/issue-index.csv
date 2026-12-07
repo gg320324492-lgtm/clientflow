@@ -24,7 +24,7 @@ CF-043,22,https://github.com/gg320324492-lgtm/clientflow/issues/22,Typed node re
 CF-044,23,https://github.com/gg320324492-lgtm/clientflow/issues/23,"Retry, cancellation and reconciliation",E04,M4,P0,completed,
 CF-045,24,https://github.com/gg320324492-lgtm/clientflow/issues/24,Run history and activity API,E04,M4,P0,completed,
 CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway and schema,E05,M5,P0,completed,
-CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,blocked,CF-050
+CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,completed,
 CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,blocked,CF-050
 CF-053,28,https://github.com/gg320324492-lgtm/clientflow/issues/28,Confidence and human-review routing,E05,M5,P0,blocked,"CF-051, CF-052"
 CF-054,29,https://github.com/gg320324492-lgtm/clientflow/issues/29,Review queue and manual overrides,E05,M5,P0,blocked,CF-053

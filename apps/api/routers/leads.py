@@ -19,11 +19,26 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.api.dependencies import require_permission
+from apps.api.dependencies import get_db_session, require_permission
 from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
+from backend.leads.domain.detail import (
+    ActivityEntry,
+    CrmWriteSnapshot,
+    ExtractionSnapshot,
+    InvalidActivityCursorError,
+    InvalidActivityPageSizeError,
+    LeadActivityCursorCodec,
+    LeadDetail,
+    LeadDetailService,
+    LeadNotFoundError,
+    ReviewSnapshot,
+    RoutingSnapshot,
+    SqlLeadDetailRepository,
+    parse_activity_page_size,
+)
 from backend.leads.domain.inbox import (
     InvalidCursorError,
     InvalidInboxFilterError,
@@ -171,6 +186,303 @@ async def list_leads(
 
     return LeadInboxResponse(
         leads=[_to_item(row) for row in page.rows],
+        next_cursor=page.next_cursor,
+        has_more=page.next_cursor is not None,
+    )
+
+
+class LeadContactView(BaseModel):
+    """Contact summary rendered next to a lead."""
+
+    id: UUID
+    display_name: str
+    company: str | None = None
+
+
+class LeadDetailLead(BaseModel):
+    """Canonical lead fields returned by the detail endpoint."""
+
+    id: UUID
+    source: str
+    source_external_id: str | None = None
+    message_summary: str | None = None
+    lifecycle_state: str
+    qualification_state: QualificationState
+    assigned_membership_id: UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LeadExtractionView(BaseModel):
+    """Latest immutable extraction result for a lead."""
+
+    id: UUID
+    version: int
+    request_id: UUID
+    provider: str
+    model_id: str
+    prompt_version: str
+    schema_version: str
+    summary_strategy_version: str
+    extraction: dict[str, object]
+    summary: str
+    latency_ms: int
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    created_at: datetime
+
+
+class LeadRoutingView(BaseModel):
+    """Latest routing decision for a lead."""
+
+    id: UUID
+    extraction_result_id: UUID
+    policy_version: str
+    routing_version: str
+    outcome: str
+    reasons: list[dict[str, object]]
+    created_at: datetime
+
+
+class LeadReviewView(BaseModel):
+    """Latest human review resolution, when one exists."""
+
+    id: UUID
+    routing_decision_id: UUID
+    actor_membership_id: UUID
+    original_outcome: str
+    outcome: str
+    reason: str
+    created_at: datetime
+
+
+class LeadCrmWriteView(BaseModel):
+    """Latest external operation linked to the lead through a run."""
+
+    id: UUID
+    provider: str
+    operation_type: str
+    state: str
+    attempt_count: int
+    last_error_code: str | None = None
+    last_error_class: str | None = None
+    external_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    submitted_at: datetime | None = None
+
+
+class LeadDetailResponse(BaseModel):
+    """One lead plus its latest qualification, review and CRM context."""
+
+    lead: LeadDetailLead
+    contact: LeadContactView
+    latest_extraction: LeadExtractionView | None = None
+    latest_routing: LeadRoutingView | None = None
+    latest_review: LeadReviewView | None = None
+    crm_write: LeadCrmWriteView | None = None
+
+
+class LeadActivityItem(BaseModel):
+    """One append-only lead activity entry."""
+
+    id: UUID
+    activity_type: str
+    actor_type: str
+    actor_id: UUID | None = None
+    summary: str | None = None
+    payload_metadata: dict[str, object] | None = None
+    occurred_at: datetime
+
+
+class LeadActivityResponse(BaseModel):
+    """One page of a lead's activity timeline."""
+
+    lead_id: UUID
+    events: list[LeadActivityItem]
+    next_cursor: str | None = None
+    has_more: bool
+
+
+def get_lead_detail_service(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> LeadDetailService:
+    """Build the read-only detail service against the request transaction."""
+    settings: Settings = request.app.state.settings
+    codec = LeadActivityCursorCodec(settings.session_secret.get_secret_value())
+    return LeadDetailService(SqlLeadDetailRepository(db), codec)
+
+
+def _to_extraction_view(snapshot: ExtractionSnapshot) -> LeadExtractionView:
+    return LeadExtractionView(
+        id=snapshot.id,
+        version=snapshot.version,
+        request_id=snapshot.request_id,
+        provider=snapshot.provider,
+        model_id=snapshot.model_id,
+        prompt_version=snapshot.prompt_version,
+        schema_version=snapshot.schema_version,
+        summary_strategy_version=snapshot.summary_strategy_version,
+        extraction=snapshot.extraction,
+        summary=snapshot.summary,
+        latency_ms=snapshot.latency_ms,
+        input_tokens=snapshot.input_tokens,
+        output_tokens=snapshot.output_tokens,
+        created_at=snapshot.created_at,
+    )
+
+
+def _to_routing_view(snapshot: RoutingSnapshot) -> LeadRoutingView:
+    return LeadRoutingView(
+        id=snapshot.id,
+        extraction_result_id=snapshot.extraction_result_id,
+        policy_version=snapshot.policy_version,
+        routing_version=snapshot.routing_version,
+        outcome=snapshot.outcome,
+        reasons=list(snapshot.reasons),
+        created_at=snapshot.created_at,
+    )
+
+
+def _to_review_view(snapshot: ReviewSnapshot) -> LeadReviewView:
+    return LeadReviewView(
+        id=snapshot.id,
+        routing_decision_id=snapshot.routing_decision_id,
+        actor_membership_id=snapshot.actor_membership_id,
+        original_outcome=snapshot.original_outcome,
+        outcome=snapshot.outcome,
+        reason=snapshot.reason,
+        created_at=snapshot.created_at,
+    )
+
+
+def _to_crm_write_view(snapshot: CrmWriteSnapshot) -> LeadCrmWriteView:
+    return LeadCrmWriteView(
+        id=snapshot.id,
+        provider=snapshot.provider,
+        operation_type=snapshot.operation_type,
+        state=snapshot.state,
+        attempt_count=snapshot.attempt_count,
+        last_error_code=snapshot.last_error_code,
+        last_error_class=snapshot.last_error_class,
+        external_id=snapshot.external_id,
+        created_at=snapshot.created_at,
+        updated_at=snapshot.updated_at,
+        submitted_at=snapshot.submitted_at,
+    )
+
+
+def _to_detail_response(detail: LeadDetail) -> LeadDetailResponse:
+    return LeadDetailResponse(
+        lead=LeadDetailLead(
+            id=detail.lead.id,
+            source=detail.lead.source,
+            source_external_id=detail.lead.source_external_id,
+            message_summary=detail.lead.message_summary,
+            lifecycle_state=detail.lead.lifecycle_state,
+            qualification_state=detail.lead.qualification_state,
+            assigned_membership_id=detail.lead.assigned_membership_id,
+            created_at=detail.lead.created_at,
+            updated_at=detail.lead.updated_at,
+        ),
+        contact=LeadContactView(
+            id=detail.contact.id,
+            display_name=detail.contact.display_name,
+            company=detail.contact.company,
+        ),
+        latest_extraction=(
+            _to_extraction_view(detail.latest_extraction)
+            if detail.latest_extraction is not None
+            else None
+        ),
+        latest_routing=(
+            _to_routing_view(detail.latest_routing) if detail.latest_routing is not None else None
+        ),
+        latest_review=(
+            _to_review_view(detail.latest_review) if detail.latest_review is not None else None
+        ),
+        crm_write=(_to_crm_write_view(detail.crm_write) if detail.crm_write is not None else None),
+    )
+
+
+def _to_activity_item(entry: ActivityEntry) -> LeadActivityItem:
+    return LeadActivityItem(
+        id=entry.id,
+        activity_type=entry.activity_type,
+        actor_type=entry.actor_type,
+        actor_id=entry.actor_id,
+        summary=entry.summary,
+        payload_metadata=entry.payload_metadata,
+        occurred_at=entry.occurred_at,
+    )
+
+
+@router.get(
+    "/api/v1/leads/{lead_id}",
+    response_model=LeadDetailResponse,
+    summary="Read one lead with its latest qualification context",
+)
+async def get_lead_detail(
+    authz: Annotated[AuthorizationService, Depends(require_lead_read)],
+    service: Annotated[LeadDetailService, Depends(get_lead_detail_service)],
+    lead_id: UUID,
+) -> LeadDetailResponse:
+    try:
+        detail = await service.get_detail(
+            tenant_id=authz.context.tenant_id,
+            lead_id=lead_id,
+        )
+    except LeadNotFoundError:
+        raise ApiProblem(
+            status_code=404,
+            code="lead_not_found",
+            detail="Lead not found.",
+        ) from None
+    return _to_detail_response(detail)
+
+
+@router.get(
+    "/api/v1/leads/{lead_id}/activity",
+    response_model=LeadActivityResponse,
+    summary="Read one lead's activity timeline with cursor pagination",
+)
+async def list_lead_activity(
+    authz: Annotated[AuthorizationService, Depends(require_lead_read)],
+    service: Annotated[LeadDetailService, Depends(get_lead_detail_service)],
+    lead_id: UUID,
+    cursor: str | None = None,
+    limit: int | None = None,
+) -> LeadActivityResponse:
+    try:
+        page = await service.list_activity(
+            tenant_id=authz.context.tenant_id,
+            lead_id=lead_id,
+            cursor=cursor,
+            limit=parse_activity_page_size(limit),
+        )
+    except LeadNotFoundError:
+        raise ApiProblem(
+            status_code=404,
+            code="lead_not_found",
+            detail="Lead not found.",
+        ) from None
+    except InvalidActivityPageSizeError as exc:
+        raise ApiProblem(
+            status_code=422,
+            code="invalid_filter",
+            detail=str(exc),
+        ) from None
+    except InvalidActivityCursorError as exc:
+        raise ApiProblem(
+            status_code=400,
+            code="invalid_cursor",
+            detail=str(exc),
+        ) from None
+
+    return LeadActivityResponse(
+        lead_id=lead_id,
+        events=[_to_activity_item(entry) for entry in page.entries],
         next_cursor=page.next_cursor,
         has_more=page.next_cursor is not None,
     )

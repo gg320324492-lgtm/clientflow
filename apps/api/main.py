@@ -18,6 +18,7 @@ from apps.api.routers import (
     leads,
     onboarding,
     operations,
+    overview,
     review_queue,
     run_control,
     runs,
@@ -163,6 +164,7 @@ def create_app(
     app.include_router(activity.router)
     app.include_router(runtime.router)
     app.include_router(onboarding.router)
+    app.include_router(overview.router)
     return app
 
 

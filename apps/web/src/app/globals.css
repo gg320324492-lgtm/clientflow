@@ -222,6 +222,231 @@ code {
   max-width: 62ch;
 }
 
+.page-leads {
+  max-width: 1200px;
+}
+
+/* ---------- 线索收件箱（CF-072） ---------- */
+
+.lead-filter-form {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 16px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.filter-field-wide {
+  grid-column: span 2;
+}
+
+.filter-field input,
+.filter-field select {
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+
+.filter-field input:hover,
+.filter-field select:hover {
+  border-color: var(--accent);
+}
+
+.filter-hint {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.filter-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.button-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 7px 16px;
+  font-weight: 600;
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.button-ghost {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 14px;
+}
+
+.button-ghost:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.leads-meta {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.lead-list-head,
+.lead-row {
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 2.2fr)
+    minmax(110px, 1fr)
+    minmax(110px, 0.9fr)
+    minmax(110px, 0.9fr)
+    minmax(130px, 0.9fr);
+  gap: 12px;
+}
+
+.lead-list-head {
+  padding: 0 16px 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.lead-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lead-row {
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.lead-row:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  text-decoration: none;
+}
+
+.lead-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.lead-contact-name {
+  font-size: 0.95rem;
+}
+
+.lead-company,
+.lead-subtle,
+.lead-created {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.lead-summary {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.lead-source {
+  font-weight: 500;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+/* 资格状态：按结果语义着色。 */
+.badge-qualification-not_started {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.badge-qualification-processing {
+  background: #e8eeff;
+  color: var(--accent-strong);
+}
+
+.badge-qualification-qualified {
+  background: #e5f4ea;
+  color: var(--success);
+}
+
+.badge-qualification-needs_review {
+  background: var(--warning-surface);
+  color: #7a4b00;
+}
+
+.badge-qualification-unqualified {
+  background: #efe9e9;
+  color: #6b4b47;
+}
+
+.badge-qualification-error {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+/* 生命周期是独立维度：中性外观，复用资格状态颜色会混淆语义。 */
+.badge-lifecycle {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.leads-pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
 /* ---------- 通用三态 ---------- */
 
 .state {
@@ -438,5 +663,34 @@ code {
   .app-account {
     width: 100%;
     margin-left: 0;
+  }
+
+  .filter-field-wide {
+    grid-column: auto;
+  }
+
+  .lead-list-head {
+    display: none;
+  }
+
+  .lead-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .lead-cell {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+  }
+
+  .lead-cell::before {
+    content: attr(data-label) "：";
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
   }
 }

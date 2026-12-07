@@ -15,7 +15,7 @@ CF-024,13,https://github.com/gg320324492-lgtm/clientflow/issues/13,Lead inbox AP
 CF-030,14,https://github.com/gg320324492-lgtm/clientflow/issues/14,Provider-neutral CRM contract,E03,M3a,P0,completed,
 CF-031,15,https://github.com/gg320324492-lgtm/clientflow/issues/15,GoHighLevel sandbox feasibility spike,E03,M3a,P0,completed,
 CF-032,16,https://github.com/gg320324492-lgtm/clientflow/issues/16,Secure HighLevel connection storage,E03,M3a,P0,completed,
-CF-033,17,https://github.com/gg320324492-lgtm/clientflow/issues/17,Contact upsert and field mapping,E03,M3b,P0,blocked,"CF-032, CF-034; M4"
+CF-033,17,https://github.com/gg320324492-lgtm/clientflow/issues/17,Contact upsert and field mapping,E03,M3b,P0,completed,
 CF-034,18,https://github.com/gg320324492-lgtm/clientflow/issues/18,External operation ledger and reconciliation,E04,M4,P0,completed,
 CF-040,19,https://github.com/gg320324492-lgtm/clientflow/issues/19,Workflow definition/version model,E04,M4,P0,completed,
 CF-041,20,https://github.com/gg320324492-lgtm/clientflow/issues/20,Workflow run/step state machine,E04,M4,P0,completed,
@@ -23,7 +23,7 @@ CF-042,21,https://github.com/gg320324492-lgtm/clientflow/issues/21,Worker and sc
 CF-043,22,https://github.com/gg320324492-lgtm/clientflow/issues/22,Typed node registry,E04,M4,P0,completed,
 CF-044,23,https://github.com/gg320324492-lgtm/clientflow/issues/23,"Retry, cancellation and reconciliation",E04,M4,P0,completed,
 CF-045,24,https://github.com/gg320324492-lgtm/clientflow/issues/24,Run history and activity API,E04,M4,P0,completed,
-CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway and schema,E05,M5,P0,blocked,"M2, M4"
+CF-050,25,https://github.com/gg320324492-lgtm/clientflow/issues/25,AI gateway and schema,E05,M5,P0,completed,
 CF-051,26,https://github.com/gg320324492-lgtm/clientflow/issues/26,Lead extraction and summary,E05,M5,P0,blocked,CF-050
 CF-052,27,https://github.com/gg320324492-lgtm/clientflow/issues/27,Deterministic qualification policy,E05,M5,P0,blocked,CF-050
 CF-053,28,https://github.com/gg320324492-lgtm/clientflow/issues/28,Confidence and human-review routing,E05,M5,P0,blocked,"CF-051, CF-052"

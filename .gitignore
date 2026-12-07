@@ -48,6 +48,9 @@ Thumbs.db
 dumps/
 exports/
 
+# --- AI evaluation run artifacts (regenerated, never committed) ---
+evals/reports/
+
 # --- Local scratch space (handoff pack source, helper scripts) ---
 _local/
 

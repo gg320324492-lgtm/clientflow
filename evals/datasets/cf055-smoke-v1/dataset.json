@@ -1,0 +1,307 @@
+{
+  "format_version": "cf055_dataset.v1",
+  "manifest": {
+    "dataset_version": "cf055_smoke.v1",
+    "description": "CF-055 合成冒烟数据集：覆盖合格、不合格与转人工复核三类结论，并逐条标注全部抽取字段。",
+    "purpose": "release_gate",
+    "created_at": "2026-12-07T00:00:00Z",
+    "split": "locked_test",
+    "data_origin": "synthetic",
+    "extraction_schema_version": "lead_extraction.v1",
+    "qualification_policy_version": "qualification_policy.v1",
+    "routing_policy_version": "lead_routing.v1",
+    "sample_count": 10
+  },
+  "samples": [
+    {
+      "sample_id": "smoke-001",
+      "source_text": "Synthetic lead #001: asked for a product demo next week.",
+      "tags": ["demo", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Synthetic Contact", "confidence": 0.92},
+          "company": {"value": "Synthetic Demo Co", "confidence": 0.88},
+          "intent": {"value": "Asked for a product demo", "confidence": 0.81},
+          "key_needs": ["demo", "pricing information"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": "Next week", "confidence": 0.70},
+          "confidence": 0.86
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Synthetic Contact",
+          "company": "Synthetic Demo Co",
+          "intent": "Asked for a product demo",
+          "key_needs": ["demo", "pricing information"],
+          "budget_signal": null,
+          "timeline": "Next week"
+        },
+        "qualification_outcome": "qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-002",
+      "source_text": "Synthetic lead #002: requested pricing for the team plan.",
+      "tags": ["pricing", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Casey Lin", "confidence": 0.90},
+          "company": {"value": "Northwind Analytics", "confidence": 0.87},
+          "intent": {"value": "Requested pricing for the team plan", "confidence": 0.85},
+          "key_needs": ["pricing"],
+          "budget_signal": {"value": "$5k monthly", "confidence": 0.72},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.83
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Casey Lin",
+          "company": "Northwind Analytics",
+          "intent": "Requested pricing for the team plan",
+          "key_needs": ["pricing"],
+          "budget_signal": "$5k monthly",
+          "timeline": null
+        },
+        "qualification_outcome": "qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-003",
+      "source_text": "Synthetic lead #003: evaluating vendors, asked for a quote in Q1.",
+      "tags": ["quote", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Morgan Reyes", "confidence": 0.84},
+          "company": {"value": "Globex Labs", "confidence": 0.80},
+          "intent": {"value": "We are evaluating vendors", "confidence": 0.74},
+          "key_needs": ["quote for annual plan", "support"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": "Q1", "confidence": 0.66},
+          "confidence": 0.78
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Morgan Reyes",
+          "company": "Globex Labs",
+          "intent": "We are evaluating vendors",
+          "key_needs": ["quote for annual plan", "support"],
+          "budget_signal": null,
+          "timeline": "Q1"
+        },
+        "qualification_outcome": "qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-004",
+      "source_text": "Synthetic lead #004: wants onboarding help this month.",
+      "tags": ["onboarding", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Riley Chen", "confidence": 0.88},
+          "company": {"value": "Initech", "confidence": 0.82},
+          "intent": {"value": "Would like to learn more about onboarding", "confidence": 0.80},
+          "key_needs": ["onboarding"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": "This month", "confidence": 0.75},
+          "confidence": 0.79
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Riley Chen",
+          "company": "Initech",
+          "intent": "Would like to learn more about onboarding",
+          "key_needs": ["onboarding"],
+          "budget_signal": null,
+          "timeline": "This month"
+        },
+        "qualification_outcome": "qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-005",
+      "source_text": "Synthetic lead #005: not interested, asked to be removed.",
+      "tags": ["negative", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Dana White", "confidence": 0.88},
+          "company": {"value": "Umbrella Retail", "confidence": 0.84},
+          "intent": {"value": "Not interested, please remove me", "confidence": 0.88},
+          "key_needs": [],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.84
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Dana White",
+          "company": "Umbrella Retail",
+          "intent": "Not interested, please remove me",
+          "key_needs": [],
+          "budget_signal": null,
+          "timeline": null
+        },
+        "qualification_outcome": "not_qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-006",
+      "source_text": "Synthetic lead #006: no budget this year.",
+      "tags": ["negative", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Alex Kim", "confidence": 0.79},
+          "company": {"value": "Hooli", "confidence": 0.75},
+          "intent": {"value": "No budget this year", "confidence": 0.76},
+          "key_needs": [],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.74
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Alex Kim",
+          "company": "Hooli",
+          "intent": "No budget this year",
+          "key_needs": [],
+          "budget_signal": null,
+          "timeline": null
+        },
+        "qualification_outcome": "not_qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-007",
+      "source_text": "Synthetic lead #007: spam message, ignore it.",
+      "tags": ["negative", "spam", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Jordan Lee", "confidence": 0.62},
+          "company": {"value": "Spamhaus Media", "confidence": 0.77},
+          "intent": {"value": "This is spam, ignore", "confidence": 0.90},
+          "key_needs": [],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.81
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Jordan Lee",
+          "company": "Spamhaus Media",
+          "intent": "This is spam, ignore",
+          "key_needs": [],
+          "budget_signal": null,
+          "timeline": null
+        },
+        "qualification_outcome": "not_qualified"
+      }
+    },
+    {
+      "sample_id": "smoke-008",
+      "source_text": "Synthetic lead #008: asked about compliance review, intent unclear.",
+      "tags": ["review", "missing-intent", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Sam Patel", "confidence": 0.86},
+          "company": {"value": "Acme Health", "confidence": 0.83},
+          "intent": {"value": null, "confidence": null},
+          "key_needs": ["compliance review"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": "Q2", "confidence": 0.70},
+          "confidence": 0.61
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Sam Patel",
+          "company": "Acme Health",
+          "intent": null,
+          "key_needs": ["compliance review"],
+          "budget_signal": null,
+          "timeline": "Q2"
+        },
+        "qualification_outcome": "needs_review"
+      }
+    },
+    {
+      "sample_id": "smoke-009",
+      "source_text": "Synthetic lead #009: short ambiguous note mentioning a demo.",
+      "tags": ["review", "low-confidence", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Taylor Brooks", "confidence": 0.66},
+          "company": {"value": "Zenith Media", "confidence": 0.63},
+          "intent": {"value": "Asked about demo", "confidence": 0.64},
+          "key_needs": ["demo"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.41
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Taylor Brooks",
+          "company": "Zenith Media",
+          "intent": "Asked about demo",
+          "key_needs": ["demo"],
+          "budget_signal": null,
+          "timeline": null
+        },
+        "qualification_outcome": "needs_review"
+      }
+    },
+    {
+      "sample_id": "smoke-010",
+      "source_text": "Synthetic lead #010: interested in pricing but company is unknown.",
+      "tags": ["review", "missing-company", "english"],
+      "mock_response": {
+        "kind": "payload",
+        "payload": {
+          "schema_version": "lead_extraction.v1",
+          "contact_name": {"value": "Jamie Fox", "confidence": 0.75},
+          "company": {"value": null, "confidence": null},
+          "intent": {"value": "Interested in pricing", "confidence": 0.78},
+          "key_needs": ["pricing"],
+          "budget_signal": {"value": null, "confidence": null},
+          "timeline": {"value": null, "confidence": null},
+          "confidence": 0.71
+        }
+      },
+      "expectations": {
+        "fields": {
+          "contact_name": "Jamie Fox",
+          "company": null,
+          "intent": "Interested in pricing",
+          "key_needs": ["pricing"],
+          "budget_signal": null,
+          "timeline": null
+        },
+        "qualification_outcome": "needs_review"
+      }
+    }
+  ]
+}

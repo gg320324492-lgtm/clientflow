@@ -3,7 +3,7 @@
 # =============================================================================
 # Commands mirror the post-M1 gates verified locally on `main`:
 #   uv sync --frozen · ruff format --check . · ruff check .
-#   mypy apps backend · pytest · alembic upgrade/check/downgrade
+#   mypy apps backend evals · pytest · alembic upgrade/check/downgrade
 #
 # Rollout state: INFORMATIONAL. These jobs are NOT required checks in
 # `main-protection`; a failure reports signal only. Promoting them to
@@ -53,7 +53,7 @@ jobs:
         run: uv run ruff check .
 
       - name: mypy
-        run: uv run mypy apps backend
+        run: uv run mypy apps backend evals
 
       - name: Unit and domain tests
         run: uv run pytest -m "not integration"

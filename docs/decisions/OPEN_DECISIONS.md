@@ -4,7 +4,7 @@ Decisions that require the **owner's** explicit approval. The agent must never i
 
 Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 
-**Latest approval:** OD-03, OD-06 and OD-10 decided on 2026-12-07 — SparkPost primary with Mailgun fallback, EU-only residency, and lead follow-up classified as marketing/outreach. See [`DECISION-20261207-02`](DECISION-20261207-02-od03-email-provider.md) and [`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md). M7 scope was decided on 2026-12-07 — see [`DECISION-20261207-01`](DECISION-20261207-01-m7-scope.md). OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
+**Latest approval:** OD-21 — M8 authorized on 2026-12-08 — see [`DECISION-20261208-01`](DECISION-20261208-01-m8-authorization.md). OD-03, OD-06 and OD-10 decided on 2026-12-07 — SparkPost primary with Mailgun fallback, EU-only residency, and lead follow-up classified as marketing/outreach. See [`DECISION-20261207-02`](DECISION-20261207-02-od03-email-provider.md) and [`DECISION-20261207-03`](DECISION-20261207-03-od06-od10-communication-policy.md). M7 scope was decided on 2026-12-07 — see [`DECISION-20261207-01`](DECISION-20261207-01-m7-scope.md). OD-14 resolved to PostgreSQL-only durable execution on 2026-12-06 — see [`DECISION-20261206-07`](DECISION-20261206-07-od14-postgres-only-worker.md). M4 remains authorized.
 
 ## Open decisions (blocking future milestones)
 
@@ -35,6 +35,7 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 | OD-18 | Authorize M2 — Durable Lead Intake | **Approved and completed** | 2026-12-06 | `DECISION-20261206-02` |
 | OD-19 | Authorize M3a — CRM Feasibility & Contract | **Approved and completed** | 2026-12-06 | `DECISION-20261206-03` |
 | OD-20 | Authorize M4 — Workflow Runtime & Operation Ledger | **Approved** | 2026-12-06 | `DECISION-20261206-06` |
+| OD-21 | Authorize M8 — Assistant & Limited Workflow Editor | **Approved**; assistant track starts at CF-080 | 2026-12-08 | `DECISION-20261208-01` |
 
 ## Additional decisions raised by this bootstrap
 

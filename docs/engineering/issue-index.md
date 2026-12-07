@@ -42,7 +42,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-056 | [#31](https://github.com/gg320324492-lgtm/clientflow/issues/31) | E05 | M5 | P0 | completed | — |
 | CF-060 | [#32](https://github.com/gg320324492-lgtm/clientflow/issues/32) | E06 | M6 | P0 | blocked | M2, M4; OD-06, OD-10 |
 | CF-061 | [#33](https://github.com/gg320324492-lgtm/clientflow/issues/33) | E06 | M6 | P0 | blocked | CF-060 |
-| CF-062 | [#34](https://github.com/gg320324492-lgtm/clientflow/issues/34) | E06 | M6 | P0 | blocked | M2, M4; OD-03 |
+| CF-062 | [#34](https://github.com/gg320324492-lgtm/clientflow/issues/34) | E06 | M6 | P0 | completed | —
 | CF-063 | [#35](https://github.com/gg320324492-lgtm/clientflow/issues/35) | E06 | M6 | P0 | blocked | CF-061, CF-062 |
 | CF-064 | [#36](https://github.com/gg320324492-lgtm/clientflow/issues/36) | E06 | M6 | P0 | blocked | CF-060, CF-061 |
 | CF-065 | [#37](https://github.com/gg320324492-lgtm/clientflow/issues/37) | E06 | M6 | P0 | blocked | CF-063, CF-064 |

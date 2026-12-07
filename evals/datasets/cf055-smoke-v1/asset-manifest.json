@@ -1,0 +1,22 @@
+{
+  "manifest_version": "cf117_dataset_manifest.v1",
+  "dataset_id": "cf055-smoke-v1",
+  "dataset_version": "cf055_smoke.v1",
+  "sample_count": 10,
+  "purpose": "release_gate",
+  "coverage": {
+    "fields": [
+      "budget_signal",
+      "company",
+      "contact_name",
+      "intent",
+      "key_needs",
+      "timeline"
+    ],
+    "qualification_outcomes": ["needs_review", "not_qualified", "qualified"]
+  },
+  "data_origin": "synthetic",
+  "created_at": "2026-12-07T00:00:00Z",
+  "digest_sha256": "6071ac8e52b4c52b37586b635c0109334618037b9be65644a8c7630d0b994a0b",
+  "dataset_path": "evals/datasets/cf055-smoke-v1/dataset.json"
+}

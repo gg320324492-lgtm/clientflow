@@ -1,0 +1,148 @@
+{
+  "catalog_version": "cf117_metric_catalog.v1",
+  "metrics": [
+    {
+      "metric_id": "schema_valid_rate",
+      "title": "Schema 合法率",
+      "description": "度量抽取输出能否被 LeadExtractionV1 Schema 接受；网关错误也计入分母。",
+      "numerator": "网关返回且通过 Schema 校验的样本数。",
+      "denominator": "本次运行的全部样本数，包含超时、限流、不可用、永久失败与 Schema 不合法样本。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.99,
+        "rationale": "上线要求抽取输出几乎总能被下游消费；1% 的余量只容纳网关瞬时失败，不用于掩盖格式错误。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.overall",
+      "title": "字段准确率（总体）",
+      "description": "在所有 Schema 合法样本上，已显式标注字段与期望值的匹配比例；文本折叠空白并忽略大小写，key_needs 按集合比较。",
+      "numerator": "已显式标注字段中与期望值匹配的「样本 × 字段」数。",
+      "denominator": "Schema 合法样本上已显式标注的「样本 × 字段」总数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "字段错误会直接污染 CRM 数据；2% 的余量留给合成数据集中的边界文本。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.contact_name",
+      "title": "字段准确率：contact_name",
+      "description": "联系人姓名抽取与期望值的匹配比例。",
+      "numerator": "该字段被显式标注且与期望值匹配的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "联系人姓名是关键字段，错误会直接影响销售跟进对象。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.company",
+      "title": "字段准确率：company",
+      "description": "公司名称抽取与期望值的匹配比例。",
+      "numerator": "该字段被显式标注且与期望值匹配的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "公司名称是关键字段，错误会导致线索归属错误。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.intent",
+      "title": "字段准确率：intent",
+      "description": "意图抽取与期望值的匹配比例。",
+      "numerator": "该字段被显式标注且与期望值匹配的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "意图是关键字段，判定规则直接依赖它。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.key_needs",
+      "title": "字段准确率：key_needs",
+      "description": "关键需求集合与期望集合的匹配比例；按集合比较，顺序与重复无关。",
+      "numerator": "该字段被显式标注且集合与期望集合相同的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "需求集合影响销售准备；正式口径与其余关键字段一致。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.budget_signal",
+      "title": "字段准确率：budget_signal",
+      "description": "预算信号抽取与期望值的匹配比例；未提及预算时允许为空。",
+      "numerator": "该字段被显式标注且与期望值匹配的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "预算信号用于资格判定；正式口径与其余关键字段一致。"
+      }
+    },
+    {
+      "metric_id": "field_accuracy.timeline",
+      "title": "字段准确率：timeline",
+      "description": "时间线抽取与期望值的匹配比例。",
+      "numerator": "该字段被显式标注且与期望值匹配的样本数。",
+      "denominator": "Schema 合法且显式标注该字段的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.98,
+        "rationale": "时间线用于优先级排序；正式口径与其余关键字段一致。"
+      }
+    },
+    {
+      "metric_id": "qualification_agreement",
+      "title": "判定一致率",
+      "description": "CF-052 确定性判定结论与数据集期望结论的一致比例。",
+      "numerator": "CF-052 结论与期望结论一致的样本数。",
+      "denominator": "Schema 合法且带有期望判定结论的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.90,
+        "rationale": "判定策略允许少量边界分歧，但过低说明策略与标注口径脱节；阈值由发布门禁约定。"
+      }
+    },
+    {
+      "metric_id": "needs_review_recall",
+      "title": "复核召回率",
+      "description": "期望转人工的样本中，CF-053 实际路由到 needs_review 的比例。",
+      "numerator": "期望 needs_review 且 CF-053 路由为 needs_review 的样本数。",
+      "denominator": "Schema 合法且期望 needs_review 的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "minimum",
+        "threshold": 0.95,
+        "rationale": "漏掉应转人工的线索会造成自动化误判；只允许 5% 的召回缺口。"
+      }
+    },
+    {
+      "metric_id": "false_qualified_rate",
+      "title": "误判合格率",
+      "description": "期望非合格的样本中，CF-053 实际自动判为合格的比例；这是上限指标。",
+      "numerator": "期望非 qualified 但 CF-053 路由为 auto_qualified 的样本数。",
+      "denominator": "Schema 合法且期望非 qualified 的样本数。",
+      "zero_denominator_policy": "gate_fails",
+      "acceptance": {
+        "direction": "maximum",
+        "threshold": 0.02,
+        "rationale": "自动合格会直接触发下游动作，误判代价最高，因此上限压到 2%。"
+      }
+    }
+  ]
+}

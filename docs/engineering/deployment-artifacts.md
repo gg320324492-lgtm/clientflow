@@ -213,11 +213,41 @@ or non-https redirect URI now fails fast instead of passing `/health/ready` and
 sending every sign-in redirect to an invalid `redirect_uri`
 (`apps/api/routers/auth.py`).
 
-## 9. Not decided here (OD-07)
+## 9. Hosting target (OD-07 decided 2026-12-08)
 
-- Hosting provider, region, VM size and data residency.
-- Domain name and TLS termination. `SESSION_COOKIE_SECURE=true` assumes the
-  host terminates TLS.
-- Off-host backup storage and monitoring/alerting integration.
+OD-07 is decided: **Alibaba Cloud, Frankfurt `eu-central-1`**, carrying real
+customer personal data — see
+[DECISION-20261208-05](../decisions/DECISION-20261208-05-od07-alibaba-frankfurt.md)
+and the [TIA](od-07-tia-alibaba-frankfurt.md). This section records what that
+decision does and does not settle.
 
-None of the artifacts above hard-code any of these values.
+### Settled by OD-07
+
+- Provider and region: Alibaba Cloud `eu-central-1` (Frankfurt).
+- Contracting entity: Alibaba (Netherlands) B.V., never the PRC or Singapore one.
+- The five-container stack runs on one ECS instance; OSS in the same region
+  holds backups.
+- TLS is terminated on the host (Caddy/Nginx + Let's Encrypt), per the Owner's
+  choice recorded in the decision.
+
+### Still open
+
+- **VM size.** The TIA prices `ecs.c7.xlarge` (4 vCPU / 8 GiB) as the working
+  assumption; the Owner's 4 vCPU / 8 GB choice matches it. Confirm at signup.
+- **Domain name** and the concrete `WORKOS_REDIRECT_URI`.
+- **Off-host backup storage.** The TIA's condition 8 requires deletion proof and
+  exit assistance; OSS in the same region is the in-region target, but a second
+  copy outside Alibaba is still undecided.
+- **Monitoring/alerting integration.** ADR-108 governs what may be logged; the
+  alerting backend is not chosen.
+
+### Conditions that gate real data
+
+The deployment is **not** authorized to carry personal data until the TIA's
+condition 5 (sub-processor list obtained and reviewed) is complete. Conditions
+6–8 (EU-only personnel access, BYOK/HYOK, region-only clause) are prerequisites
+too. See the decision record for the full list.
+
+**No deployment has been performed.** These artifacts describe how to deploy;
+the instance, DNS records and credentials do not exist yet. That work is CF-101
+and later.

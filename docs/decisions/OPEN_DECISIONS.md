@@ -15,7 +15,7 @@ Status values: `Open` · `Proposed` · `Approved` · `Deferred` · `Rejected`.
 | OD-03 | Email provider and sender identity | Delivery, webhooks, unsubscribe, policy behaviour | Owner | Real email sending (M6) | **Approved 2026-12-07 — SparkPost primary, Mailgun fallback, EU region** (sender domain and DPA still open) |
 | OD-05 | Data retention periods by data category | Privacy, deletion and audit obligations | Owner + counsel | Real customer data, public launch | Open |
 | OD-06 | Initial target jurisdictions | Communication policy and legal obligations | Owner + counsel | Production communication | **Approved 2026-12-07 — EU-only data residency** (target-country list still open) |
-| OD-07 | Hosting provider and region — see [CF-100 memo](../engineering/od-07-hosting-candidates.md) | Data residency, operations, cost | Owner + Engineering | Production/staging deployment (M9) | Open |
+| OD-07 | Hosting provider and region — see [CF-100 memo](../engineering/od-07-hosting-candidates.md) and [CN cloud jurisdiction memo](../engineering/od-07-cn-cloud-jurisdiction.md) | Data residency, operations, cost | Owner + Engineering | Production/staging deployment (M9) | Open |
 | OD-09 | Public release timing | Portfolio visibility vs incomplete implementation | Owner | Public announcement | Open |
 | OD-10 | Email communication legal classification | Whether/how particular messages may be sent | Owner + counsel | Send-time policy configuration | **Approved 2026-12-07 — lead follow-up is marketing/outreach** |
 | OD-16 | AI model provider, region and data-processing terms | Required before real lead text is sent to a model | Owner | Real AI extraction (M5) | Open |

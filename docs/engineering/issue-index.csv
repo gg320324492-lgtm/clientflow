@@ -51,7 +51,7 @@ CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red
 CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,completed,
 CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow editor UI,E09,M8,P1,completed,
 CF-092,52,https://github.com/gg320324492-lgtm/clientflow/issues/52,"Validate, test, publish and rollback",E09,M8,P1,completed,
-CF-100,53,https://github.com/gg320324492-lgtm/clientflow/issues/53,Staging deployment,E10,M9,P0,blocked,"M3b, M5, M6, M7"
+CF-100,53,https://github.com/gg320324492-lgtm/clientflow/issues/53,Staging deployment,E10,M9,P0,in_progress,OD-07
 CF-101,54,https://github.com/gg320324492-lgtm/clientflow/issues/54,End-to-end pilot scenario,E10,M9,P0,blocked,CF-100
 CF-102,55,https://github.com/gg320324492-lgtm/clientflow/issues/55,Security and reliability release candidate,E10,M9,P0,blocked,CF-100
 CF-103,56,https://github.com/gg320324492-lgtm/clientflow/issues/56,Pilot onboarding and support runbook,E10,M9,P0,blocked,CF-100

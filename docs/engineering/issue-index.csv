@@ -65,7 +65,7 @@ CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry previe
 CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,completed,
 CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,superseded,
 CF-113,66,https://github.com/gg320324492-lgtm/clientflow/issues/66,Automation pause/in-flight/emergency outbound pause semantics,E04,M4,P0,completed,
-CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05"
+CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05 mechanism (DECISION-20261209-03)"
 CF-115,68,https://github.com/gg320324492-lgtm/clientflow/issues/68,Notification scope decision,E06,M6,P2,blocked,P2 approval
 CF-116,69,https://github.com/gg320324492-lgtm/clientflow/issues/69,Booking event normalization and stop-condition contract,E06,M6,P1,blocked,CF-065; CRM webhook verified
 CF-117,70,https://github.com/gg320324492-lgtm/clientflow/issues/70,AI dataset manifest and canonical acceptance metrics,E05,M5,P0,completed,

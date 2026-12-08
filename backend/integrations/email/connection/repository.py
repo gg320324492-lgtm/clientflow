@@ -44,6 +44,10 @@ class EmailConnectionRepository(Protocol):
         """Stage a new connection row."""
         ...
 
+    async def list_senders(self, tenant_id: UUID) -> Sequence[EmailSenderIdentity]:
+        """Return the tenant's sender identities, newest first."""
+        ...
+
     async def get_sender(self, tenant_id: UUID, sender_id: UUID) -> EmailSenderIdentity | None:
         """Return one tenant-owned sender identity, or ``None``."""
         ...
@@ -107,6 +111,14 @@ class SqlEmailConnectionRepository:
 
     async def add_connection(self, connection: EmailConnection) -> None:
         self._session.add(connection)
+
+    async def list_senders(self, tenant_id: UUID) -> Sequence[EmailSenderIdentity]:
+        result = await self._session.scalars(
+            select(EmailSenderIdentity)
+            .where(EmailSenderIdentity.tenant_id == tenant_id)
+            .order_by(EmailSenderIdentity.created_at.desc(), EmailSenderIdentity.id.desc())
+        )
+        return result.all()
 
     async def get_sender(self, tenant_id: UUID, sender_id: UUID) -> EmailSenderIdentity | None:
         return await self._session.scalar(

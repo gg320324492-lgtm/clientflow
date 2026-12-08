@@ -53,9 +53,9 @@ CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow edit
 CF-092,52,https://github.com/gg320324492-lgtm/clientflow/issues/52,"Validate, test, publish and rollback",E09,M8,P1,completed,
 CF-100,53,https://github.com/gg320324492-lgtm/clientflow/issues/53,Staging deployment,E10,M9,P0,completed,
 CF-101,54,https://github.com/gg320324492-lgtm/clientflow/issues/54,End-to-end pilot scenario,E10,M9,P0,completed,
-CF-102,55,https://github.com/gg320324492-lgtm/clientflow/issues/55,Security and reliability release candidate,E10,M9,P0,blocked,CF-124
+CF-102,55,https://github.com/gg320324492-lgtm/clientflow/issues/55,Security and reliability release candidate,E10,M9,P0,completed,
 CF-103,56,https://github.com/gg320324492-lgtm/clientflow/issues/56,Pilot onboarding and support runbook,E10,M9,P0,ready,
-CF-104,57,https://github.com/gg320324492-lgtm/clientflow/issues/57,Production outbound enablement approval,E10,M9,P0,blocked,CF-102
+CF-104,57,https://github.com/gg320324492-lgtm/clientflow/issues/57,Production outbound enablement approval,E10,M9,P0,blocked,"staging deployment; staging smoke test; OD-03"
 CF-105,58,https://github.com/gg320324492-lgtm/clientflow/issues/58,Onboarding readiness + WebhookEndpoint lifecycle APIs,E02,M2,P0,completed,
 CF-106,59,https://github.com/gg320324492-lgtm/clientflow/issues/59,Overview summary + Lead activity timeline APIs,E07,M7,P0,completed,
 CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission evidence + suppression scope model,E06,M6,P0,completed,
@@ -75,4 +75,4 @@ CF-120,79,https://github.com/gg320324492-lgtm/clientflow/issues/79,Repository st
 CF-121,82,https://github.com/gg320324492-lgtm/clientflow/issues/82,M1 engineering scaffold and Stage 0 CI activation,E00,M1,P0,completed,
 CF-122,104,https://github.com/gg320324492-lgtm/clientflow/issues/104,Activate Stage 1 application CI (non-blocking),E00,M1,P0,completed,
 CF-123,148,https://github.com/gg320324492-lgtm/clientflow/issues/148,Fix clock-source mismatch in lease and due-time comparisons,E04,M4,P0,completed,
-CF-124,252,https://github.com/gg320324492-lgtm/clientflow/issues/252,Verified backup and restore drill,E10,M9,P0,ready,
+CF-124,252,https://github.com/gg320324492-lgtm/clientflow/issues/252,Verified backup and restore drill,E10,M9,P0,completed,

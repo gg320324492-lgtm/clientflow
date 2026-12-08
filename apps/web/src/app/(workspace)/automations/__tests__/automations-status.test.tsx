@@ -224,6 +224,10 @@ describe("自动化状态：预置自动化区块", () => {
       "href",
       "/activity/runs/run-1",
     );
+    expect(within(card).getByRole("link", { name: "打开工作流编辑器" })).toHaveAttribute(
+      "href",
+      "/automations/wf-1/editor",
+    );
 
     const draft = screen.getByRole("article", { name: "沉默线索唤醒" });
     expect(within(draft).getByText("stale_lead_recycle")).toBeInTheDocument();

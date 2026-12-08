@@ -832,6 +832,120 @@ export interface WorkflowListQuery {
   limit?: number;
 }
 
+/* ------------------------------------------------------------------------- *
+ * 工作流图契约与节点注册表（CF-091）
+ *
+ * 图的形状由后端 ``backend/workflows/definitions/graph.py`` 与 CF-111 卡 A 收紧
+ * 的键白名单决定：节点只允许 ``id``/``type``/``version``/``config``，边只允许
+ * ``from``/``to``，顶层只允许 ``schema_version``/``nodes``/``edges``。多余键会被
+ * 后端拒绝，所以前端发出去的任何图都只带这些键。
+ * ------------------------------------------------------------------------- */
+
+/** 图的一个节点；``config`` 省略表示该节点没有配置。 */
+export interface WorkflowGraphNode {
+  id: string;
+  type: string;
+  version: number;
+  config?: Record<string, unknown>;
+}
+
+/** 图的一条有向边。 */
+export interface WorkflowGraphEdge {
+  from: string;
+  to: string;
+}
+
+/** 一个版本的图快照。 */
+export interface WorkflowGraph {
+  schema_version: number;
+  nodes: WorkflowGraphNode[];
+  edges: WorkflowGraphEdge[];
+}
+
+/**
+ * 注册表返回的 JSON Schema 子集（pydantic ``model_json_schema()`` 的输出）。
+ *
+ * 这里只声明编辑器实际读取的键；其余键原样存在后端响应里，前端不解释。
+ */
+export interface NodeJsonSchema {
+  type?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  const?: unknown;
+  enum?: unknown[];
+  items?: NodeJsonSchema;
+  properties?: Record<string, NodeJsonSchema>;
+  required?: string[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  additionalProperties?: boolean;
+}
+
+/** ``GET /api/v1/workflows/node-registry`` 的一个批准节点类型。 */
+export interface NodeSchemaSummary {
+  type: string;
+  version: number;
+  role: string;
+  editable: boolean;
+  durability: string;
+  side_effect: string;
+  description: string;
+  config_schema: NodeJsonSchema;
+  output_schema: NodeJsonSchema;
+}
+
+/** ``GET /api/v1/workflows/node-registry``：只读的批准节点注册表。 */
+export interface NodeRegistryResponse {
+  registry_version: number;
+  trigger_type: string;
+  approved_node_types: string[];
+  nodes: NodeSchemaSummary[];
+}
+
+/**
+ * ``POST /api/v1/workflows/{workflow_id}/versions`` 的请求体。
+ *
+ * 省略 ``graph`` 表示复制最新版本——编辑器的「没有草稿时开一个草稿」走的正是
+ * 这条路径；它只在进入编辑器时发生一次，之后的保存一律走 ``PUT``。
+ */
+export interface CreateDraftRequest {
+  graph?: WorkflowGraph;
+}
+
+/** ``PUT /api/v1/workflows/{workflow_id}/versions/{version_id}`` 的请求体。 */
+export interface UpdateDraftRequest {
+  graph: WorkflowGraph;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/versions/validate`` 的请求体。 */
+export interface ValidateGraphRequest {
+  graph: WorkflowGraph;
+  require_nodes?: boolean;
+}
+
+/** 干跑校验结果；不持久化、不执行任何节点。 */
+export interface ValidateGraphResponse {
+  valid: boolean;
+  node_count: number;
+  edge_count: number;
+  checksum: string;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/rollback`` 的请求体。 */
+export interface RollbackRequest {
+  target_version_id: string;
+}
+
+/** ``POST /api/v1/workflows`` 的请求体：新建定义并带第一个草稿版本。 */
+export interface CreateWorkflowRequest {
+  key: string;
+  name: string;
+  graph: WorkflowGraph;
+}
+
 /** ``GET/POST/DELETE /api/v1/settings/outbound/emergency-pause`` 的状态。 */
 export interface EmergencyPauseState {
   paused: boolean;

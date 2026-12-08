@@ -52,10 +52,18 @@ import type {
   RotateEmailConnectionRequest,
   RotateHighLevelConnectionRequest,
   RunActivityDetail,
+  CreateDraftRequest,
+  CreateWorkflowRequest,
+  NodeRegistryResponse,
+  RollbackRequest,
   TenantContext,
+  UpdateDraftRequest,
+  ValidateGraphRequest,
+  ValidateGraphResponse,
   WorkflowDefinitionDetail,
   WorkflowDefinitionSummary,
   WorkflowListQuery,
+  WorkflowVersionDetail,
 } from "./types";
 
 export const DEFAULT_CSRF_COOKIE_NAME = "cf_csrf";
@@ -214,6 +222,37 @@ export interface ApiClient {
   pauseWorkflow(workflowId: string): Promise<WorkflowDefinitionSummary>;
   /** 恢复一条已暂停的自动化（CF-075）。 */
   resumeWorkflow(workflowId: string): Promise<WorkflowDefinitionSummary>;
+  /** 只读的批准节点注册表（CF-091）；调色板与检查器的唯一数据来源。 */
+  getNodeRegistry(): Promise<NodeRegistryResponse>;
+  /** 单个版本快照，含图（CF-091）；读取草稿的图走这里。 */
+  getWorkflowVersion(workflowId: string, versionId: string): Promise<WorkflowVersionDetail>;
+  /** 新建一个逻辑工作流并带第一个草稿版本。 */
+  createWorkflow(request: CreateWorkflowRequest): Promise<WorkflowDefinitionDetail>;
+  /** 新建一个草稿版本；省略 ``graph`` 时复制最新版本（CF-091）。 */
+  createDraft(workflowId: string, request?: CreateDraftRequest): Promise<WorkflowVersionDetail>;
+  /**
+   * 原地保存草稿的图（CF-091 卡 A）。
+   *
+   * 编辑器的「保存」只走这个方法：它更新同一行草稿，``version_number`` 不变。
+   * 已发布版本的图是不可变的，服务端会拒绝。
+   */
+  updateDraft(
+    workflowId: string,
+    versionId: string,
+    request: UpdateDraftRequest,
+  ): Promise<WorkflowVersionDetail>;
+  /** 干跑校验一张图；不持久化、不执行任何节点。 */
+  validateGraph(
+    workflowId: string,
+    request: ValidateGraphRequest,
+  ): Promise<ValidateGraphResponse>;
+  /** 发布一个草稿版本。 */
+  publishVersion(workflowId: string, versionId: string): Promise<WorkflowVersionDetail>;
+  /** 回滚到更早的已发布版本。 */
+  rollbackWorkflow(
+    workflowId: string,
+    request: RollbackRequest,
+  ): Promise<WorkflowDefinitionDetail>;
   /** 工作区紧急出站暂停的当前状态；仅 Owner/Admin（CF-075）。 */
   getEmergencyOutboundPause(): Promise<EmergencyPauseState>;
   /** 发起紧急出站暂停：阻断新的 provider 提交，不撤回已提交请求（CF-075）。 */
@@ -389,6 +428,44 @@ export function buildWorkflowPausePath(workflowId: string): string {
 /** ``POST /api/v1/workflows/{workflow_id}/resume`` 的路径。 */
 export function buildWorkflowResumePath(workflowId: string): string {
   return `${buildWorkflowPath(workflowId)}/resume`;
+}
+
+/*
+ * 工作流编辑器路径（CF-091）。
+ *
+ * 常量与后端路由逐字一致（apps/api/routers/workflows.py）；路径参数一律做
+ * 百分号编码。注意 ``/versions/validate`` 是固定的静态段，它排在
+ * ``/versions/{version_id}`` 之前，后端路由按声明顺序匹配。
+ */
+
+/** ``GET /api/v1/workflows/node-registry`` 的路径。 */
+export function buildNodeRegistryPath(): string {
+  return `${WORKFLOWS_PREFIX}/node-registry`;
+}
+
+/** ``GET``/``POST /api/v1/workflows/{workflow_id}/versions`` 的路径。 */
+export function buildWorkflowVersionsPath(workflowId: string): string {
+  return `${buildWorkflowPath(workflowId)}/versions`;
+}
+
+/** ``GET``/``PUT /api/v1/workflows/{workflow_id}/versions/{version_id}`` 的路径。 */
+export function buildWorkflowVersionPath(workflowId: string, versionId: string): string {
+  return `${buildWorkflowVersionsPath(workflowId)}/${encodeURIComponent(versionId)}`;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/versions/validate`` 的路径。 */
+export function buildWorkflowValidatePath(workflowId: string): string {
+  return `${buildWorkflowVersionsPath(workflowId)}/validate`;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/versions/{version_id}/publish`` 的路径。 */
+export function buildWorkflowPublishPath(workflowId: string, versionId: string): string {
+  return `${buildWorkflowVersionPath(workflowId, versionId)}/publish`;
+}
+
+/** ``POST /api/v1/workflows/{workflow_id}/rollback`` 的路径。 */
+export function buildWorkflowRollbackPath(workflowId: string): string {
+  return `${buildWorkflowPath(workflowId)}/rollback`;
 }
 
 /** ``GET``/``POST``/``DELETE /api/v1/settings/outbound/emergency-pause`` 的路径。 */
@@ -751,6 +828,37 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     resumeWorkflow: (workflowId) =>
       request<WorkflowDefinitionSummary>(buildWorkflowResumePath(workflowId), {
         method: "POST",
+      }),
+    getNodeRegistry: () => request<NodeRegistryResponse>(buildNodeRegistryPath()),
+    getWorkflowVersion: (workflowId, versionId) =>
+      request<WorkflowVersionDetail>(buildWorkflowVersionPath(workflowId, versionId)),
+    createWorkflow: (body) =>
+      request<WorkflowDefinitionDetail>(WORKFLOWS_PREFIX, { method: "POST", body }),
+    createDraft: (workflowId, body) =>
+      request<WorkflowVersionDetail>(buildWorkflowVersionsPath(workflowId), {
+        method: "POST",
+        // ``{}`` 而不是 ``undefined``：这是 POST，CSRF 头仍然要发；省略 ``graph``
+        // 的含义是「复制最新版本」，后端把它当作可选字段。
+        body: body ?? {},
+      }),
+    updateDraft: (workflowId, versionId, body) =>
+      request<WorkflowVersionDetail>(buildWorkflowVersionPath(workflowId, versionId), {
+        method: "PUT",
+        body,
+      }),
+    validateGraph: (workflowId, body) =>
+      request<ValidateGraphResponse>(buildWorkflowValidatePath(workflowId), {
+        method: "POST",
+        body,
+      }),
+    publishVersion: (workflowId, versionId) =>
+      request<WorkflowVersionDetail>(buildWorkflowPublishPath(workflowId, versionId), {
+        method: "POST",
+      }),
+    rollbackWorkflow: (workflowId, body) =>
+      request<WorkflowDefinitionDetail>(buildWorkflowRollbackPath(workflowId), {
+        method: "POST",
+        body,
       }),
     getEmergencyOutboundPause: () =>
       request<EmergencyPauseState>(buildEmergencyOutboundPausePath()),

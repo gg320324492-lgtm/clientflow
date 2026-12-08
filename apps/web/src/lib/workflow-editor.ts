@@ -1,0 +1,659 @@
+import type {
+  NodeJsonSchema,
+  NodeSchemaSummary,
+  WorkflowGraph,
+  WorkflowGraphEdge,
+  WorkflowGraphNode,
+  WorkflowVersionSummary,
+} from "@clientflow/api-client";
+
+/**
+ * 受限工作流编辑器的纯函数（CF-091 卡 B）。
+ *
+ * 这里没有任何节点类型清单：调色板、检查器表单与画布上的可编辑性判断全部来自
+ * ``GET /api/v1/workflows/node-registry`` 返回的数据。唯一的类型名字典是
+ * ``NODE_TYPE_LABELS``，它只把已知类型翻译成中文展示名，未知类型原样显示类型
+ * 名——所以注册表新增一个类型时，界面不需要改任何代码。
+ *
+ * 图的键白名单由后端决定（CF-111 卡 A 收紧）：节点只允许 ``id``/``type``/
+ * ``version``/``config``，边只允许 ``from``/``to``。``serializeGraph`` 是编辑器
+ * 唯一的出口，任何改动都先经过它。
+ */
+
+export const GRAPH_SCHEMA_VERSION = 1;
+
+/* ------------------------------------------------------------------------- *
+ * 图的规范化与序列化
+ * ------------------------------------------------------------------------- */
+
+/** 空白图：可以保存成草稿，但不能发布（后端要求发布时至少有一个节点）。 */
+export function emptyGraph(): WorkflowGraph {
+  return { schema_version: GRAPH_SCHEMA_VERSION, nodes: [], edges: [] };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeNode(raw: unknown): WorkflowGraphNode | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const id = typeof raw.id === "string" ? raw.id : null;
+  const type = typeof raw.type === "string" ? raw.type : null;
+  if (id === null || type === null) {
+    return null;
+  }
+  const version = typeof raw.version === "number" ? raw.version : 1;
+  const node: WorkflowGraphNode = { id, type, version };
+  if (isRecord(raw.config)) {
+    node.config = { ...raw.config };
+  }
+  return node;
+}
+
+function normalizeEdge(raw: unknown): WorkflowGraphEdge | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const from = typeof raw.from === "string" ? raw.from : null;
+  const to = typeof raw.to === "string" ? raw.to : null;
+  if (from === null || to === null) {
+    return null;
+  }
+  return { from, to };
+}
+
+/**
+ * 把后端返回的图读成编辑器内部状态，只保留契约允许的键。
+ *
+ * 结构上无法识别的节点或边直接丢弃；这不会让一次读取失败，但图本身仍由服务端
+ * 校验（保存与发布都会再校验一次）。
+ */
+export function normalizeGraph(raw: unknown): WorkflowGraph {
+  if (!isRecord(raw)) {
+    return emptyGraph();
+  }
+  const nodes = Array.isArray(raw.nodes)
+    ? raw.nodes.map(normalizeNode).filter((node): node is WorkflowGraphNode => node !== null)
+    : [];
+  const edges = Array.isArray(raw.edges)
+    ? raw.edges.map(normalizeEdge).filter((edge): edge is WorkflowGraphEdge => edge !== null)
+    : [];
+  return { schema_version: GRAPH_SCHEMA_VERSION, nodes, edges };
+}
+
+/** 编辑器唯一出口：只发出契约允许的键，多余键一律不出现。 */
+export function serializeGraph(graph: WorkflowGraph): WorkflowGraph {
+  return {
+    schema_version: GRAPH_SCHEMA_VERSION,
+    nodes: graph.nodes.map((node) => {
+      const serialized: WorkflowGraphNode = {
+        id: node.id,
+        type: node.type,
+        version: node.version,
+      };
+      if (node.config !== undefined) {
+        serialized.config = { ...node.config };
+      }
+      return serialized;
+    }),
+    edges: graph.edges.map((edge) => ({ from: edge.from, to: edge.to })),
+  };
+}
+
+/** 两张图是否等价（只看序列化后的键顺序稳定的结果）。 */
+export function graphsEqual(left: WorkflowGraph, right: WorkflowGraph): boolean {
+  return JSON.stringify(serializeGraph(left)) === JSON.stringify(serializeGraph(right));
+}
+
+/* ------------------------------------------------------------------------- *
+ * 注册表驱动
+ * ------------------------------------------------------------------------- */
+
+/** 节点类型的中文展示名；未知类型回退到类型名本身。 */
+export const NODE_TYPE_LABELS: Readonly<Record<string, string>> = {
+  InboundWebhookTrigger: "入站 Webhook 触发器",
+  Validate: "字段校验",
+  Normalize: "规范化",
+  ResolveContact: "匹配联系人",
+  Qualify: "资格判定",
+  HumanReview: "人工复核",
+  CRMUpsert: "CRM 写入",
+  SendEmail: "发送邮件",
+  WaitUntil: "等待至",
+  StopCondition: "终止条件",
+};
+
+export function nodeTypeLabel(type: string): string {
+  return NODE_TYPE_LABELS[type] ?? type;
+}
+
+export const NODE_ROLE_LABELS: Readonly<Record<string, string>> = {
+  trigger: "触发器",
+  action: "处理节点",
+  terminal: "终止节点",
+};
+
+export function nodeRoleLabel(role: string): string {
+  return NODE_ROLE_LABELS[role] ?? role;
+}
+
+export const NODE_SIDE_EFFECT_LABELS: Readonly<Record<string, string>> = {
+  none: "无外部副作用",
+  crm_write: "写入 CRM",
+  email_send: "发送邮件",
+};
+
+export function nodeSideEffectLabel(sideEffect: string): string {
+  return NODE_SIDE_EFFECT_LABELS[sideEffect] ?? sideEffect;
+}
+
+export const NODE_DURABILITY_LABELS: Readonly<Record<string, string>> = {
+  immediate: "即时",
+  durable: "持久等待",
+};
+
+export function nodeDurabilityLabel(durability: string): string {
+  return NODE_DURABILITY_LABELS[durability] ?? durability;
+}
+
+/** 按类型名索引注册表条目。 */
+export function indexRegistry(nodes: readonly NodeSchemaSummary[]): Map<string, NodeSchemaSummary> {
+  return new Map(nodes.map((node) => [node.type, node]));
+}
+
+/**
+ * 调色板条目：注册表里「可编辑且不是触发器」的节点。
+ *
+ * ``editable`` 是注册表的权威字段；``role`` 只作为第二道保险。触发器不出现在
+ * 调色板里，所以它无法被新加进画布——它只能来自已有的图。
+ */
+export function paletteEntries(nodes: readonly NodeSchemaSummary[]): NodeSchemaSummary[] {
+  return nodes.filter((node) => node.editable && node.role !== "trigger");
+}
+
+/* ------------------------------------------------------------------------- *
+ * config_schema → 表单字段
+ * ------------------------------------------------------------------------- */
+
+export type SchemaFieldKind =
+  | "boolean"
+  | "integer"
+  | "number"
+  | "string"
+  | "enum"
+  | "string-list"
+  | "enum-list"
+  | "unsupported";
+
+export interface SchemaField {
+  name: string;
+  title: string;
+  kind: SchemaFieldKind;
+  required: boolean;
+  defaultValue: unknown;
+  options: string[];
+  minimum: number | undefined;
+  maximum: number | undefined;
+  minLength: number | undefined;
+  maxLength: number | undefined;
+  description: string | undefined;
+}
+
+function enumOptions(schema: NodeJsonSchema): string[] {
+  if (Array.isArray(schema.enum)) {
+    return schema.enum.filter((value): value is string => typeof value === "string");
+  }
+  if (typeof schema.const === "string") {
+    return [schema.const];
+  }
+  return [];
+}
+
+function fieldKind(schema: NodeJsonSchema): SchemaFieldKind {
+  if (schema.type === "boolean") {
+    return "boolean";
+  }
+  if (schema.type === "integer") {
+    return "integer";
+  }
+  if (schema.type === "number") {
+    return "number";
+  }
+  if (schema.type === "string") {
+    return enumOptions(schema).length > 0 ? "enum" : "string";
+  }
+  if (schema.type === "array") {
+    if (enumOptions(schema.items ?? {}).length > 0) {
+      return "enum-list";
+    }
+    if (schema.items?.type === "string") {
+      return "string-list";
+    }
+  }
+  return "unsupported";
+}
+
+function cloneDefault(value: unknown): unknown {
+  return Array.isArray(value) ? [...value] : value;
+}
+
+/**
+ * 把一个 ``config_schema`` 读成字段列表。
+ *
+ * 字段清单完全来自 ``properties``；每个属性的控件类型来自它的 JSON Schema 类型
+ * （布尔、数字、字符串、枚举、字符串数组、枚举数组）。后端新增字段或改变类型
+ * 时，表单自动跟着变。
+ */
+export function configFields(schema: NodeJsonSchema | undefined | null): SchemaField[] {
+  const properties = schema?.properties ?? {};
+  const required = new Set(schema?.required ?? []);
+  return Object.entries(properties).map(([name, property]) => ({
+    name,
+    title: property.title ?? name,
+    kind: fieldKind(property),
+    required: required.has(name),
+    defaultValue: cloneDefault(property.default),
+    options: enumOptions(property.items ?? property),
+    minimum: property.minimum,
+    maximum: property.maximum,
+    minLength: property.minLength,
+    maxLength: property.maxLength,
+    description: property.description,
+  }));
+}
+
+/**
+ * 新节点的初始配置：只填 Schema 里声明了 ``default`` 的字段。
+ *
+ * 没有默认值的必填字段留空，由检查器提示缺失；前端不编造任何值。
+ */
+export function defaultConfig(schema: NodeJsonSchema | undefined | null): Record<string, unknown> {
+  const config: Record<string, unknown> = {};
+  for (const field of configFields(schema)) {
+    if (field.defaultValue !== undefined) {
+      config[field.name] = cloneDefault(field.defaultValue);
+    }
+  }
+  return config;
+}
+
+/** 必填但尚未填写的字段名。 */
+export function missingRequiredFields(
+  schema: NodeJsonSchema | undefined | null,
+  config: Record<string, unknown> | undefined,
+): string[] {
+  return configFields(schema).filter((field) => {
+    if (!field.required) {
+      return false;
+    }
+    const value = config?.[field.name];
+    if (value === undefined || value === null) {
+      return true;
+    }
+    if (typeof value === "string") {
+      return value.trim() === "";
+    }
+    if (Array.isArray(value)) {
+      return value.length === 0;
+    }
+    return false;
+  }).map((field) => field.name);
+}
+
+/** 把控件里的原始输入转成配置值；``undefined`` 表示移除该键。 */
+export function coerceFieldValue(field: SchemaField, raw: string | boolean): unknown {
+  if (field.kind === "boolean") {
+    return Boolean(raw);
+  }
+  const text = typeof raw === "string" ? raw : String(raw);
+  switch (field.kind) {
+    case "integer":
+    case "number": {
+      if (text.trim() === "") {
+        return undefined;
+      }
+      const parsed = Number(text);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+    case "string-list":
+      return text
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => item !== "");
+    case "enum":
+      return text === "" ? undefined : text;
+    default:
+      return text === "" ? undefined : text;
+  }
+}
+
+/** 把配置值转成控件显示用的文本。 */
+export function fieldValueText(field: SchemaField, value: unknown): string {
+  if (value === undefined || value === null) {
+    return "";
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item)).join(", ");
+  }
+  return String(value);
+}
+
+/** 写入一个配置键；``undefined`` 时移除该键，其余键原样保留。 */
+export function setConfigValue(
+  config: Record<string, unknown> | undefined,
+  name: string,
+  value: unknown,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(config ?? {}) };
+  if (value === undefined) {
+    delete next[name];
+  } else {
+    next[name] = value;
+  }
+  return next;
+}
+
+/* ------------------------------------------------------------------------- *
+ * 图的编辑操作（全部返回新图）
+ * ------------------------------------------------------------------------- */
+
+function nodeIdSlug(type: string): string {
+  const slug = type.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  return slug === "" ? "node" : slug;
+}
+
+/** 生成一个在图里唯一的节点 ID。 */
+export function createNodeId(graph: WorkflowGraph, type: string): string {
+  const used = new Set(graph.nodes.map((node) => node.id));
+  const slug = nodeIdSlug(type);
+  if (!used.has(slug)) {
+    return slug;
+  }
+  let suffix = 2;
+  while (used.has(`${slug}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${slug}-${suffix}`;
+}
+
+/**
+ * 从调色板加一个节点。
+ *
+ * 不可编辑的节点（如触发器）永远不会被加进来：调用方只把 ``paletteEntries`` 的
+ * 结果传进来，这里再按 ``editable`` 把一次关。
+ */
+export function addNode(graph: WorkflowGraph, entry: NodeSchemaSummary): WorkflowGraph {
+  if (!entry.editable) {
+    return graph;
+  }
+  const node: WorkflowGraphNode = {
+    id: createNodeId(graph, entry.type),
+    type: entry.type,
+    version: entry.version,
+    config: defaultConfig(entry.config_schema),
+  };
+  return { ...graph, nodes: [...graph.nodes, node] };
+}
+
+/** 删除节点及其全部关联边。 */
+export function removeNode(graph: WorkflowGraph, nodeId: string): WorkflowGraph {
+  return {
+    ...graph,
+    nodes: graph.nodes.filter((node) => node.id !== nodeId),
+    edges: graph.edges.filter((edge) => edge.from !== nodeId && edge.to !== nodeId),
+  };
+}
+
+/** 删除一条边。 */
+export function removeEdge(graph: WorkflowGraph, from: string, to: string): WorkflowGraph {
+  return {
+    ...graph,
+    edges: graph.edges.filter((edge) => !(edge.from === from && edge.to === to)),
+  };
+}
+
+export function hasEdge(graph: WorkflowGraph, from: string, to: string): boolean {
+  return graph.edges.some((edge) => edge.from === from && edge.to === to);
+}
+
+function reaches(graph: WorkflowGraph, start: string, target: string): boolean {
+  const outgoing = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    const list = outgoing.get(edge.from);
+    if (list) {
+      list.push(edge.to);
+    } else {
+      outgoing.set(edge.from, [edge.to]);
+    }
+  }
+  const seen = new Set<string>([start]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (current === undefined) {
+      break;
+    }
+    for (const next of outgoing.get(current) ?? []) {
+      if (next === target) {
+        return true;
+      }
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
+}
+
+export type ConnectRejection =
+  | "self-loop"
+  | "unknown-node"
+  | "duplicate"
+  | "into-trigger"
+  | "from-terminal"
+  | "cycle";
+
+/**
+ * 连边前的本地检查，规则与后端校验器一致（后端仍是权威）。
+ *
+ * 返回 ``null`` 表示可以连；否则返回拒绝原因，供界面给出中文提示。
+ */
+export function connectRejection(
+  graph: WorkflowGraph,
+  registry: ReadonlyMap<string, NodeSchemaSummary>,
+  from: string,
+  to: string,
+): ConnectRejection | null {
+  if (from === to) {
+    return "self-loop";
+  }
+  const source = graph.nodes.find((node) => node.id === from);
+  const target = graph.nodes.find((node) => node.id === to);
+  if (!source || !target) {
+    return "unknown-node";
+  }
+  if (hasEdge(graph, from, to)) {
+    return "duplicate";
+  }
+  if (registry.get(target.type)?.role === "trigger") {
+    return "into-trigger";
+  }
+  if (registry.get(source.type)?.role === "terminal") {
+    return "from-terminal";
+  }
+  if (reaches(graph, to, from)) {
+    return "cycle";
+  }
+  return null;
+}
+
+export const CONNECT_REJECTION_MESSAGES: Readonly<Record<ConnectRejection, string>> = {
+  "self-loop": "不能把节点连到自己。",
+  "unknown-node": "连线两端的节点必须都在画布上。",
+  duplicate: "这两个节点之间已经有这条连线。",
+  "into-trigger": "触发器不能有入边。",
+  "from-terminal": "终止节点不能再有出边。",
+  cycle: "这条连线会形成环路，工作流不允许环。",
+};
+
+/** 连一条边；被拒绝时返回原图。 */
+export function connectNodes(
+  graph: WorkflowGraph,
+  registry: ReadonlyMap<string, NodeSchemaSummary>,
+  from: string,
+  to: string,
+): WorkflowGraph {
+  if (connectRejection(graph, registry, from, to) !== null) {
+    return graph;
+  }
+  return { ...graph, edges: [...graph.edges, { from, to }] };
+}
+
+/* ------------------------------------------------------------------------- *
+ * 画布布局与键盘导航
+ * ------------------------------------------------------------------------- */
+
+export type CanvasDirection = "up" | "down" | "left" | "right";
+
+export interface PlacedNode {
+  id: string;
+  row: number;
+  col: number;
+}
+
+/**
+ * 把节点按「距入口的深度」排成列，深度相同的节点排成一行。
+ *
+ * 图契约里没有坐标（多余键会被后端拒绝），所以画布的视觉位置是算出来的，
+ * 方向键也按这个位置移动。存在环的草稿（后端会拒绝保存）按原顺序排，不会
+ * 死循环。
+ */
+export function layoutNodes(graph: WorkflowGraph, columns = 3): PlacedNode[] {
+  const incoming = new Map<string, string[]>();
+  for (const node of graph.nodes) {
+    incoming.set(node.id, []);
+  }
+  for (const edge of graph.edges) {
+    if (incoming.has(edge.to) && incoming.has(edge.from)) {
+      incoming.get(edge.to)?.push(edge.from);
+    }
+  }
+
+  const depthCache = new Map<string, number>();
+  const visiting = new Set<string>();
+  function depth(id: string): number {
+    const cached = depthCache.get(id);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (visiting.has(id)) {
+      return 0;
+    }
+    visiting.add(id);
+    let value = 0;
+    for (const parent of incoming.get(id) ?? []) {
+      value = Math.max(value, depth(parent) + 1);
+    }
+    visiting.delete(id);
+    depthCache.set(id, value);
+    return value;
+  }
+
+  const perRow = new Map<number, number>();
+  return graph.nodes.map((node) => {
+    const row = depth(node.id);
+    const col = perRow.get(row) ?? 0;
+    perRow.set(row, col + 1);
+    return { id: node.id, row, col: Math.min(col, columns - 1) };
+  });
+}
+
+/**
+ * 方向键的落点。
+ *
+ * 左右在显示顺序里前后移动；上下找相邻行里列最接近的节点。任何方向都找不到
+ * 时返回 ``null``，焦点停在原地。
+ */
+export function nextNodeInDirection(
+  placed: readonly PlacedNode[],
+  currentId: string,
+  direction: CanvasDirection,
+): string | null {
+  const currentIndex = placed.findIndex((node) => node.id === currentId);
+  const current = placed[currentIndex];
+  if (!current) {
+    return null;
+  }
+  if (direction === "left" || direction === "right") {
+    const target = placed[currentIndex + (direction === "right" ? 1 : -1)];
+    return target ? target.id : null;
+  }
+  const targetRow = direction === "down" ? current.row + 1 : current.row - 1;
+  let best: PlacedNode | null = null;
+  for (const candidate of placed) {
+    if (candidate.row !== targetRow) {
+      continue;
+    }
+    if (
+      best === null ||
+      Math.abs(candidate.col - current.col) < Math.abs(best.col - current.col)
+    ) {
+      best = candidate;
+    }
+  }
+  return best ? best.id : null;
+}
+
+/**
+ * 删除一个条目后的焦点落点。
+ *
+ * 优先落在原来位置的下一项，没有下一项时落在上一项；全部删光时返回
+ * ``null``，调用方把焦点放回画布容器——焦点永远不会掉到 ``<body>``。
+ */
+export function focusAfterRemoval(keys: readonly string[], removedKey: string): string | null {
+  const index = keys.indexOf(removedKey);
+  if (index === -1) {
+    return keys[0] ?? null;
+  }
+  const next = keys[index + 1];
+  if (next !== undefined) {
+    return next;
+  }
+  const previous = keys[index - 1];
+  return previous ?? null;
+}
+
+/* ------------------------------------------------------------------------- *
+ * 草稿选择
+ * ------------------------------------------------------------------------- */
+
+/**
+ * 版本历史里最新的草稿。
+ *
+ * 历史按 ``version_number`` 升序返回，取最后一个 ``draft``。没有草稿时返回
+ * ``null``，编辑器才会创建一次新草稿。
+ */
+export function latestDraft(
+  versions: readonly WorkflowVersionSummary[],
+): WorkflowVersionSummary | null {
+  let latest: WorkflowVersionSummary | null = null;
+  for (const version of versions) {
+    if (version.status === "draft" && (latest === null || version.version_number > latest.version_number)) {
+      latest = version;
+    }
+  }
+  return latest;
+}
+
+/** 版本历史里已发布、且不是当前活动版本的版本，按版本号从新到旧。 */
+export function rollbackCandidates(
+  versions: readonly WorkflowVersionSummary[],
+  activeVersionId: string | null,
+): WorkflowVersionSummary[] {
+  return versions
+    .filter((version) => version.status === "published" && version.id !== activeVersionId)
+    .sort((left, right) => right.version_number - left.version_number);
+}

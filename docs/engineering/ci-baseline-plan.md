@@ -3,19 +3,19 @@
 - **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
 - **Stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (approved 2026-12-06)
 - **Date:** 2026-12-06
-- **Status:** **Stage 0 active** since 2026-12-06 (PR #87). **Stage 1 active, non-blocking**, since 2026-12-06 (CF-122) for the Python and database jobs; frontend jobs remain inactive until `apps/web` scripts exist.
+- **Status:** **Stage 0 active** since 2026-12-06 (PR #87). **Stage 1 active** since 2026-12-06 (CF-122). Since 2026-12-08 **all seven jobs are merge-blocking required checks** on `main` — see [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
 - **Optimization rule:** before adding or expanding stages, follow [`ci-optimization-rules.md`](ci-optimization-rules.md) — collect real configs, logs and timings first; default rollout is non-blocking.
 
-> **Current state:** Stage 0 workflows are **active and green** on PR and `main`. Stage 1 (`ci-app.yml`) runs Python quality and PostgreSQL migration/integration jobs on PR and `main`, but **none of its jobs is a required check** yet — a Stage 1 failure reports signal only. Promotion to merge-blocking required checks is an Owner decision (section 6, step 5).
+> **Current state:** Both workflows are **active and green** on PR and `main`. All seven jobs — three in `ci-app.yml`, four in `ci-docs.yml` — are **required status checks** under the `main-protection` ruleset, with `strict_required_status_checks_policy` on: any failure blocks merge, and a stale head must re-run all seven. See [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
 
 ## 1. Current CI inventory
 
 | Workflow | Trigger | Checks | Permissions | Gaps |
 |---|---|---|---|---|
-| `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | Required-check enforcement not yet configured; job runtimes ~5–20s |
-| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL | `contents: read` | **Non-blocking**: not a required check; frontend jobs inactive; no runtime baseline yet |
+| `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | All four jobs are required checks; job runtimes ~5–20s |
+| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL; frontend lint/types/tests/build | `contents: read` | All three jobs are required checks; no runtime baseline recorded yet |
 
-**Existing checks: Stage 0 (four jobs) + Stage 1 (two jobs, informational).** The CF-001 probes below were the pre-scaffold baseline.
+**Existing checks: Stage 0 (four jobs) + Stage 1 (three jobs) — all seven are merge-blocking required checks.** The CF-001 probes below were the pre-scaffold baseline.
 
 ## 2. Proposed CI stages
 
@@ -28,9 +28,9 @@
 | 0.3 | Markdown link check | lychee-action v2.9.0 (pinned SHA) | `lychee --no-progress --offline docs/**/*.md README.md CONTRIBUTING.md SECURITY.md` | PR, push main, weekly | Informational initially, then required | No (initially) | Network-free with `--offline`; no secrets; ~1 min |
 | 0.4 | Workflow lint | actionlint 1.7.12 | `actionlint .github/workflows/*.yml` | PR touching workflows | Yes once workflows exist | Yes | No secrets; seconds |
 
-### Stage 1 — application checks (active 2026-12-06; non-blocking)
+### Stage 1 — application checks (active 2026-12-06; merge-blocking since 2026-12-08)
 
-> **Activation scope (CF-122):** `ci-app.yml` runs the Python gates 1.1–1.3 plus a PostgreSQL-backed migration/integration job. Frontend gates (1.4 onward) stay inactive until `apps/web` and its scripts exist. The `Required?` / `Merge-blocking?` columns below describe the **target** state; the active jobs are informational only until the Owner approves promotion.
+> **Activation scope (CF-122):** `ci-app.yml` runs the Python gates 1.1–1.3 plus a PostgreSQL-backed migration/integration job, and a `web` job covering frontend lint, types, tests and build. All three jobs are required checks as of `DECISION-20261208-02`.
 
 | # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Runtime estimate | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -158,9 +158,12 @@ Branch protection target (after activation):
 - Stage 0 was activated by CF-121 (PR #87).
 - Stage 1 Python and database jobs were activated by CF-122. On 2026-12-06 the
   owner promoted both to required checks in `main-protection` (see
-  `M1_FINAL_REVIEW.md`). The remaining five checks (Web, gitleaks, Markdown
-  links, specification hashes, actionlint) still run **non-blocking**; see
-  `docs/engineering/cf-003-scope-reassessment.md` for the current gap.
+  `M1_FINAL_REVIEW.md`). On 2026-12-08 the owner promoted the remaining five —
+  Web, gitleaks, Markdown links, specification hashes, actionlint — so **all
+  seven jobs now block merge**; see
+  [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
+- Dependency scanning is still absent; it is tracked as its own card after
+  CF-003 was closed as substantially delivered.
 - No production deployment step exists in this plan.
 - No secrets or real credentials are referenced; the PostgreSQL service uses fake CI-only values.
 - Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle).

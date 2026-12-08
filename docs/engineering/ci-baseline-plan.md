@@ -156,7 +156,11 @@ Branch protection target (after activation):
 ## 8. Confirmation
 
 - Stage 0 was activated by CF-121 (PR #87).
-- Stage 1 Python and database jobs were activated **non-blocking** by CF-122; no Stage 1 check is a required check.
+- Stage 1 Python and database jobs were activated by CF-122. On 2026-12-06 the
+  owner promoted both to required checks in `main-protection` (see
+  `M1_FINAL_REVIEW.md`). The remaining five checks (Web, gitleaks, Markdown
+  links, specification hashes, actionlint) still run **non-blocking**; see
+  `docs/engineering/cf-003-scope-reassessment.md` for the current gap.
 - No production deployment step exists in this plan.
 - No secrets or real credentials are referenced; the PostgreSQL service uses fake CI-only values.
 - Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle).

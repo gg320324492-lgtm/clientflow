@@ -620,8 +620,9 @@ runbook.
    `GET /api/v1/onboarding/status` derives `crm_configured` from the stored
    GoHighLevel connections, so an active connection reports
    `checks.crm.state: "ready"`. The `qualification` and `follow_up` checks
-   cannot become ready: `qualification` has no configuration source (OD-16 is
-   open), and `follow_up` is derived from `send_readiness`, which fails closed
+   cannot become ready: `qualification` has no configuration source (OD-16's
+   *path* is decided, but no provider is deployed, so there is nothing to
+   probe), and `follow_up` is derived from `send_readiness`, which fails closed
    because the default sender verifier rejects with `verification_disabled`.
    Consequently
    `production_ready` is always `false`, `mode` is always `review_only` and

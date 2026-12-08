@@ -360,6 +360,59 @@ async def test_update_draft_edits_in_place_and_audits(
         ) == 1
 
 
+async def test_a_draft_edit_succeeds_with_the_migration_trigger_installed(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """The positive half of OD-23, exercised through the real trigger.
+
+    ``test_update_draft_edits_in_place_and_audits`` runs on a metadata-only
+    schema, so it proves the service works but never touches the PL/pgSQL
+    trigger. Without this test the trigger could reject every draft edit and
+    the whole suite would stay green — the guard would be indistinguishable
+    from an over-strict one.
+    """
+    tenant = await tenants.create_tenant()
+    actor = await _owner(tenants, tenant)
+
+    async with auth_session_factory() as session:
+        await _install_editable_trigger(session)
+        service = _service(session)
+        definition, first = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=actor,
+            key="trigger-allows-draft-edit",
+            name="Trigger allows draft edit",
+            graph=_graph(),
+        )
+        definition_id, version_id = definition.id, first.id
+        original_checksum = first.checksum
+
+    edited_graph = _graph("edited-through-trigger")
+    async with auth_session_factory() as session:
+        updated = await _service(session).update_draft(
+            tenant.id,
+            definition_id,
+            version_id,
+            actor_membership_id=actor,
+            graph=edited_graph,
+        )
+        assert updated.graph_json == edited_graph
+        assert updated.checksum != original_checksum
+
+    # And a second edit is still allowed: the draft stays editable.
+    second_graph = _graph("edited-twice")
+    async with auth_session_factory() as session:
+        again = await _service(session).update_draft(
+            tenant.id,
+            definition_id,
+            version_id,
+            actor_membership_id=actor,
+            graph=second_graph,
+        )
+        assert again.graph_json == second_graph
+
+
 async def test_database_rejects_published_and_identity_updates(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,
@@ -421,6 +474,62 @@ async def test_database_rejects_published_and_identity_updates(
                 {"workflow_id": uuid4(), "id": draft_id},
             )
         await session.rollback()
+
+
+async def test_a_published_row_cannot_be_demoted_back_to_draft(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """Demotion is the way around "drafts are editable" and must be refused.
+
+    The graph guard alone does not stop this: flipping a published row to
+    ``draft`` first would make its graph editable on the next statement. Only
+    the published-status guard refuses the demotion itself, so this test exists
+    to keep that guard load-bearing rather than decorative.
+
+    ``published_at``/``published_by`` are cleared in the same statement,
+    otherwise the ``publication_matches_status`` CHECK would reject the update
+    before the trigger ever ran, and the test would pass for the wrong reason.
+    """
+    tenant = await tenants.create_tenant()
+    actor = await _owner(tenants, tenant)
+
+    async with auth_session_factory() as session:
+        await _install_editable_trigger(session)
+        service = _service(session)
+        definition, version = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=actor,
+            key="no-demotion",
+            name="No demotion",
+            graph=_graph(),
+        )
+        definition_id, version_id = definition.id, version.id
+
+    async with auth_session_factory() as session:
+        await _service(session).publish(
+            tenant.id, definition_id, version_id, actor_membership_id=actor
+        )
+
+    async with auth_session_factory() as session:
+        with pytest.raises(DBAPIError, match="published workflow versions are immutable"):
+            await session.execute(
+                text(
+                    "UPDATE workflow_version "
+                    "SET status = 'draft', published_at = NULL, published_by = NULL "
+                    "WHERE id = :id"
+                ),
+                {"id": version_id},
+            )
+            await session.commit()
+        await session.rollback()
+
+    # The row is still published after the refused demotion.
+    async with auth_session_factory() as session:
+        status = await session.scalar(
+            text("SELECT status FROM workflow_version WHERE id = :id"), {"id": version_id}
+        )
+    assert status == "published"
 
 
 async def test_edited_draft_is_revalidated_at_publish(

@@ -143,6 +143,14 @@ export function InFlightNotice({ inFlight }: { inFlight: InFlightRuns }) {
       </p>
     );
   }
+  if (inFlight.status === "at_least") {
+    return (
+      <p className="editor-inflight" data-testid="inflight-at-least">
+        {`当前至少有 ${inFlight.count} 个在途运行（数量受分页上限限制，实际可能更多）。`}
+        在途运行按各自锁定的版本继续执行，不会切换到新版本。
+      </p>
+    );
+  }
   return (
     <p className="editor-inflight" data-testid="inflight-count">
       {inFlight.count > 0

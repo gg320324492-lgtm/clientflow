@@ -892,6 +892,13 @@ export const IN_FLIGHT_RUN_STATES = [
 export type InFlightRuns =
   | { status: "loading" }
   | { status: "loaded"; count: number }
+  /**
+   * 数量是下界而不是确数：至少 ``count`` 个，但还有下一页没取。
+   *
+   * 后端 ``limit`` 上限是 200，且没有单条定义的计数端点，所以超过一页时
+   * 只能给出「至少这么多」。把它报成确切数字会让人以为看清了全貌。
+   */
+  | { status: "at_least"; count: number }
   | { status: "unavailable" };
 
 /** ``countInFlightRuns`` 只需要这一个只读方法，便于测试注入。 */
@@ -900,7 +907,8 @@ export interface ActivityRunLister {
     workflow_id?: string;
     state?: string;
     limit?: number;
-  }): Promise<{ items: readonly unknown[] }>;
+    cursor?: string;
+  }): Promise<{ items: readonly unknown[]; next_cursor?: string | null }>;
 }
 
 /** 每页上限与后端 ``limit`` 的 ``le=200`` 一致。 */
@@ -911,6 +919,9 @@ const IN_FLIGHT_PAGE_LIMIT = 200;
  *
  * 四个状态各查一页并求和；运行只处于一个状态，不会重复计数。任何一次
  * 请求失败都返回 ``unavailable``——绝不退化成 0。
+ *
+ * 若任一状态的页带有 ``next_cursor``，说明该状态还有没取到的运行：这时
+ * 返回值是 ``at_least``，只承诺下界，不把截断后的页当成全量。
  */
 export async function countInFlightRuns(
   client: ActivityRunLister,
@@ -926,10 +937,9 @@ export async function countInFlightRuns(
         }),
       ),
     );
-    return {
-      status: "loaded",
-      count: pages.reduce((total, page) => total + page.items.length, 0),
-    };
+    const count = pages.reduce((total, page) => total + page.items.length, 0);
+    const truncated = pages.some((page) => page.next_cursor != null);
+    return truncated ? { status: "at_least", count } : { status: "loaded", count };
   } catch {
     return { status: "unavailable" };
   }

@@ -488,6 +488,26 @@ describe("在途运行数量", () => {
     ]);
   });
 
+  it("某一状态的页还有 next_cursor 时返回 at_least，不把截断页当全量", async () => {
+    const client = {
+      listActivityRuns: async (query?: { state?: string }) => {
+        if (query?.state !== "running") {
+          return { items: [], next_cursor: null };
+        }
+        // A full page with more behind it: 200 is a lower bound, not the total.
+        return {
+          items: Array.from({ length: 200 }, () => ({})),
+          next_cursor: "more",
+        };
+      },
+    };
+
+    expect(await countInFlightRuns(client, "wf-1")).toEqual({
+      status: "at_least",
+      count: 200,
+    });
+  });
+
   it("任一请求失败时返回 unavailable，而不是 0", async () => {
     const client = {
       listActivityRuns: async (query?: { state?: string }) => {

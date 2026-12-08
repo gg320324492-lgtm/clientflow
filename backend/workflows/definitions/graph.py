@@ -27,6 +27,8 @@ MAX_NODES = 500
 MAX_EDGES = 2_000
 
 _GRAPH_KEYS = frozenset({"schema_version", "nodes", "edges"})
+_NODE_KEYS = frozenset({"id", "type", "version", "config"})
+_EDGE_KEYS = frozenset({"from", "to"})
 
 
 class InvalidGraphError(ValueError):
@@ -121,6 +123,12 @@ def _validate_node(node: Any, index: int) -> None:
     if not isinstance(node_id, str) or not node_id.strip():
         raise InvalidGraphError(f"Node at index {index} has no id.")
 
+    unknown = set(node) - _NODE_KEYS
+    if unknown:
+        raise InvalidGraphError(
+            f"Node {node_id} has unsupported keys: {', '.join(sorted(unknown))}."
+        )
+
     node_type = node.get("type")
     if not isinstance(node_type, str) or not node_type.strip():
         raise InvalidGraphError(f"Node {node_id} has no type.")
@@ -141,6 +149,13 @@ def _validate_edge(edge: Any, index: int, node_ids: set[str]) -> None:
     target = edge.get("to")
     if not isinstance(source, str) or not isinstance(target, str):
         raise InvalidGraphError(f"Edge at index {index} must declare from and to.")
+
+    unknown = set(edge) - _EDGE_KEYS
+    if unknown:
+        raise InvalidGraphError(
+            f"Edge {source}->{target} has unsupported keys: {', '.join(sorted(unknown))}."
+        )
+
     if source not in node_ids:
         raise InvalidGraphError(f"Edge at index {index} references unknown node {source}.")
     if target not in node_ids:

@@ -68,7 +68,7 @@ start when a required value is missing (`${VAR:?…}`).
 | `POSTGRES_PASSWORD` | URL-safe (e.g. `openssl rand -hex 24`); interpolated into `DATABASE_URL` |
 | `AUTH_PROVIDER` | Must be `workos` in staging; `mock` is rejected by `Settings` |
 | `SESSION_SECRET` | Non-default; `Settings` rejects the built-in development secret |
-| `SESSION_COOKIE_SECURE` | Must be `true` in staging (see gap in §8) |
+| `SESSION_COOKIE_SECURE` | Must be `true` in staging; `Settings` rejects `false` |
 | `WEBHOOK_SECRET_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Required when `AUTH_PROVIDER=workos` |
@@ -198,29 +198,20 @@ exercised by `tests/test_auth_settings.py`):
 | `WEBHOOK_SECRET_ENCRYPTION_KEY` required, ≥ 32 chars | **Enforced** |
 | `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` required, ≥ 32 chars | **Enforced** |
 | WorkOS credentials required when `AUTH_PROVIDER=workos` | **Enforced** |
-| `SESSION_COOKIE_SECURE=true` in staging | **Gap — not validated** |
-| `WORKOS_REDIRECT_URI` non-empty and `https://` in staging | **Gap — not validated** |
+| `SESSION_COOKIE_SECURE=true` in staging | **Enforced** |
+| `WORKOS_REDIRECT_URI` is a non-empty absolute `https://` URL in staging | **Enforced** |
 
-Two known gaps remain. Both are recorded here rather than fixed in this card
-because each needs its own change and tests:
+`SESSION_COOKIE_SECURE` has no gap: `Settings` rejects `false` in staging and
+production, and the Compose file already defaults it to `true`.
 
-1. **`SESSION_COOKIE_SECURE=false` is accepted.** `session_cookie_secure`
-   defaults to `true`, but a staging deployment that sets
-   `SESSION_COOKIE_SECURE=false` will start and issue non-secure cookies. The
-   Compose file defaults it to `true`; operators must not override it.
-2. **`WORKOS_REDIRECT_URI` may be empty or non-https.** Compose injects
-   `${WORKOS_REDIRECT_URI:-}`, so an unset value reaches the process as an
-   **empty string**, not as the `apps/api/settings.py` default of
-   `http://localhost:8000/auth/callback` — pydantic-settings does not substitute
-   a default for an explicitly empty value. The process therefore starts, passes
-   `/health/ready`, and then sends every sign-in redirect to an empty
-   `redirect_uri` (`apps/api/routers/auth.py`). `WORKOS_CLIENT_ID` and
-   `WORKOS_API_KEY` use the same `${VAR:-}` form but are caught by the existing
-   completeness check; `WORKOS_REDIRECT_URI` is not.
-
-Both were reproduced against `main` by constructing `Settings` from the same
-environment variables Compose sets; the `WORKOS_REDIRECT_URI=''` case returned
-`redirect_uri=''` with no validation error.
+`WORKOS_REDIRECT_URI` is validated even though Compose injects
+`${WORKOS_REDIRECT_URI:-}`, so an unset value arrives as an **empty string**
+rather than the local `http://localhost:8000/auth/callback` default
+(pydantic-settings does not substitute a default for an explicitly empty
+value). Validation runs at process start, so a staging deployment with an empty
+or non-https redirect URI now fails fast instead of passing `/health/ready` and
+sending every sign-in redirect to an invalid `redirect_uri`
+(`apps/api/routers/auth.py`).
 
 ## 9. Not decided here (OD-07)
 

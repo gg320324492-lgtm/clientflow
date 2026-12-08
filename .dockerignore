@@ -1,0 +1,25 @@
+# Build context hygiene for the deployment images.
+# Secrets and local state must never reach an image layer.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+
+.git
+.github
+_local
+**/node_modules
+**/.next
+**/__pycache__
+**/*.py[cod]
+.venv
+**/.venv
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+backups
+docs
+deliverables
+evals
+tests

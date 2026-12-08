@@ -1,0 +1,171 @@
+# ClientFlow pilot/staging stack — host-independent (OD-07 still open).
+#
+# Topology: docs/adr/ADR-111-deployment-topology.md
+# Operations: docs/engineering/deployment-artifacts.md
+#
+# Deliberately separate from docker-compose.yml (local dependencies only):
+# this file requires real secrets for staging and runs the full stack, so it
+# must not become the default for local development.
+#
+# Usage:
+#   cp infra/compose/.env.staging.example infra/compose/.env.staging
+#   # fill in the placeholders, then:
+#   docker compose --env-file infra/compose/.env.staging \
+#     -f infra/compose/docker-compose.staging.yml up -d --build
+#
+# No Redis (OD-14). No hostnames, regions or TLS decisions (OD-07).
+
+name: clientflow-staging
+
+x-backend-image: &backend-image
+  image: clientflow/backend:${CLIENTFLOW_IMAGE_TAG:-staging}
+  build:
+    context: ../..
+    dockerfile: infra/docker/backend.Dockerfile
+
+x-backend-environment: &backend-environment
+  # Fixed by definition: this stack is the staging environment.
+  ENVIRONMENT: staging
+  # POSTGRES_PASSWORD must be URL-safe (e.g. `openssl rand -hex 24`), because
+  # it is interpolated into the connection URL.
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-clientflow}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-clientflow}
+  AUTH_PROVIDER: ${AUTH_PROVIDER:?AUTH_PROVIDER is required (workos in staging)}
+  SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+  WEBHOOK_SECRET_ENCRYPTION_KEY: ${WEBHOOK_SECRET_ENCRYPTION_KEY:?WEBHOOK_SECRET_ENCRYPTION_KEY is required (>=32 chars)}
+  HIGHLEVEL_TOKEN_ENCRYPTION_KEY: ${HIGHLEVEL_TOKEN_ENCRYPTION_KEY:?HIGHLEVEL_TOKEN_ENCRYPTION_KEY is required (>=32 chars)}
+  WORKOS_CLIENT_ID: ${WORKOS_CLIENT_ID:-}
+  WORKOS_API_KEY: ${WORKOS_API_KEY:-}
+  WORKOS_REDIRECT_URI: ${WORKOS_REDIRECT_URI:-}
+  AUTH_SUCCESS_REDIRECT_URL: ${AUTH_SUCCESS_REDIRECT_URL:-/auth/me}
+
+services:
+  postgres:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clientflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-clientflow}
+    volumes:
+      - clientflow-staging-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # Explicit migration gate. ADR-111 requires migrations to run as their own
+  # job before the API starts, never automatically inside application startup.
+  # Compose has no healthcheck for a container that exits; success of this
+  # one-shot container is the gate (`service_completed_successfully` below).
+  migrate:
+    <<: *backend-image
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend-image
+    restart: unless-stopped
+    command:
+      - uvicorn
+      - apps.api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      # Access logs would record query strings (e.g. OAuth codes) at default
+      # verbosity; ADR-108 forbids credentials in logs.
+      - --no-access-log
+    environment: *backend-environment
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  worker:
+    <<: *backend-image
+    restart: unless-stopped
+    command: ["python", "-m", "apps.worker.main", "--forever", "--idle-seconds", "5"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/bin/process-healthcheck.py", "apps.worker.main"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+  scheduler:
+    <<: *backend-image
+    restart: unless-stopped
+    command:
+      - python
+      - -m
+      - apps.scheduler.main
+      - --forever
+      - --interval-seconds
+      - "30"
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/bin/process-healthcheck.py", "apps.scheduler.main"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+  web:
+    image: clientflow/web:${CLIENTFLOW_IMAGE_TAG:-staging}
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        # Stable service address inside the compose network; unrelated to the
+        # pilot host and therefore to OD-07.
+        CLIENTFLOW_API_ORIGIN: ${CLIENTFLOW_API_ORIGIN:-http://api:8000}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+volumes:
+  clientflow-staging-postgres-data:

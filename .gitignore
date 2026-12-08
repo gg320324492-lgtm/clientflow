@@ -59,3 +59,8 @@ deliverables/
 
 # --- Local Claude Code workspace / worktrees ---
 .claude/
+
+# Deployment artifacts (M9)
+backups/
+infra/compose/.env.staging
+!infra/compose/.env.staging.example

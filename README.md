@@ -40,8 +40,8 @@ Inbound lead
 | Specification baseline | **V0.2.1** |
 | Cross-document final review | Conditional Pass (14 findings corrected in V0.2.1) |
 | Phase 1 Exit | **Approved 2026-12-06** |
-| Product implementation | **M4 authorized** — Workflow Runtime & Operation Ledger |
-| CI activation | Stage 0 + Stage 1 **active**; Stage 1 Python and Database jobs are required checks |
+| Product implementation | **M8 authorized** — Assistant & Limited Workflow Editor ([`DECISION-20261208-01`](docs/decisions/DECISION-20261208-01-m8-authorization.md)) |
+| CI activation | Stage 0 + Stage 1 **active**; **all seven jobs are required checks** and block merge ([`DECISION-20261208-02`](docs/decisions/DECISION-20261208-02-required-checks.md)) |
 
 Specification: [`docs/specs/v0.2.1/`](docs/specs/v0.2.1/) — 22 documents plus `SHA256SUMS.txt`, imported byte-for-byte from the approved handoff package.
 

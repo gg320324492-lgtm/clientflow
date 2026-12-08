@@ -59,8 +59,14 @@ Everything else runs but is **informational** — a failure does not block merge
 
 `M1_FINAL_REVIEW.md` records that the owner approved promoting *both Stage 1
 jobs* (Python and Database) on 2026-12-06 — which matches the ruleset. So the
-current state is deliberate, not drift. But `ci-baseline-plan.md` §8 still says
-"no Stage 1 check is a required check", which is now stale.
+state at the time of this assessment was deliberate, not drift. But
+`ci-baseline-plan.md` §8 still said "no Stage 1 check is a required check",
+which was stale; that sentence was corrected in the same change.
+
+> **Superseded 2026-12-08:** the owner subsequently promoted **all five**
+> informational checks, so all seven jobs are now required. The table above
+> records the state this assessment found, not the current ruleset. See
+> [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
 
 **Notably, the secret scan does not block merge.** A committed credential
 would fail the check and the PR could still be merged. That is the most

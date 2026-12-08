@@ -78,6 +78,22 @@ class WorkflowRuntimeRepository(Protocol):
         """Return one tenant-owned step run, optionally row-locked."""
         ...
 
+    async def is_step_wait_due(self, tenant_id: UUID, step_run_id: UUID) -> bool:
+        """Return whether a step's persisted ``due_at`` is at or before now.
+
+        PostgreSQL evaluates the comparison so a wake-up decision uses the
+        same clock that wrote ``due_at``. A ``NULL`` due time is not due.
+        """
+        ...
+
+    async def refresh_step(
+        self,
+        step_run: WorkflowStepRun,
+        attribute_names: list[str],
+    ) -> None:
+        """Reload database-generated attributes on a step instance."""
+        ...
+
     async def get_step_by_node(
         self,
         tenant_id: UUID,
@@ -261,6 +277,21 @@ class SqlWorkflowRuntimeRepository:
         if for_update:
             statement = statement.with_for_update()
         return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def is_step_wait_due(self, tenant_id: UUID, step_run_id: UUID) -> bool:
+        statement = select(WorkflowStepRun.due_at <= func.now()).where(
+            WorkflowStepRun.tenant_id == tenant_id,
+            WorkflowStepRun.id == step_run_id,
+        )
+        due = await self._session.scalar(statement)
+        return bool(due)
+
+    async def refresh_step(
+        self,
+        step_run: WorkflowStepRun,
+        attribute_names: list[str],
+    ) -> None:
+        await self._session.refresh(step_run, attribute_names)
 
     async def get_step_by_node(
         self,

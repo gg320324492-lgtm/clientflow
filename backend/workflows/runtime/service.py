@@ -22,10 +22,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from backend.shared.database.clock import due_reference
 from backend.workflows.definitions.models import (
     WorkflowDefinitionStatus,
     WorkflowVersionStatus,
@@ -381,6 +382,64 @@ class WorkflowRuntimeService:
         normalized_summary = _normalize_summary(output_summary, "output_summary")
         if normalized_summary is not None:
             step.output_summary = normalized_summary
+        await self._repository.commit()
+        return step
+
+    async def begin_step_wait(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        wait_seconds: float,
+        now: datetime | None = None,
+    ) -> WorkflowStepRun:
+        """Move a running step to ``waiting`` and persist its due time.
+
+        ``due_at`` is derived from :func:`due_reference`: an omitted ``now``
+        uses the database clock, so the stored due time and the scheduler's
+        later comparison share one clock source. A negative wait is rejected
+        instead of silently producing a past due time.
+        """
+        if wait_seconds < 0:
+            raise InvalidRuntimeInputError("wait_seconds must be non-negative")
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        ensure_step_transition(step.state, WorkflowStepRunState.WAITING)
+        step.state = WorkflowStepRunState.WAITING
+        step.due_at = due_reference(now) + timedelta(seconds=wait_seconds)
+        await self._repository.commit()
+        if now is None:
+            # Read back the database-generated timestamp instead of leaving a
+            # SQL expression on the instance.
+            await self._repository.refresh_step(step, ["due_at"])
+        return step
+
+    async def resume_waiting_step(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+    ) -> WorkflowStepRun:
+        """Wake a due ``waiting`` step by moving it back to ``running``.
+
+        The due check runs in PostgreSQL (``due_at <= now()``), matching the
+        scheduler's clock. A step that is no longer ``waiting`` or is not yet
+        due is an idempotent no-op, so a duplicate or stale job is harmless.
+        No node is executed here; the step merely becomes schedulable again.
+        """
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        if step.state is not WorkflowStepRunState.WAITING:
+            return step
+        if not await self._repository.is_step_wait_due(tenant_id, step_run_id):
+            return step
+        ensure_step_transition(step.state, WorkflowStepRunState.RUNNING)
+        step.state = WorkflowStepRunState.RUNNING
+        step.due_at = None
+        if step.started_at is None:
+            step.started_at = self._clock()
+        step.finished_at = None
         await self._repository.commit()
         return step
 

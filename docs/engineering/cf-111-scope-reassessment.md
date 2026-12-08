@@ -45,8 +45,10 @@ Everything else on an edge object is ignored.
 Verified by probe on the current `main`:
 
 ```python
-edges: [{"from": "t", "to": "v"},
-        {"from": "v", "to": "s", "type": "WHATEVER", "condition": "bogus", "foo": 1}]
+edges: [
+    {"from": "t", "to": "v"},
+    {"from": "v", "to": "s", "type": "WHATEVER", "condition": "bogus", "foo": 1},
+]
 # -> ACCEPTED, edge_count = 2
 ```
 

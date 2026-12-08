@@ -62,5 +62,6 @@ deliverables/
 
 # Deployment artifacts (M9)
 backups/
+.drill/
 infra/compose/.env.staging
 !infra/compose/.env.staging.example

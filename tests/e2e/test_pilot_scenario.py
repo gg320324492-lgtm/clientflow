@@ -7,7 +7,12 @@ does not yet contain the piece that would join them:
   session authentication, real tenant scoping) from inbound webhook acceptance
   through inbox, review queue and activity reads;
 * the **module segment** drives the real domain services directly — extraction,
-  CRM upsert, send gate and the fake email adapter.
+  CRM upsert and the send gate.
+
+A separate structural test asserts that no production module under
+``backend/workflows`` or ``apps`` imports an email adapter or calls
+``send_email``. That is the real guarantee behind "no unapproved send": there
+is no runtime path to a provider yet, not merely a gate decision in this test.
 
 What is *not* covered anywhere: the workflow runtime has no node executor, so
 no handler in :mod:`backend.workflows.runtime` calls qualification, CRM,
@@ -22,7 +27,9 @@ and no deployment is involved.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import ast
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -45,16 +52,33 @@ import backend.workflows.operations.models  # noqa: F401  (external_operation)
 import backend.workflows.runtime.models  # noqa: F401  (workflow_run/step)
 from apps.api.main import create_app
 from apps.api.settings import Settings
-from backend.communication.delivery import SendGate, SendGateRequest
-from backend.communication.models import CommunicationChannel, MessagePurpose
-from backend.communication.policy import RecipientContext, RecipientType
+from backend.communication.delivery import (
+    SenderIdentity,
+    SendGate,
+    SendGateDecision,
+    SendGateRequest,
+)
+from backend.communication.models import (
+    CommunicationChannel,
+    EvidenceSource,
+    EvidenceStatus,
+    MessagePurpose,
+)
+from backend.communication.policy import (
+    JurisdictionRule,
+    ReasonCode,
+    RecipientContext,
+    RecipientType,
+)
+from backend.communication.service import (
+    append_permission_evidence,
+    append_policy_version,
+)
 from backend.identity.auth.provider import DEFAULT_MOCK_EMAIL
 from backend.identity.models import MembershipRole, MembershipStatus
 from backend.integrations.contacts.repository import SqlCrmContactRecordRepository
 from backend.integrations.contacts.service import ContactSyncState, ContactUpsertService
 from backend.integrations.contacts.sources import SqlContactSourceRepository
-from backend.integrations.email.dto import EmailAddress, EmailSendRequest
-from backend.integrations.email.fake.adapter import FakeEmailAdapter
 from backend.integrations.mock.adapter import MockCrmAdapter
 from backend.leads.contacts.models import (
     Contact,
@@ -86,6 +110,7 @@ from backend.workflows.definitions.repository import SqlWorkflowDefinitionReposi
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.operations.repository import SqlExternalOperationRepository
 from backend.workflows.operations.service import OperationLedgerService
+from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from tests.conftest import StubReadinessProbe
@@ -98,8 +123,11 @@ EVENT_ID = "evt-cf101-pilot-1"
 DELIVERY_MARKER = "cf101-pilot-delivery-1"
 LEAD_NAME = "Synthetic Pilot Lead"
 LEAD_EMAIL = "pilot-lead@example.test"
+APPROVED_EMAIL = "approved-recipient@example.test"
 LEAD_SOURCE = "synthetic_webform"
 CRM_PROVIDER = "mock-crm"
+POLICY_VERSION = "policy-cf101.1"
+POLICY_NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -240,8 +268,8 @@ async def _create_run(
     tenant_id: UUID,
     membership_id: UUID,
     lead_id: UUID,
-) -> UUID:
-    """Create a queued run through the real definition and runtime services."""
+) -> tuple[UUID, UUID]:
+    """Create a running run and step through the real runtime services."""
     definitions = WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
     definition, draft = await definitions.create_workflow(
         tenant_id,
@@ -262,34 +290,137 @@ async def _create_run(
         workflow_version_id=published.id,
         lead_id=lead_id,
     )
-    return run.id
+    await runtime.transition_run(tenant_id, run.id, WorkflowRunState.RUNNING)
+    step = await runtime.create_step_run(
+        tenant_id,
+        run.id,
+        node_id="send",
+        node_type="SendEmail",
+    )
+    await runtime.transition_step(tenant_id, step.id, WorkflowStepRunState.RUNNING)
+    return run.id, step.id
 
 
-def _send_request() -> EmailSendRequest:
-    """The message the pilot would send if the gate ever allowed it."""
-    return EmailSendRequest(
-        operation_key="cf101-unapproved-send",
-        sender=EmailAddress(email="hello@example.test"),
-        recipient=EmailAddress(email=LEAD_EMAIL),
-        subject="Synthetic pilot follow-up",
-        text_body="Synthetic body that is never delivered.",
+def _jurisdiction_rule() -> JurisdictionRule:
+    """A synthetic DE marketing-email rule that would permit the send."""
+    return JurisdictionRule(
+        rule_id="cf101-de-marketing-email",
+        jurisdiction="DE",
+        channel=CommunicationChannel.EMAIL,
+        message_purpose=MessagePurpose.MARKETING,
+        allowed=True,
+        timezone_name="Europe/Berlin",
+        local_utc_offset_minutes=60,
+        frequency_limit_per_window=10,
+        frequency_window_hours=24,
+        basis_note="synthetic rule for the CF-101 pilot",
     )
 
 
-async def _deliver_if_allowed(
-    *,
-    allowed: bool,
-    adapter: FakeEmailAdapter,
-) -> None:
-    """The only bridge from a gate decision to the email adapter.
+class _StaticSenderResolver:
+    """Return one verified sender so the gate reaches the permission check."""
 
-    A denied decision returns without touching the adapter, which is exactly
-    the negative evidence this card needs: the provider surface is unreachable
-    when the gate says no.
+    def __init__(self, sender: SenderIdentity) -> None:
+        self._sender = sender
+
+    async def resolve(self, tenant_id: UUID) -> SenderIdentity:
+        return self._sender
+
+
+async def _seed_policy_with_one_approval(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+) -> None:
+    """Make the policy effective and approve exactly one synthetic recipient."""
+    await append_policy_version(
+        session,
+        tenant_id=tenant_id,
+        policy_version=POLICY_VERSION,
+        description="CF-101 pilot policy",
+        effective_from=POLICY_NOW - timedelta(days=1),
+        rules=(_jurisdiction_rule(),),
+    )
+    await append_permission_evidence(
+        session,
+        tenant_id=tenant_id,
+        recipient_identifier=APPROVED_EMAIL,
+        channel=CommunicationChannel.EMAIL,
+        message_purpose=MessagePurpose.MARKETING,
+        status=EvidenceStatus.GRANTED,
+        source=EvidenceSource.USER,
+        captured_at=POLICY_NOW - timedelta(hours=1),
+        evidence_ref="cf101-approval",
+        policy_version=POLICY_VERSION,
+    )
+    await session.commit()
+
+
+def _gate_request(
+    *,
+    tenant_id: UUID,
+    run_id: UUID,
+    step_id: UUID,
+    recipient: str,
+) -> SendGateRequest:
+    return SendGateRequest(
+        tenant_id=tenant_id,
+        operation_key=f"cf101-email-{recipient}",
+        recipient_identifier=recipient,
+        channel=CommunicationChannel.EMAIL,
+        message_purpose=MessagePurpose.MARKETING,
+        recipient=RecipientContext(
+            jurisdiction="DE",
+            recipient_type=RecipientType.BUSINESS,
+        ),
+        now=POLICY_NOW,
+        workflow_run_id=run_id,
+        workflow_step_run_id=step_id,
+        sent_count_in_window=0,
+    )
+
+
+def _blocker_checks(decision: SendGateDecision) -> set[str]:
+    return {blocker.check.value for blocker in decision.blockers}
+
+
+def _blocker_reasons(decision: SendGateDecision) -> set[ReasonCode]:
+    return {blocker.reason for blocker in decision.blockers}
+
+
+def _email_adapter_violations() -> list[str]:
+    """Return production call sites that could reach an email adapter.
+
+    The runtime has no node executor, so nothing in production imports an
+    email adapter or calls ``send_email``. This sentinel fails the day someone
+    wires that path without updating the scenario and its evidence.
     """
-    if not allowed:
-        return
-    await adapter.send_email(_send_request())
+    project_root = Path(__file__).resolve().parents[2]
+    violations: list[str] = []
+    for root_name in ("backend/workflows", "apps"):
+        for path in (project_root / root_name).rglob("*.py"):
+            if "tests" in path.parts:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    if node.module.startswith("backend.integrations.email") and (
+                        ".adapter" in node.module or node.module.endswith(".ports")
+                    ):
+                        violations.append(f"{path}: imports {node.module}")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.startswith("backend.integrations.email") and (
+                            ".adapter" in alias.name or alias.name.endswith(".ports")
+                        ):
+                            violations.append(f"{path}: imports {alias.name}")
+                elif (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "send_email"
+                ):
+                    violations.append(f"{path}: calls send_email")
+    return violations
 
 
 def _low_confidence_payload() -> dict[str, object]:
@@ -313,8 +444,8 @@ async def test_pilot_scenario_http_then_modules(
     * inbox, review queue and activity respond through real auth;
     * review queue stays empty until the module segment routes the lead;
     * extraction appends a version, CRM upsert confirms against the mock;
-    * the send gate denies the unapproved send;
-    * the fake email adapter records zero sends.
+    * the send gate allows an approved recipient and denies the unapproved
+      one, with permission evidence as the only blocker.
     """
     factory = TenantDataFactory(auth_session_factory)
 
@@ -363,7 +494,8 @@ async def test_pilot_scenario_http_then_modules(
         async with auth_session_factory() as session:
             lead = await _seed_contact_and_lead(session, tenant_id=tenant.id)
             lead_id = lead.id
-            run_id = await _create_run(
+            lead_contact_id = lead.contact_id
+            run_id, step_id = await _create_run(
                 session,
                 tenant_id=tenant.id,
                 membership_id=membership_id,
@@ -434,36 +566,59 @@ async def test_pilot_scenario_http_then_modules(
                 adapter=MockCrmAdapter(),
                 ledger=OperationLedgerService(SqlExternalOperationRepository(session)),
                 provider=CRM_PROVIDER,
-            ).sync(tenant.id, lead.contact_id)
+            ).sync(tenant.id, lead_contact_id)
             assert sync.state is ContactSyncState.CONFIRMED
             assert sync.external_contact_id is not None
 
-        # -- Module segment: send gate denies, fake adapter sends nothing ---
-        adapter = FakeEmailAdapter()
+        # -- Module segment: the gate allows one recipient, denies the other-
+        # Everything except the permission evidence is identical, so the
+        # denial below is attributable to the missing approval rather than to
+        # an unconfigured sender, missing workflow context or absent policy.
         async with auth_session_factory() as session:
-            decision = await SendGate().evaluate(
+            await _seed_policy_with_one_approval(session, tenant_id=tenant.id)
+            gate = SendGate(
+                sender_resolver=_StaticSenderResolver(
+                    SenderIdentity(address="hello@example.test", verified=True)
+                )
+            )
+
+            approved = await gate.evaluate(
                 session,
-                SendGateRequest(
+                _gate_request(
                     tenant_id=tenant.id,
-                    operation_key="cf101-unapproved-send",
-                    recipient_identifier=LEAD_EMAIL,
-                    channel=CommunicationChannel.EMAIL,
-                    message_purpose=MessagePurpose.MARKETING,
-                    recipient=RecipientContext(
-                        jurisdiction="DE",
-                        recipient_type=RecipientType.BUSINESS,
-                    ),
-                    now=datetime(2026, 12, 8, 12, 0, tzinfo=UTC),
-                    workflow_run_id=run_id,
-                    workflow_step_run_id=None,
+                    run_id=run_id,
+                    step_id=step_id,
+                    recipient=APPROVED_EMAIL,
                 ),
             )
-            assert decision.allowed is False
-            assert decision.blockers
-            await _deliver_if_allowed(allowed=decision.allowed, adapter=adapter)
+            assert approved.allowed is True
+            assert approved.blockers == ()
+
+            denied = await gate.evaluate(
+                session,
+                _gate_request(
+                    tenant_id=tenant.id,
+                    run_id=run_id,
+                    step_id=step_id,
+                    recipient=LEAD_EMAIL,
+                ),
+            )
+            assert denied.allowed is False
+            assert _blocker_checks(denied) == {"permission"}
+            assert _blocker_reasons(denied) == {ReasonCode.EVIDENCE_MISSING}
             await session.rollback()
 
-        assert adapter.sent_requests == []
+
+def test_no_production_path_calls_the_email_adapter() -> None:
+    """Production code has no runtime -> email adapter path today.
+
+    The gate test proves the decision layer refuses an unapproved recipient.
+    This sentinel covers the other half of "no real send": even if the gate
+    were bypassed, no production module can reach an email adapter, because
+    the runtime has no node executor. It fails when that wiring is added, which
+    is exactly when this scenario and its evidence must be revisited.
+    """
+    assert _email_adapter_violations() == []
 
 
 async def test_cross_tenant_reads_appear_missing(
@@ -489,7 +644,7 @@ async def test_cross_tenant_reads_appear_missing(
                 tenant_id=other_tenant.id,
                 email=f"other-{uuid4().hex}@example.test",
             )
-            foreign_run_id = await _create_run(
+            foreign_run_id, _ = await _create_run(
                 session,
                 tenant_id=other_tenant.id,
                 membership_id=other_membership.id,

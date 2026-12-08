@@ -57,15 +57,37 @@ card.
 | 9 | Qualification plus routing produce `needs_review` | `test_pilot_scenario_http_then_modules` |
 | 10 | The review queue now lists the routed lead | `test_pilot_scenario_http_then_modules` |
 | 11 | `ContactUpsertService` confirms against `MockCrmAdapter` | `test_pilot_scenario_http_then_modules` |
-| 12 | `SendGate.evaluate` denies an unapproved marketing email | `test_pilot_scenario_http_then_modules` |
-| 13 | `FakeEmailAdapter` recorded zero sends | `test_pilot_scenario_http_then_modules` |
-| 14 | Tenant A reading Tenant B's lead answers `404` | `test_cross_tenant_reads_appear_missing` |
-| 15 | Tenant A reading Tenant B's run answers `404` | `test_cross_tenant_reads_appear_missing` |
-| 16 | Tenant B's lead is absent from Tenant A's inbox and review queue | `test_cross_tenant_reads_appear_missing` |
+| 12 | `SendGate.evaluate` allows an approved recipient with the same sender, policy, run and step (baseline is reachable) | `test_pilot_scenario_http_then_modules` |
+| 13 | `SendGate.evaluate` denies the unapproved recipient with `permission` as the **only** blocker and reason `EVIDENCE_MISSING` | `test_pilot_scenario_http_then_modules` |
+| 14 | No production module under `backend/workflows` or `apps` imports an email adapter or calls `send_email` | `test_no_production_path_calls_the_email_adapter` |
+| 15 | Tenant A reading Tenant B's lead answers `404` | `test_cross_tenant_reads_appear_missing` |
+| 16 | Tenant A reading Tenant B's run answers `404` | `test_cross_tenant_reads_appear_missing` |
+| 17 | Tenant B's lead is absent from Tenant A's inbox and review queue | `test_cross_tenant_reads_appear_missing` |
 
-Assertions 4, 6 and 12–13 are the negative evidence for this card: ingress
-does not create a lead, the HTTP layer does not route, the gate denies, and
-nothing reaches a mail adapter.
+Assertions 4, 6, 13 and 14 are the negative evidence for this card: ingress
+does not create a lead, the HTTP layer does not route, the gate refuses the
+unapproved recipient for exactly one reason, and production code has no path to
+an email adapter.
+
+### Why the gate assertion looks the way it does
+
+An earlier revision asserted only that `decision.allowed` was false. That was
+an empty check: with no sender resolver, no workflow step and no policy, the
+gate refuses for three structural reasons, and the assertion would still pass
+if the permission logic were broken. The test now builds the same fully
+satisfied baseline the send-gate suite uses (policy, jurisdiction rule, a
+verified sender, a running run and step) and approves exactly one synthetic
+recipient. It then evaluates two otherwise identical requests:
+
+- the approved recipient is **allowed** — so the denial below is meaningful;
+- the unapproved recipient is denied with `check=permission`,
+  `reason=evidence_missing`, and no `sender_identity` or `workflow_state`
+  blocker.
+
+The old `FakeEmailAdapter` "zero sends" assertion was removed for the same
+reason: it exercised a test-local `if not allowed: return` branch, not product
+code. The structural sentinel in assertion 14 replaces it by proving that no
+production module can reach an email adapter at all.
 
 ## How to reproduce
 
@@ -82,7 +104,7 @@ uv run pytest -m integration tests/e2e -q
 Expected result:
 
 ```text
-2 passed
+3 passed
 ```
 
 Full quality gate:
@@ -96,8 +118,9 @@ uv run mypy
 
 ## What is deliberately out of scope
 
-- No real CRM, AI provider or email provider is called. `MockCrmAdapter`,
-  `MockAiGateway` and `FakeEmailAdapter` are the only adapters used.
+- No real CRM, AI provider or email provider is called. `MockCrmAdapter` and
+  `MockAiGateway` are the only adapters used; no email adapter is constructed
+  or invoked.
 - No cloud resource, DNS record, deployment or Alibaba Cloud API is touched.
   The TIA condition 5 gate from CF-100 remains in force.
 - `backend/workflows/runtime/` is unchanged. Adding a node executor is a

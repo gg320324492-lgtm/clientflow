@@ -1,0 +1,216 @@
+# Deployment artifacts (pilot / staging)
+
+- **Status:** Active — M9, host-independent artifacts
+- **Scope:** container images, the staging Compose stack, migrations, backup/restore and logging
+- **Topology:** [ADR-111](../adr/ADR-111-deployment-topology.md) (single VM, Docker Compose)
+- **Logging discipline:** [ADR-108](../adr/ADR-108-observability-audit.md)
+
+> **OD-07 is still open.** This document and the artifacts it describes do not
+> choose a hosting provider, a region, a domain or a TLS terminator, and they
+> deploy to no real environment. Once OD-07 is decided, only the host address
+> and the values in `infra/compose/.env.staging` need to be filled in.
+
+## 1. Services and ports
+
+| Service | Image | Command | Port | Purpose |
+|---|---|---|---|---|
+| `postgres` | `postgres:18.7` | default | internal only | Durable state; not published to the host |
+| `migrate` | `clientflow/backend` | `alembic upgrade head` | — | One-shot migration gate; exits when the schema is current |
+| `api` | `clientflow/backend` | `uvicorn apps.api.main:app` | internal `8000` | FastAPI; `/health/live`, `/health/ready` |
+| `worker` | `clientflow/backend` | `python -m apps.worker.main --forever` | — | Executes workflow jobs |
+| `scheduler` | `clientflow/backend` | `python -m apps.scheduler.main --forever --interval-seconds 30` | — | Recovers leases, materialises due jobs |
+| `web` | `clientflow/web` | `node apps/web/server.js` | host `${WEB_PORT}` (default `3000`) | Next.js workbench; reverse-proxies `/auth`, `/api`, `/health` to `api:8000` |
+
+Only `web` is published on the host. The API is reached through the Next.js
+rewrites, so browsers keep a single origin and session cookies stay first-party.
+
+Redis is deliberately absent (OD-14).
+
+## 2. Images and layering
+
+Both images are multi-stage and run as a non-root user (UID/GID 1001).
+
+- **`infra/docker/backend.Dockerfile`** — one image for `api`, `worker`,
+  `scheduler` and `migrate`; only the command differs.
+  - Builder: `python:3.12.12-slim-bookworm` + pinned `uv` (`ghcr.io/astral-sh/uv:0.11.21`).
+  - Dependency layer: `uv sync --frozen --no-dev --no-install-project` from
+    `pyproject.toml` + `uv.lock`; source changes reuse it.
+  - Runtime: no compilers, no dev dependencies, no tests. Contains `apps/`,
+    `backend/`, `alembic.ini` and `/app/.venv`.
+- **`infra/docker/web.Dockerfile`** — pnpm workspace, three stages.
+  - `deps`: manifests + `pnpm install --frozen-lockfile`.
+  - `builder`: source + `pnpm --filter @clientflow/web build`.
+  - `runtime`: only `.next/standalone`, `.next/static` and an empty `public/`.
+  - `next.config.ts` now sets `output: "standalone"` and
+    `outputFileTracingRoot` at the workspace root (required for pnpm
+    monorepos). Local `next dev` / `next start` are unchanged.
+
+Neither image contains `.env` files, real secrets, `.git`, `node_modules`
+outside the build stages or `__pycache__`; `.dockerignore` enforces this for
+the build context.
+
+`CLIENTFLOW_API_ORIGIN` is read by `next.config.ts` when Next.js compiles the
+rewrite manifest, so it is a **build argument** of the web image, not a runtime
+variable. Inside Compose it is always `http://api:8000`, which is independent
+of the pilot host.
+
+## 3. Environment variables
+
+Copy `infra/compose/.env.staging.example` to `infra/compose/.env.staging` and
+replace every placeholder. The real file is git-ignored. Compose refuses to
+start when a required value is missing (`${VAR:?…}`).
+
+### Required
+
+| Variable | Notes |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_DB` | Defaults `clientflow`; keep in sync with the volume |
+| `POSTGRES_PASSWORD` | URL-safe (e.g. `openssl rand -hex 24`); interpolated into `DATABASE_URL` |
+| `AUTH_PROVIDER` | Must be `workos` in staging; `mock` is rejected by `Settings` |
+| `SESSION_SECRET` | Non-default; `Settings` rejects the built-in development secret |
+| `SESSION_COOKIE_SECURE` | Must be `true` in staging (see gap in §8) |
+| `WEBHOOK_SECRET_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
+| `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
+| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Required when `AUTH_PROVIDER=workos` |
+| `WORKOS_REDIRECT_URI` | Fill in the pilot host after OD-07 |
+| `AUTH_SUCCESS_REDIRECT_URL` | Default `/auth/me` |
+
+`ENVIRONMENT` is fixed to `staging` in the Compose file and is not an
+operator-settable value.
+
+### Optional (defaults in `apps/api/settings.py`)
+
+`SESSION_ABSOLUTE_TTL_SECONDS`, `SESSION_IDLE_TTL_SECONDS`,
+`SESSION_COOKIE_NAME`, `SESSION_COOKIE_SAMESITE`, `CSRF_COOKIE_NAME`,
+`AUTH_STATE_COOKIE_NAME`, `PKCE_COOKIE_NAME`, `AUTH_STATE_TTL_SECONDS`,
+`WEBHOOK_MAX_PAYLOAD_BYTES`, `WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS`,
+`WEBHOOK_REPLAY_CACHE_TTL_SECONDS`, `WEBHOOK_RATE_LIMIT_REQUESTS`,
+`WEBHOOK_RATE_LIMIT_WINDOW_SECONDS`, `WEBHOOK_RATE_LIMIT_ENABLED`,
+`WEBHOOK_SECRET_ROTATION_MAX_OVERLAP_SECONDS`, `WORKOS_AUTHORIZATION_ENDPOINT`,
+`WORKOS_TOKEN_ENDPOINT`, `WORKOS_TIMEOUT_SECONDS`, `HIGHLEVEL_TOKEN_ROTATION_DAYS`,
+`HIGHLEVEL_TOKEN_OVERLAP_DAYS`, `ASSISTANT_TIMEOUT_SECONDS`.
+
+Compose-only: `WEB_PORT`, `CLIENTFLOW_API_ORIGIN` (build arg),
+`CLIENTFLOW_IMAGE_TAG`, `BACKUP_RETENTION_DAYS`.
+
+Webhook endpoint signing secrets are referenced by environment-variable name
+(e.g. `CLIENTFLOW_WEBHOOK_SECRET_WEBSITE`); add them to the same env file and
+to the `api` environment block if endpoints are created through the UI.
+
+## 4. Migration order
+
+`migrate` is a dedicated one-shot service. It depends on `postgres` being
+healthy; `api`, `worker` and `scheduler` depend on it completing successfully:
+
+```text
+postgres (healthy) -> migrate (exit 0) -> api / worker / scheduler
+```
+
+The application processes never run migrations on startup (ADR-111). Re-running
+the stack re-executes `alembic upgrade head`, which is idempotent. A failed
+migration aborts the stack before any application process starts.
+
+Bringing the stack up:
+
+```bash
+docker compose --env-file infra/compose/.env.staging \
+  -f infra/compose/docker-compose.staging.yml up -d --build
+```
+
+Checking state and health:
+
+```bash
+docker compose --env-file infra/compose/.env.staging \
+  -f infra/compose/docker-compose.staging.yml ps
+curl -fsS http://127.0.0.1:${WEB_PORT:-3000}/health/ready
+```
+
+`/health/ready` is reached through the web proxy and returns `200` only when
+the API can query PostgreSQL.
+
+## 5. Logging
+
+For the pilot, logs are collected with Docker Compose; no log stack is added.
+
+```bash
+# all services, follow
+docker compose --env-file infra/compose/.env.staging \
+  -f infra/compose/docker-compose.staging.yml logs -f
+# one service, last 200 lines
+docker compose ... logs --tail=200 api
+```
+
+- All processes log to stdout/stderr, which Docker captures; no log files are
+  written inside containers.
+- Uvicorn access logging is disabled (`--no-access-log`). Request paths can
+  contain OAuth codes and other one-time credentials.
+- Per ADR-108, logs must never contain credentials, session tokens, cookies or
+  customer field values. Settings are `SecretStr` and are not logged; worker
+  and scheduler emit job counts only.
+
+## 6. Backup and restore
+
+Both scripts run against the `postgres` service over the Compose network.
+
+Backup:
+
+```bash
+infra/scripts/backup-postgres.sh --env-file infra/compose/.env.staging
+```
+
+- Writes `backups/clientflow-<UTC timestamp>.dump` (`pg_dump --format=custom`).
+- The dump is streamed to the host, written as `.partial`, and only renamed
+  after two checks pass: the file is non-empty **and** `pg_restore --list`
+  can read it. A failed `pg_dump` never leaves a 0-byte file.
+- Retention: dumps older than `BACKUP_RETENTION_DAYS` (default 14) are deleted.
+
+Suggested schedule: a daily cron/systemd timer on the VM invoking the script,
+with the output directory on a volume that is backed up off-host. The off-host
+copy and its retention are host-specific and left to OD-07.
+
+Restore (destructive):
+
+```bash
+infra/scripts/restore-postgres.sh backups/clientflow-20260101T030000Z.dump --yes
+```
+
+- Validates the archive before touching the database.
+- Stops `api`, `worker`, `scheduler` and `web`, restores with
+  `pg_restore --clean --if-exists --single-transaction`, then starts them again.
+- Without `--yes` it only reports what it would do.
+
+## 7. Security-relevant image contents
+
+- Non-root users in both images; no shell tooling added to the runtime layers.
+- Build contexts exclude `.env*`, keys, `.git`, `node_modules`, caches, tests,
+  docs and backups.
+- The PostgreSQL port is not published; only `web` is reachable from the host.
+
+## 8. Staging enforcement: current status
+
+`apps/api/settings.py` already enforces at process start (`Settings` validation,
+exercised by `tests/test_auth_settings.py`):
+
+| Rule | Status |
+|---|---|
+| `AUTH_PROVIDER=mock` rejected outside local/test/ci | **Enforced** |
+| Default `SESSION_SECRET` rejected in staging/production | **Enforced** |
+| `WEBHOOK_SECRET_ENCRYPTION_KEY` required, ≥ 32 chars | **Enforced** |
+| `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` required, ≥ 32 chars | **Enforced** |
+| WorkOS credentials required when `AUTH_PROVIDER=workos` | **Enforced** |
+| `SESSION_COOKIE_SECURE=true` in staging | **Gap — not validated** |
+
+The last row is a known gap: `session_cookie_secure` defaults to `true`, but a
+staging deployment that sets `SESSION_COOKIE_SECURE=false` will start and issue
+non-secure cookies. The Compose file defaults it to `true`; operators must not
+override it. Adding a validation rule is intentionally out of scope for this
+card and is recorded here instead.
+
+## 9. Not decided here (OD-07)
+
+- Hosting provider, region, VM size and data residency.
+- Domain name and TLS termination. `SESSION_COOKIE_SECURE=true` assumes the
+  host terminates TLS.
+- Off-host backup storage and monitoring/alerting integration.
+
+None of the artifacts above hard-code any of these values.

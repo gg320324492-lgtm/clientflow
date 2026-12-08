@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import type { NextConfig } from "next";
 
 /**
@@ -11,6 +13,13 @@ import type { NextConfig } from "next";
 const apiOrigin = process.env.CLIENTFLOW_API_ORIGIN ?? "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  // Produces .next/standalone with a minimal server bundle for the container
+  // runtime (infra/docker/web.Dockerfile). Local `next dev` / `next start` are
+  // unaffected.
+  output: "standalone",
+  // pnpm workspace: trace dependencies from the repository root, not just
+  // apps/web, so the standalone node_modules is complete.
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   reactStrictMode: true,
   transpilePackages: ["@clientflow/api-client"],
   async rewrites() {

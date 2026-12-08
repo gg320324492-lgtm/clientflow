@@ -1,0 +1,721 @@
+# Pilot onboarding and support runbook
+
+- **Card:** CF-103 (M9 pilot release)
+- **Audience:** the person who operates the pilot workspace. You do not need to
+  read the product source to follow this. You do need to be comfortable with a
+  browser, a terminal, and PostgreSQL `psql`.
+- **Scope:** bring one tenant from "empty database" to "inbound deliveries are
+  accepted and visible to the operator", and support it afterwards.
+- **Status:** runnable against a deployed API and database. The staging host
+  itself is not deployed yet (see CF-100 and the deployment artifacts).
+
+**Read section 10 before you promise anything to a pilot customer.** This build
+cannot finish a normal onboarding: the readiness page is permanently
+`review_only`, inbound leads do not become inbox leads, and real email cannot be
+sent. Those are deliberate gaps, not configuration mistakes.
+
+## How to use this runbook
+
+Each step states:
+
+- **Who must provide it** — the inputs you cannot create yourself.
+- **What to call** — HTTP method, path and the permission the session needs.
+- **How to know it worked** — the response fields that matter.
+- **What failure looks like** — the error code you will see.
+
+API calls use the browser session cookie issued by `/auth/login`. Every write
+call made from outside the SPA must also send the CSRF token:
+
+- The CSRF token is in the `cf_csrf` cookie. Echo its value in the
+  `X-CSRF-Token` request header.
+- Tenant identity is never sent by the client. The server derives it from the
+  session's membership. A `tenant_id` in a body, query string or header is
+  ignored.
+
+For the examples below, `${BASE}` is the API origin (for example
+`https://pilot.example.com` or `http://localhost:8000`). The examples assume a
+cookie jar at `cookies.txt` and a CSRF value in `$CSRF`.
+
+## 1. Prerequisites
+
+Collect these before touching the database. Several are still open decisions;
+where that is true the step cannot be completed yet, and the runbook says so
+instead of inventing a workaround.
+
+| Input | Who provides it | Why it is needed | Current status |
+|---|---|---|---|
+| Host, DNS name, TLS certificate | Infrastructure owner | The API and web app must be reachable over HTTPS | Not deployed. CF-100 produced host-independent artifacts; OD-07 selected Alibaba Cloud Frankfurt `eu-central-1`. Provisioning the VM is a separate step. |
+| PostgreSQL database and migrations | Infrastructure owner | All tenant data lives here | `alembic upgrade head` must report the same revision as `alembic heads`. |
+| HighLevel sub-account `location_id` and a Private Integration Token (PIT) | The customer's CRM administrator | The CRM connection stores the token encrypted | Customer-supplied. The adapter is read-first: write-back and CRM webhooks are deferred. |
+| Email provider account and API key | The customer or the operator | Backs the email connection record | SparkPost is the approved primary, Mailgun the fallback (DECISION-20261207-02). |
+| Sending domain and a signed DPA | The customer, with counsel | Required before any real send | **Not decided.** DECISION-20261207-02 §9 gates real sending. Do not promise outbound email. |
+| WorkOS AuthKit project, redirect URIs and credentials | Owner | Real (non-mock) sign-in on a deployed host | **OD-17 is open.** The API refuses `AUTH_PROVIDER=mock` outside local/test/ci, so a deployed pilot has no working login until WorkOS is configured. |
+
+The API must answer `GET /health/ready` with `200` before you continue. A `503`
+means the process is up but the database is not reachable.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' "${BASE}/health/ready"
+```
+
+## 2. Tenant and members
+
+**There is no tenant-creation API and no team-management API.** `GET
+/auth/tenant` and `GET /auth/permissions` only read the server-derived context.
+`POST /auth/tenant` selects one of the memberships the signed-in user already
+has; it does not create one. Adding or removing people is a database operation.
+
+The supported shape is:
+
+1. A row in `tenant`.
+2. A row in `app_user` for each person. Leave `auth_subject` null for a
+   pre-provisioned invitation: on first sign-in the application binds the
+   provider subject to the row whose email matches and whose `auth_subject` is
+   still null. A row already bound to a different subject is a conflict, never
+   an implicit takeover.
+3. A row in `membership` linking the user to the tenant with an active status.
+
+Use a superuser or the database owner account. Run this once per tenant, with
+real values substituted, and keep the generated tenant id:
+
+```sql
+BEGIN;
+
+INSERT INTO tenant (name, slug, status)
+VALUES ('Pilot Customer', 'pilot-customer', 'active')
+RETURNING id;
+
+-- Pre-provision the operator. The first WorkOS sign-in binds auth_subject.
+INSERT INTO app_user (email, display_name, status)
+VALUES ('operator@example.com', 'Pilot Operator', 'active')
+RETURNING id;
+
+INSERT INTO membership (tenant_id, user_id, role, status)
+VALUES (
+  '<tenant id from above>',
+  '<user id from above>',
+  'owner',
+  'active'
+);
+
+COMMIT;
+```
+
+`tenant.slug` must match `^[a-z0-9]+(-[a-z0-9]+)*$`. Roles are `owner`,
+`admin`, `operator` and `viewer`; membership status is `invited`, `active` or
+`suspended`. Only `active` memberships can act.
+
+**Verify the sign-in:**
+
+- `GET /auth/me` returns the user and session lifetimes.
+- `GET /auth/tenant` returns `tenant_id`, `slug`, `name`, `membership_id` and
+  `role`. If it returns `403`, the membership is missing, suspended, or the
+  tenant is suspended.
+- `GET /auth/permissions` lists the permissions the role carries.
+
+**Known gap:** there is no invitation email and no membership API. Record who
+was added and why in the pilot log; removing a person is also direct SQL.
+
+## 3. CRM authorization
+
+Routes live in `apps/api/routers/highlevel_connections.py`. Reads need
+`integration:read`; every write needs `integration:manage`. The Settings page
+has a CRM section that drives these calls; the API is the source of truth.
+
+### 3.1 Describe the approved surface
+
+```http
+GET /api/v1/integrations/highlevel/capabilities
+Permission: integration:read
+```
+
+Response highlights:
+
+- `read_capabilities`: `connection_test`, `account_context`, `contact_search`.
+- `write_status`: `deferred` — no create/update of CRM records.
+- `webhook_status`: `unsupported` — HighLevel webhooks are not consumed.
+- `live_calls_enabled`: `false` — the adapter is not wired to the live API.
+
+Do not tell a customer that ClientFlow writes back to their CRM.
+
+### 3.2 Store the PIT
+
+```http
+POST /api/v1/integrations/highlevel/connections
+Permission: integration:manage
+Content-Type: application/json
+```
+
+```json
+{
+  "location_id": "abc123",
+  "token": "pit-...",
+  "display_name": "Pilot CRM",
+  "scopes": ["contacts.readonly"],
+  "auth_mode": "pit"
+}
+```
+
+- `201 Created`. The token is written once and is never returned again.
+- The response carries metadata only: `id`, `location_id`, `display_name`,
+  `status`, `health_status`, `token_issued_at`, `rotation_due_at`,
+  `rotation_overdue`, `token_expires_at`.
+- `422 highlevel_connection_invalid` — rejected location id, token format or
+  scope.
+- `409 highlevel_connection_conflict` — the location already has a connection.
+- `403 permission_denied` — the session role lacks `integration:manage`.
+
+Never paste the PIT into a ticket, chat or the pilot log. Store it in the
+password manager before submitting.
+
+### 3.3 Read and test
+
+```http
+GET  /api/v1/integrations/highlevel/connections
+GET  /api/v1/integrations/highlevel/connections/{connection_id}
+POST /api/v1/integrations/highlevel/connections/{connection_id}/test
+Permission: integration:read (reads) / integration:manage (test)
+```
+
+The test is **synthetic**. It decrypts the stored token and re-validates its
+format; it does not call HighLevel. A success looks like:
+
+```json
+{
+  "status": "connected",
+  "synthetic": true,
+  "error_code": null,
+  "connection": { "health_status": "healthy", "last_tested_at": "..." }
+}
+```
+
+`synthetic: true` is the proof that no live call happened. `error_code:
+"auth"` means the decrypted token failed format validation; re-enter the PIT
+with rotate.
+
+### 3.4 Rotate and revoke
+
+```http
+POST /api/v1/integrations/highlevel/connections/{connection_id}/rotate
+Permission: integration:manage
+Body: { "token": "pit-new...", "token_expires_at": null }
+```
+
+Rotation keeps the previous token valid for the configured overlap window
+(`HIGHLEVEL_TOKEN_OVERLAP_DAYS`). The response reports
+`previous_credential_active` and `previous_credential_expires_at`. During that
+window the old token still authenticates; after it, only the new one does.
+
+```http
+POST /api/v1/integrations/highlevel/connections/{connection_id}/revoke
+Permission: integration:manage
+```
+
+Revocation erases the credential material. The call is idempotent:
+`already_revoked: true` on a repeat. `409 highlevel_connection_revoked` means a
+revoked connection cannot be tested or rotated.
+
+### 3.5 What the CRM step does *not* do
+
+Connecting the CRM does **not** change the onboarding readiness page. That page
+hardcodes `crm_configured = False` (see section 10). A correctly stored PIT and
+a green synthetic test are the real evidence; ignore the "CRM not configured"
+line on the status page.
+
+## 4. Webhook endpoints
+
+Routes live in `apps/api/routers/webhook_endpoints.py`. Reads need
+`integration:read`; writes need `integration:manage`. **There is no web UI for
+this lifecycle** — use the API.
+
+### 4.1 Create the endpoint
+
+```http
+POST /api/v1/webhook-endpoints
+Permission: integration:manage
+Content-Type: application/json
+```
+
+```json
+{
+  "source": "website_form",
+  "auth_mode": "bearer_token",
+  "idempotency_mode": "header",
+  "source_event_id_path": null
+}
+```
+
+Fields:
+
+- `source` — a short label, at most 50 characters, echoed in the event.
+- `auth_mode` — `bearer_token` or `hmac_sha256`.
+- `idempotency_mode` — `header` or `payload_field`.
+- `source_event_id_path` — required for `payload_field`, forbidden otherwise.
+  A dot-separated JSON path such as `lead.event_id`.
+
+`201 Created` returns the endpoint metadata **plus `secret`** and
+`secret_shown_once: true`. This is the only time the secret is returned. Put it
+in the password manager immediately.
+
+Readiness blockers (`readiness_blockers`) explain a `production_ready: false`:
+
+| Blocker | Meaning |
+|---|---|
+| `endpoint_revoked` | The endpoint was revoked. |
+| `stable_event_identity_missing` | A `payload_field` endpoint has no usable path. |
+| `auth_credential_missing` | Stored credential does not match the auth mode. |
+| `replay_test_missing` | The synthetic self-test has never passed. |
+
+### 4.2 Authenticate the sender
+
+- `bearer_token`: send `Authorization: Bearer <secret>`. The server compares a
+  digest, so the plaintext is never stored.
+- `hmac_sha256`: send `X-ClientFlow-Signature: sha256=<hex>` and
+  `X-ClientFlow-Timestamp: <ISO-8601 or Unix seconds>`. The signature is
+  HMAC-SHA256 over the **raw request body**, not over parsed JSON.
+
+Identity is separate from authentication:
+
+- `idempotency_mode: header` — send the stable identity in `Idempotency-Key`.
+- `idempotency_mode: payload_field` — the server reads the configured JSON path
+  from the body. A missing value is `422 invalid_payload`.
+
+The identity must be stable across retries of the same event.
+
+### 4.3 Self-test, rotate and revoke
+
+```http
+GET  /api/v1/webhook-endpoints
+POST /api/v1/webhook-endpoints/{endpoint_id}/test
+Permission: integration:read (list) / integration:manage (test)
+```
+
+The self-test is synthetic and outbound-suppressed:
+
+```json
+{
+  "test_event_id": "...",
+  "identity_mode": "header",
+  "event_identity_present": true,
+  "replay_check_passed": true,
+  "outbound_suppressed": true,
+  "production_ready": true,
+  "readiness_blockers": []
+}
+```
+
+`outbound_suppressed: true` confirms the test did not deliver anything. It sets
+`last_tested_at`, which clears the `replay_test_missing` blocker.
+
+```http
+POST /api/v1/webhook-endpoints/{endpoint_id}/rotate-secret
+Permission: integration:manage
+Body: { "overlap_seconds": 3600 }
+```
+
+Returns a new `secret` **once** and `previous_secret_expires_at`. With a non-zero
+overlap the old secret keeps authenticating until that moment; with `0` it stops
+immediately. Update the sender before the overlap expires.
+
+```http
+POST /api/v1/webhook-endpoints/{endpoint_id}/revoke
+Permission: integration:manage
+```
+
+Idempotent. A revoked endpoint returns `409 endpoint_revoked` to inbound
+deliveries and can no longer be rotated or tested.
+
+### 4.4 The inbound URL
+
+```http
+POST /api/v1/webhooks/inbound/{endpoint_key}
+```
+
+The `endpoint_key` is in the create/list response. Responses:
+
+| Status | Body / meaning |
+|---|---|
+| `202 Accepted` | `{"status":"accepted","duplicate":false,"event_id":"..."}`. The source event and its outbox row are committed before this is returned. |
+| `200 OK` | `{"status":"already_accepted","duplicate":true,...}`. Same identity and same payload fingerprint as an earlier delivery. |
+| `401` | `missing_credentials`, `invalid_credentials`, `invalid_signature` or `timestamp_expired`. |
+| `404` | `endpoint_not_found`. |
+| `409` | `replayed_request` — same identity, different payload. Nothing was created. |
+| `413` / `415` | Payload too large / not `application/json`. |
+| `422` | `invalid_payload` — schema or event identity failure. |
+| `429` | `rate_limited` — per-endpoint fixed window. |
+| `503` | `endpoint_unavailable` or `event_persistence_failed`. |
+
+## 5. Email connection and sender identity
+
+Routes live in `apps/api/routers/email_connections.py`. Reads need
+`integration:read`; writes need `integration:manage`. The Settings page has an
+email section; the API is the source of truth.
+
+### 5.1 Create the connection
+
+```http
+POST /api/v1/integrations/email/connections
+Permission: integration:manage
+Content-Type: application/json
+```
+
+```json
+{
+  "provider": "sparkpost",
+  "region": "eu",
+  "credential": "<provider API key, at least 16 characters>"
+}
+```
+
+- `provider` — `sparkpost` or `mailgun`.
+- `region` — `eu` (default and the approved residency) or `us`.
+- `credential` — accepted once, never returned. The response carries only
+  `credential_fingerprint`.
+
+`201 Created` on success. `422 email_connection_invalid` for a rejected
+provider/region/credential. `409 email_connection_conflict` when a connection
+already exists.
+
+### 5.2 Test the connection
+
+```http
+POST /api/v1/integrations/email/connections/{connection_id}/test
+Permission: integration:manage
+```
+
+**In this build the test always fails closed.** The default transport makes no
+network call and returns:
+
+```json
+{
+  "reachable": false,
+  "synthetic": true,
+  "error_code": "transport_disabled"
+}
+```
+
+This is not a bad credential. No live email transport is wired yet. Do not
+rotate the key chasing this result; it will stay `transport_disabled` until a
+real provider transport is implemented.
+
+### 5.3 Register and verify a sender
+
+```http
+POST /api/v1/integrations/email/connections/{connection_id}/senders
+Permission: integration:manage
+```
+
+```json
+{
+  "from_address": "hello@mail.example.com",
+  "domain": "mail.example.com",
+  "from_name": "Pilot Team",
+  "reply_to": "support@example.com"
+}
+```
+
+Then ask for verification:
+
+```http
+POST /api/v1/integrations/email/senders/{sender_id}/verify
+Permission: integration:manage
+```
+
+**Verification also fails closed in this build:** the default verifier returns
+`approved: false` with `last_verification_error_code: "verification_disabled"`.
+Consequently `send_ready` stays `false`. Record the registered identity, but do
+not represent it as verified or send-ready.
+
+Failure codes: `404 email_sender_not_found`, `409 email_sender_conflict`,
+`409 email_connection_disabled`, `404 email_connection_not_found`.
+
+### 5.4 Real sending is blocked
+
+Connecting email does not enable sending. DECISION-20261207-02 §9 requires a
+signed DPA and a concrete sender domain, among other gates; neither is settled.
+The send-time policy gate also evaluates every send and denies it in this build.
+Do not tell a pilot customer that follow-up email will go out.
+
+The onboarding `follow_up` check stays blocked for a second reason: the status
+route hardcodes `email_delivery_configured = False` (section 10).
+
+## 6. Test event
+
+You can prove that intake works. You cannot prove that the lead reaches the
+inbox, because the runtime does not project inbound events into leads yet.
+
+### 6.1 Prove the endpoint accepts deliveries
+
+Send one synthetic delivery with the secret from section 4:
+
+```bash
+curl -sS -i -X POST "${BASE}/api/v1/webhooks/inbound/${ENDPOINT_KEY}" \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer '"${ENDPOINT_SECRET}" \
+  -H 'Idempotency-Key: pilot-test-001' \
+  --data '{"event_id":"pilot-test-001","source":"website_form","lead":{"name":"Pilot Test","email":"pilot-test@example.com","message":"Synthetic pilot check"}}'
+```
+
+Expected: `202` with `status: accepted`. Send the **same** body and headers
+again: `200` with `duplicate: true`. Change the body but keep the same
+`Idempotency-Key`: `409 replayed_request`.
+
+For `hmac_sha256`, compute the signature over the exact raw body and send
+`X-ClientFlow-Signature` and `X-ClientFlow-Timestamp` instead of the bearer
+header.
+
+### 6.2 What you can and cannot verify
+
+- **Can verify:** the `202`/`200`/`409` behaviour above, and the endpoint
+  self-test in section 4.3.
+- **Cannot verify in the inbox:** `GET /api/v1/leads?source=website_form`
+  returns an empty list. The inbound event is stored as a source event plus a
+  **pending** outbox row; there is no runtime projection from `lead.source.received`
+  to a contact or lead. CF-101 recorded this gap.
+- **Cannot verify in the review queue:** `GET /api/v1/reviews/queue` stays
+  empty. Qualification does not run in the runtime.
+- **Cannot verify in activity:** `GET /api/v1/activity/runs` stays empty. No
+  workflow run is started by an inbound delivery.
+
+This step therefore verifies **receipt only**. Say exactly that in the pilot
+log. The support consequence is section 8.2.
+
+## 7. Emergency pause
+
+Routes live in `apps/api/routers/outbound_pause.py` under
+`/api/v1/settings/outbound`. Every route needs `settings:manage` (Owner or
+Admin). The GET is privileged too; a viewer cannot observe pause activity. The
+Automations page exposes the same control.
+
+### 7.1 Read the state
+
+```http
+GET /api/v1/settings/outbound/emergency-pause
+```
+
+```json
+{ "paused": false, "reason": null, "changed_at": null,
+  "changed_by_membership_id": null }
+```
+
+### 7.2 Pause
+
+```http
+POST /api/v1/settings/outbound/emergency-pause
+Content-Type: application/json
+Body: { "reason": "Suspected wrong audience" }
+```
+
+The reason is mandatory (1–500 characters, not blank) and becomes part of the
+audit record. A pause stops **new** provider submissions at send time. It does
+not cancel or rewrite an in-flight workflow run and does not retract a request a
+provider has already accepted.
+
+Use it when: the wrong audience may be receiving messages, the provider is
+degraded, or counsel asks for a stop.
+
+### 7.3 Resume
+
+```http
+DELETE /api/v1/settings/outbound/emergency-pause?reason=Resolved
+```
+
+The optional `reason` is recorded. Resuming removes the block for **future**
+send attempts only. It does not replay or retry anything that was suppressed
+while paused, and it does not undo a delivered message. The response returns the
+new state; every write appends an immutable audit event.
+
+## 8. Troubleshooting index
+
+### 8.1 "The endpoint is not ready"
+
+1. `GET /api/v1/webhook-endpoints` — read `production_ready` and
+   `readiness_blockers` for the endpoint.
+2. `replay_test_missing` → run `POST .../{id}/test` and confirm
+   `replay_check_passed: true`.
+3. `stable_event_identity_missing` → re-create with a valid
+   `source_event_id_path` (or use `idempotency_mode: header`).
+4. `auth_credential_missing` → rotate the secret and update the sender.
+5. `endpoint_revoked` → create a new endpoint; revocation is final.
+6. If `GET` returns `403 permission_denied`, the role lacks `integration:read`.
+
+### 8.2 "The lead did not appear in the inbox"
+
+This is expected in the current build. Confirm the delivery was accepted
+(`202`, or `200 duplicate`) and that `GET /api/v1/leads?source=<source>` is
+empty. There is no runtime projection or node executor, so the event never
+becomes a lead (CF-101, CF-102 K-4). Do not retry the delivery hoping for a
+different result; the same identity will return `200 duplicate`. Log it as an
+accepted event and escalate the missing projection as a product gap.
+
+### 8.3 "The review queue is empty"
+
+Also expected. `GET /api/v1/reviews/queue` is populated only when qualification
+routing runs. The runtime does not run qualification. Confirm the session has
+`review:read`; otherwise the emptiness is not meaningful (`403`).
+
+### 8.4 "A send was rejected"
+
+Check, in order:
+
+1. `GET /api/v1/settings/outbound/emergency-pause` — `paused: true` means new
+   submissions are blocked by design.
+2. `GET /api/v1/integrations/email/connections` and the sender record —
+   `send_ready` is `false` because verification is disabled in this build.
+3. Real sending is blocked by DECISION-20261207-02 §9 regardless of the above.
+   There is no configuration that makes a pilot send leave the system today.
+
+### 8.5 "The onboarding page says CRM is not configured"
+
+Known limitation, not a configuration fault. See section 10.1. The real evidence
+is the stored connection and its synthetic test, not this status line.
+
+### 8.6 "Everything returns 401 or 403"
+
+- `401` — no live session. Sign in at `/auth/login`; check `/auth/me`.
+- `403 permission_denied` — the role lacks the permission named in the detail.
+  Compare with `GET /auth/permissions`.
+- A write rejected with `csrf_failed` — the `X-CSRF-Token` header is missing or
+  does not match the `cf_csrf` cookie.
+
+## 9. Data export and deletion
+
+**There is no export API and no deletion API.** A repository-wide search of
+`apps/api/routers/` finds no export route. `apps/api/routers/tenant.py` exposes
+only `/auth/tenant`, `/auth/permissions` and `/auth/tenant/memberships`, none of
+which deletes data. The `lead:delete` permission exists in the role model but no
+route uses it.
+
+Until OD-05 (retention by data category) is decided, there is no approved
+self-service or formal deletion procedure. A subject-access or erasure request
+must be handled by an operator with database access, under counsel's direction:
+
+- **Export** — a full logical backup is the only supported export today. Use the
+  backup script from the backup-and-restore runbook
+  ([`backup-restore-drill.md`](backup-restore-drill.md)) or `pg_dump`. Scope a
+  narrower export with a read-only `SELECT` filtered by `tenant_id`; never hand
+  out a full-database dump.
+- **Deletion** — there is no product feature. A `DELETE` must be written by hand,
+  scoped by `tenant_id`, inside a transaction, **after taking a backup**. Some
+  rows are append-only audit records; deleting them may break audit guarantees.
+
+Treat both as manual, risky operations, not as an onboarding step. Do not
+promise a customer a deletion SLA until OD-05 is decided and a proper procedure
+is approved.
+
+## 10. Known limitations
+
+These are current product gaps. Each one changes what you may tell a pilot
+customer. Report new gaps as a new card; do not work around them in this
+runbook.
+
+1. **The onboarding readiness page is permanently `review_only`.**
+   `GET /api/v1/onboarding/status` calls `build_onboarding_status(endpoints)`
+   without the `crm_configured`, `qualification_configured` or
+   `email_delivery_configured` flags (`apps/api/routers/onboarding.py:64`), so
+   all three default to `False`. `checks.crm`, `checks.qualification` and
+   `checks.follow_up` are always `blocked`, `production_ready` is always
+   `false`, `mode` is always `review_only` and `follow_up_mode` is always
+   `follow_up_disabled`. **Impact:** even a fully configured workspace never
+   reports ready. Use the per-integration evidence, not this page, to judge
+   onboarding.
+2. **There is no runtime node executor or inbound projection.** An accepted
+   webhook creates a source event and a pending outbox row only. No contact or
+   lead is created, qualification does not run, the review queue stays empty and
+   no workflow run starts (CF-101; CF-102 K-4). **Impact:** a pilot cannot see
+   an inbound lead in the product; only the HTTP acceptance is verifiable.
+3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
+   DPA and a concrete sender domain, neither of which is settled. In addition,
+   the default email transport and sender verifier fail closed
+   (`transport_disabled`, `verification_disabled`), so `send_ready` stays false.
+   **Impact:** no outbound email can leave the system, and the email connection
+   test cannot turn green.
+4. **There is no data export or deletion API.** Only a full `pg_dump` or manual
+   SQL is possible, and the formal procedure waits on OD-05. **Impact:** privacy
+   requests need an operator with database access; no self-service exists.
+5. **There is no tenant or member management API.** Provisioning, invitations
+   and removal are direct SQL (section 2). **Impact:** onboarding a second
+   person is a database change, not a product action.
+6. **Webhook endpoint lifecycle has no UI.** It is API-only (section 4).
+   **Impact:** the operator needs the API and a way to send the CSRF header.
+7. **The CRM adapter is read-first.** Write-back and HighLevel webhooks are
+   `deferred`/`unsupported`, and `live_calls_enabled` is `false`. **Impact:** no
+   CRM data is written back.
+8. **A deployed pilot has no real login yet.** OD-17 is open and the API rejects
+   `AUTH_PROVIDER=mock` outside local/test/ci. **Impact:** a real host cannot be
+   signed into until WorkOS is configured.
+
+## Acceptance checklist
+
+Tick every item that is true for this workspace. Do not declare the pilot
+onboarded while any **Required** item is unticked.
+
+**Prerequisites**
+
+- [ ] `GET /health/ready` returns `200`.
+- [ ] `alembic current` equals `alembic heads`.
+- [ ] The host is reachable over HTTPS with a valid certificate.
+- [ ] A real sign-in works (`GET /auth/me` returns the user).
+- [ ] The customer supplied the CRM `location_id` and PIT.
+- [ ] The customer supplied the email provider account and key.
+
+**Tenant and members**
+
+- [ ] The `tenant` row exists with an active status.
+- [ ] Each person has an `app_user` row.
+- [ ] Each person has an `active` membership with the intended role.
+- [ ] `GET /auth/tenant` returns the expected tenant and membership.
+- [ ] `GET /auth/permissions` matches the intended role.
+
+**CRM**
+
+- [ ] `GET .../capabilities` shows `live_calls_enabled: false` and you have told
+      the customer that write-back is deferred.
+- [ ] `POST .../connections` returned `201` and the metadata includes the
+      correct `location_id`.
+- [ ] `POST .../{id}/test` returned `synthetic: true` and `status: connected`.
+- [ ] The PIT is stored in the password manager and not in any ticket or log.
+
+**Webhook endpoint**
+
+- [ ] `POST /api/v1/webhook-endpoints` returned `201` with a one-time secret,
+      and the secret is stored.
+- [ ] The sender authenticates with the correct mode (bearer or HMAC).
+- [ ] The stable event identity is configured (header or payload path).
+- [ ] `POST .../{id}/test` returned `replay_check_passed: true` and
+      `production_ready: true`.
+- [ ] `GET /api/v1/webhook-endpoints` shows the endpoint with no blockers.
+
+**Email**
+
+- [ ] `POST .../email/connections` returned `201`.
+- [ ] The connection test result is recorded as `transport_disabled` and is not
+      treated as a credential fault.
+- [ ] The sender identity is registered.
+- [ ] You have told the customer that sending and verification are disabled in
+      this build.
+
+**Test event**
+
+- [ ] One synthetic delivery returned `202 accepted`.
+- [ ] An identical replay returned `200 duplicate`.
+- [ ] A changed payload with the same identity returned `409`.
+- [ ] The pilot log records that inbox, review queue and activity are empty by
+      design (CF-101).
+
+**Emergency pause**
+
+- [ ] `GET .../emergency-pause` returns `paused: false` at handover.
+- [ ] The operator knows where the pause control is and that a reason is
+      mandatory.
+- [ ] The operator knows that resume does not replay suppressed sends.
+
+**Limitations acknowledged**
+
+- [ ] The customer has been told the readiness page stays `review_only`
+      (section 10.1).
+- [ ] The customer has been told inbound leads do not reach the inbox
+      (section 10.2).
+- [ ] The customer has been told no email is sent (section 10.3).
+- [ ] The customer has been told there is no self-service export or deletion
+      (section 10.4).

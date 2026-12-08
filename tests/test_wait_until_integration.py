@@ -266,3 +266,50 @@ async def test_repeated_sweeps_materialise_one_wait_job(
     assert len(rows) == 1
     assert rows[0].aggregate_id == step_id
     assert rows[0].status is DurableJobStatus.PENDING
+
+
+async def test_a_stale_wait_job_does_not_wake_a_step_re_parked_into_the_future(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A job materialised for an expired wait must recheck the current due time.
+
+    Between the sweep that enqueued the job and the worker that consumes it, the
+    step can leave ``waiting`` and be parked again with a later ``due_at``. The
+    job is then stale: its reason for existing no longer holds. Waking on it
+    would resume a step whose wait has not elapsed, so the handler must compare
+    against the *current* ``due_at`` rather than trusting the job.
+
+    This is the check the sweep cannot make — the sweep only ever sees the row
+    as it is at sweep time.
+    """
+    _, step_id = await _running_run_with_step(auth_session_factory, tenants, tenant)
+    await _park_step(
+        auth_session_factory,
+        tenant.id,
+        step_id,
+        wait_seconds=0,
+        now=datetime.now(UTC) - timedelta(minutes=1),
+    )
+
+    jobs = DurableJobQueue(auth_session_factory)
+    sweep = await DueJobScheduler(auth_session_factory, jobs=jobs).sweep()
+    assert sweep.step_jobs == 1, "the expired wait should have been materialised"
+
+    # Re-park the same step with a due time one hour out, leaving the job from
+    # the first wait pending.
+    await _park_step(auth_session_factory, tenant.id, step_id, wait_seconds=3600)
+
+    parked = await _read_step(auth_session_factory, tenant.id, step_id)
+    assert parked.state is WorkflowStepRunState.WAITING
+    assert parked.due_at is not None and parked.due_at > datetime.now(UTC)
+
+    tick = await _worker(auth_session_factory).run_once()
+    assert tick.completed == 1, "the stale job should have been consumed"
+
+    after = await _read_step(auth_session_factory, tenant.id, step_id)
+    assert after.state is WorkflowStepRunState.WAITING, (
+        "a stale wait job woke a step whose current due_at is still in the future"
+    )
+    assert after.due_at is not None and after.due_at > datetime.now(UTC)

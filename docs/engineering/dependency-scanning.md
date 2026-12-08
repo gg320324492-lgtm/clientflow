@@ -20,10 +20,11 @@ application dependencies, not documentation or repository hygiene. They reuse
 the same pinned actions (`actions/checkout`, `astral-sh/setup-uv`,
 `pnpm/action-setup`) as the existing Stage 1 jobs.
 
-Neither job is a required check. The `main-protection` ruleset still requires
-only the Python and Database jobs; promoting a check is an Owner decision and
-is deliberately out of scope here. A failure is nonetheless visible as a red
-cross on the PR.
+Neither job is a required check. The `main-protection` ruleset requires the
+seven jobs that existed before this change (see
+[`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md));
+promoting a new check is an Owner decision and is deliberately out of scope
+here. A failure is nonetheless visible as a red cross on the PR.
 
 ### Python
 

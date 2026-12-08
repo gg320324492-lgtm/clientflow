@@ -31,7 +31,7 @@
 | **M6** | Safe communication | CF-060…CF-065, CF-107, CF-108, CF-118 | `backend/communication/{policy,delivery}` (L3), `backend/integrations/email` (L3) | Permission evidence append-only; suppression at send time; provider webhook/unsubscribe; race tests; legal decisions | **Complete — all nine cards merged; real sending still gated by DECISION-20261207-02 §9 (sender domain, DPA)** |
 | **M7** | P0 product UI | CF-070…CF-077, CF-106 | `apps/web` (L2), `packages/api-client` (L2), `tests/e2e` (L2) | Dashboard/inbox/detail/review/automations/activity/integrations usable against stable APIs | **Complete — all eight cards merged (CF-075 merged as PR #207)** |
 | **M8** | Assistant & limited editor | CF-080…CF-092, CF-111, CF-112 | `backend/agent/{conversation,tools,actions}` (L3), web editor routes | Allowlisted tools only; durable single-use proposals; typed node graph; red-team suite | **Assistant track complete — CF-080…CF-083 merged (CF-082 absorbs CF-112 audit); editor track not started** |
-| **M9** | Pilot release | CF-100…CF-104, CF-114 | `docs/runbooks` (L2), staging Compose (L2) | Deployment, monitoring, backup/restore drill, controlled pilot, owner approval | Blocked |
+| **M9** | Pilot release | CF-100…CF-104, CF-114 | `docs/runbooks` (L2), staging Compose (L2) | Deployment, monitoring, backup/restore drill, controlled pilot, owner approval | **In progress — CF-100 complete (artifacts + OD-07 target: Alibaba Cloud Frankfurt); no instance deployed yet. CF-101…103 ready; CF-104 waits on CF-101/102; CF-114 waits on OD-05** |
 
 ## 3. Directory evolution (L2/L3 timeline)
 

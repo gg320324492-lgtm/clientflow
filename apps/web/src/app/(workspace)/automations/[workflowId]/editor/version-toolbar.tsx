@@ -1,9 +1,19 @@
 "use client";
 
-import type { WorkflowDefinitionDetail, WorkflowVersionDetail } from "@clientflow/api-client";
+import type {
+  ApiClient,
+  WorkflowDefinitionDetail,
+  WorkflowVersionDetail,
+} from "@clientflow/api-client";
 import { useState } from "react";
 
-import { rollbackCandidates } from "@/lib/workflow-editor";
+import {
+  countInFlightRuns,
+  rollbackCandidates,
+  type InFlightRuns,
+} from "@/lib/workflow-editor";
+
+import { PublishConfirm, RollbackConfirm } from "./version-confirm";
 
 export interface VersionToolbarProps {
   definition: WorkflowDefinitionDetail | null;
@@ -12,6 +22,7 @@ export interface VersionToolbarProps {
   busy: boolean;
   canManage: boolean;
   canPublish: boolean;
+  client: ApiClient;
   onSave: () => void;
   onValidate: () => void;
   onPublish: () => void;
@@ -22,8 +33,10 @@ export interface VersionToolbarProps {
  * 顶部版本工具栏。
  *
  * 「保存」是 ``PUT /versions/{version_id}``，原地更新同一行草稿，版本号不变。
- * 校验、发布与回滚只接到已有端点（CF-092 负责完整的发布/回滚交互）：这里的
- * 发布与回滚都先要求一次确认。
+ *
+ * 发布与回滚（CF-092）都分两步：先载入目标版本并展示结构差异与在途运行
+ * 说明，用户再次确认后才调用写端点。发布使用 ``GET /workflows/{id}`` 返回
+ * 的活动版本图作为基准；回滚使用上面返回的版本快照作为目标图。
  */
 export function VersionToolbar({
   definition,
@@ -32,6 +45,7 @@ export function VersionToolbar({
   busy,
   canManage,
   canPublish,
+  client,
   onSave,
   onValidate,
   onPublish,
@@ -39,9 +53,54 @@ export function VersionToolbar({
 }: VersionToolbarProps) {
   const [confirming, setConfirming] = useState<"publish" | "rollback" | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState("");
+  const [rollbackPreview, setRollbackPreview] = useState<WorkflowVersionDetail | null>(null);
+  const [rollbackLoading, setRollbackLoading] = useState(false);
+  const [rollbackError, setRollbackError] = useState(false);
+  const [inFlight, setInFlight] = useState<InFlightRuns>({ status: "loading" });
   const versions = definition?.versions ?? [];
   const candidates = rollbackCandidates(versions, definition?.active_version_id ?? null);
-  const activeVersion = versions.find((version) => version.id === definition?.active_version_id);
+  const activeSummary = versions.find(
+    (version) => version.id === definition?.active_version_id,
+  );
+  const activeVersion = definition?.active_version ?? null;
+
+  function loadInFlight() {
+    if (!definition) {
+      setInFlight({ status: "unavailable" });
+      return;
+    }
+    setInFlight({ status: "loading" });
+    void countInFlightRuns(client, definition.id).then(setInFlight);
+  }
+
+  function openPublish() {
+    setRollbackPreview(null);
+    setConfirming("publish");
+    loadInFlight();
+  }
+
+  async function openRollback() {
+    if (!definition || rollbackTarget === "") {
+      return;
+    }
+    setRollbackLoading(true);
+    setRollbackError(false);
+    try {
+      const target = await client.getWorkflowVersion(definition.id, rollbackTarget);
+      setRollbackPreview(target);
+      setConfirming("rollback");
+      loadInFlight();
+    } catch {
+      setRollbackError(true);
+    } finally {
+      setRollbackLoading(false);
+    }
+  }
+
+  function closeConfirm() {
+    setConfirming(null);
+    setRollbackPreview(null);
+  }
 
   return (
     <header className="editor-toolbar" aria-label="版本工具栏">
@@ -57,7 +116,7 @@ export function VersionToolbar({
           <span className="editor-toolbar-version">尚未载入草稿</span>
         )}
         <span className="editor-toolbar-active">
-          活动版本：{activeVersion ? `v${activeVersion.version_number}` : "尚未发布"}
+          活动版本：{activeSummary ? `v${activeSummary.version_number}` : "尚未发布"}
         </span>
         <span
           className="editor-toolbar-dirty"
@@ -83,7 +142,7 @@ export function VersionToolbar({
         <button
           type="button"
           className="button-ghost"
-          onClick={() => setConfirming("publish")}
+          onClick={openPublish}
           disabled={!canPublish || busy || !draft}
         >
           发布
@@ -91,23 +150,18 @@ export function VersionToolbar({
       </div>
 
       {confirming === "publish" && draft ? (
-        <div className="editor-confirm" role="group" aria-label="确认发布">
-          <p>确认发布草稿 v{draft.version_number}？发布后该版本不可再修改。</p>
-          <button
-            type="button"
-            className="button-primary"
-            onClick={() => {
-              setConfirming(null);
-              onPublish();
-            }}
-            disabled={busy}
-          >
-            确认发布
-          </button>
-          <button type="button" className="button-ghost" onClick={() => setConfirming(null)}>
-            取消
-          </button>
-        </div>
+        <PublishConfirm
+          draft={draft}
+          activeVersion={activeVersion}
+          hasUnsavedChanges={dirty}
+          inFlight={inFlight}
+          busy={busy}
+          onConfirm={() => {
+            closeConfirm();
+            onPublish();
+          }}
+          onCancel={closeConfirm}
+        />
       ) : null}
 
       <details className="editor-version-history">
@@ -127,7 +181,7 @@ export function VersionToolbar({
             <select
               id="editor-rollback-target"
               value={rollbackTarget}
-              disabled={!canPublish || busy}
+              disabled={!canPublish || busy || rollbackLoading}
               onChange={(event) => setRollbackTarget(event.target.value)}
             >
               <option value="">选择已发布的版本</option>
@@ -140,34 +194,30 @@ export function VersionToolbar({
             <button
               type="button"
               className="button-ghost"
-              onClick={() => setConfirming("rollback")}
-              disabled={!canPublish || busy || rollbackTarget === ""}
+              onClick={() => void openRollback()}
+              disabled={!canPublish || busy || rollbackLoading || rollbackTarget === ""}
             >
-              回滚
+              {rollbackLoading ? "正在载入…" : "回滚"}
             </button>
+            {rollbackError ? (
+              <p className="editor-rollback-error" role="alert">
+                无法载入目标版本，请重试。
+              </p>
+            ) : null}
           </div>
         ) : null}
-        {confirming === "rollback" ? (
-          <div className="editor-confirm" role="group" aria-label="确认回滚">
-            <p>
-              确认把活动版本改回 v
-              {candidates.find((version) => version.id === rollbackTarget)?.version_number ?? "?"}？
-            </p>
-            <button
-              type="button"
-              className="button-primary"
-              onClick={() => {
-                setConfirming(null);
-                onRollback(rollbackTarget);
-              }}
-              disabled={busy}
-            >
-              确认回滚
-            </button>
-            <button type="button" className="button-ghost" onClick={() => setConfirming(null)}>
-              取消
-            </button>
-          </div>
+        {confirming === "rollback" && rollbackPreview ? (
+          <RollbackConfirm
+            activeVersion={activeVersion}
+            target={rollbackPreview}
+            inFlight={inFlight}
+            busy={busy}
+            onConfirm={() => {
+              closeConfirm();
+              onRollback(rollbackPreview.id);
+            }}
+            onCancel={closeConfirm}
+          />
         ) : null}
       </details>
     </header>

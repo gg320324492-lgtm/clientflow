@@ -43,7 +43,7 @@ VM 上跑 Docker Compose，服务为 `web`、`api`、`worker`、`scheduler`、
 
 | 候选 | EU 区域（城市 / 代码） | 公司注册地 | 是否允许单 VM 自管 Docker Compose | 满足 5 容器的最低规格 | 指示性月费（不含 VAT） |
 |---|---|---|---|---|---|
-| **Hetzner** | Falkenstein `FSN1`、Nuremberg `NBG1`、Helsinki `HEL1` [1] | 德国 [7][8] | 是；完整 root VM，Docker CE 可一键安装 [1] | 4 vCPU / 8 GB / 80 GB NVMe（CX33）或 4/8/160（CPX32）[2][3] | 约 €18（CX33 + IPv4 + backup + 1 TB 对象存储）；CPX32 约 €44 [2][3][4][5][6] |
+| **Hetzner** | Falkenstein `FSN1`、Nuremberg `NBG1`、Helsinki `HEL1` [1] | 德国 [7][8] | 是；完整 root VM，Docker CE 可一键安装 [1] | 4 vCPU / 8 GB / 80 GB NVMe（CX33）或 4/8/160（CPX32）[2][3] | 约 €44（CPX32，当前可订购）；若 CX33 可订购则约 €18 [2][3][4][5][6] |
 | **Scaleway** | Paris `fr-par`、Amsterdam `nl-ams`、Warsaw `pl-waw` [12] | 法国 [13][14] | 是；完整 VM，自行安装 Docker [11] | 4 vCPU / 8 GB（DEV1-L 或 BASIC3-X2C-8G）[11] | 约 €42（DEV1-L + IPv4 + 1 TB 单可用区对象存储）[11][15][18] |
 | **OVHcloud** | Gravelines `GRA`、Roubaix `RBX`、Strasbourg `SBG`、Frankfurt `LIM`、Warsaw `WAW` [19] | 法国 [23][24] | 是；Public Cloud 完整 VM，自行安装 Docker [19][21] | 2 vCPU / 8 GB（b3-8）[20] | 约 €60（b3-8 + IPv4 + 50 GB 本地盘 + 1 TB 对象存储）[20][21] |
 | **Fly.io**（对照） | Amsterdam `ams`、Stockholm `arn`、Paris `cdg`、Frankfurt `fra` [27] | 美国 [29][30] | **否**；Machines 运行容器，不是单 VM + Compose [31] | 无「VM」概念；按 Machine 组合 | 约 US$35–45（2x shared CPU / 4 GB + 50 GB volume + IPv4）[28] |
@@ -88,9 +88,9 @@ ADR-111 选的是「单 VM + Compose」，原因是单操作者、可复现、�
 
 | 候选 | 代表规格（vCPU / RAM / 磁盘） | 月费（不含 VAT） | 公网 IPv4 | 出站流量 | 备注 |
 |---|---|---|---|---|---|
-| **Hetzner CX33** | 4 / 8 GB / 80 GB NVMe [2] | €8.99（HEL1）[2] | €0.50/月 [4] | EU 区域含 20 TB [2] | 抓取时页面标为 `not available`；下单前需确认库存 [2] |
+| **Hetzner CX33** | 4 / 8 GB / 80 GB NVMe [2] | €8.99（HEL1）[2] | €0.50/月 [4] | EU 区域含 20 TB [2] | CX 全线（含 CAX ARM）抓取时均标为 `not available`；下单前需确认库存 [2] |
 | **Hetzner CPX32** | 4 / 8 GB / 160 GB NVMe [3] | €30.49（HEL1）/ €35.99（NBG1）[3] | €0.50/月 [4] | EU 区域含 20 TB [3] | `FSN1` 未在 CPX22/CPX32 的可选区域中列出 [3] |
-| **Hetzner CX23** | 2 / 4 GB / 40 GB NVMe [2] | €5.99（HEL1）[2] | €0.50/月 [4] | EU 区域含 20 TB [2] | 最低成本方案；同样标为 `not available` [2] |
+| **Hetzner CX23** | 2 / 4 GB / 40 GB NVMe [2] | €5.99（HEL1）[2] | €0.50/月 [4] | EU 区域含 20 TB [2] | 理论最低成本方案，但当前同样标为 `not available` [2] |
 | **Scaleway DEV1-L** | 4 / 8 GB（本地 SSD）[11] | €31.27 [11] | 单独计费，IPv6 更便宜/免费 [18] | 实例价格按带宽上限包含出站，不另收 egress [11] | 共享 vCPU；适合试点 |
 | **Scaleway BASIC3-X2C-8G** | 2 / 8 GB [11] | €43.23 [11] | 单独计费 [18] | 同上 [11] | 新一代通用型，价格高于 DEV1 |
 | **OVHcloud b3-8** | 2 / 8 GB [20] | €45.00（2026-10-01 起）[20] | €1.97/月（2026-10-01 起）[20] | 以价格表为准 [21] | 本地盘另计，约 €0.11/GB/月 [20] |
@@ -107,8 +107,11 @@ ADR-111 选的是「单 VM + Compose」，原因是单操作者、可复现、�
 | Object Storage 1 TB（含 1 TB 出站） | €6.49 |
 | **合计（不含 VAT）** | **约 €17.78** |
 
-来源：[2][4][5][6]。若 CX33 确实不可订购，CPX32（HEL1）版本约为
-€43.58/月（€30.49 + €0.50 + €6.10 + €6.49）[3][4][5][6]。
+来源：[2][4][5][6]。**注意：抓取时 Hetzner 的 Cost-Optimized 页面上 CX23、
+CX33、CX43、CX53 与 CAX11、CAX21、CAX31、CAX41 全部带 `not-available`
+标记；上表 €17.78 只表示「若能订购 CX33」的成本，不是当前可下单价格。**
+当前可订购的 CPX32（HEL1）版本约为 €43.58/月
+（€30.49 + €0.50 + €6.10 + €6.49）[3][4][5][6]。
 
 **Scaleway 成本样例（Paris，含对象存储）：** DEV1-L €31.27 + IPv4（按
 控制台费率）+ 1 TB 单可用区 Standard 对象存储约 €8.03 ≈ **€42 左右**
@@ -154,9 +157,9 @@ US$35–45 [28]；Render 3 个常驻服务 + 1 GB Postgres 约 US$40–47，另�
 
 | 选项 | 内容 | 主要后果 |
 |---|---|---|
-| **A. Hetzner Helsinki (`HEL1`)** | CX33（4/8/80）或 CPX32（4/8/160）；对象存储放 `HEL1` | 成本最低；德国公司、芬兰落盘；CX33 当前标为不可订购，CPX32 是可用后备 |
+| **A. Hetzner Helsinki (`HEL1`)** | CX33（4/8/80）或 CPX32（4/8/160）；对象存储放 `HEL1` | 德国公司、芬兰落盘；成本取决于 CX 是否可订购：CX 全线当前标为不可订购，可订购的 CPX32 约 €43.58/月，与 Scaleway 基本持平 |
 | **B. Hetzner Germany (`FSN1` / `NBG1`)** | CPX32（NBG1）或 CCX 专用核；对象存储放 `NBG1`/`FSN1` | 数据落在德国；`FSN1` 未列出 CPX22/CPX32，需确认可用规格；成本高于 HEL1 |
-| **C. Scaleway Paris (`fr-par`)** | DEV1-L（4/8）或 BASIC3-X2C-8G；对象存储放 Paris | 法国落盘；Cockpit 监控更完整；成本约为 Hetzner 的 2 倍 |
+| **C. Scaleway Paris (`fr-par`)** | DEV1-L（4/8）或 BASIC3-X2C-8G；对象存储放 Paris | 法国落盘；Cockpit 监控更完整；与可订购的 Hetzner CPX32 基本持平；只有 CX33 可订购时才低于 Hetzner |
 | **D. OVHcloud Gravelines (`GRA`)** | b3-8（2/8）+ 本地盘 + 对象存储 `GRA` | 法国落盘；OpenStack/LB 能力完整；IaaS 成本最高，运维概念最多 |
 | **E. 托管 PaaS（Fly.io `fra`/`cdg`/`ams`，或 Render Frankfurt）** | 放弃单 VM + Compose，改用平台原语 | 运维最少，但需要重写部署与备份；两家均为美国公司，且无无条件的 EU residency 承诺；与 ADR-111 的拓扑假设冲突 |
 

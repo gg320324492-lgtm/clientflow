@@ -77,4 +77,4 @@ CF-122,104,https://github.com/gg320324492-lgtm/clientflow/issues/104,Activate St
 CF-123,148,https://github.com/gg320324492-lgtm/clientflow/issues/148,Fix clock-source mismatch in lease and due-time comparisons,E04,M4,P0,completed,
 CF-124,252,https://github.com/gg320324492-lgtm/clientflow/issues/252,Verified backup and restore drill,E10,M9,P0,completed,
 CF-125,256,https://github.com/gg320324492-lgtm/clientflow/issues/256,Deterministic fault-injection suite,E10,M9,P0,completed,
-CF-126,262,https://github.com/gg320324492-lgtm/clientflow/issues/262,Onboarding status never reports ready,E10,M9,P0,ready,
+CF-126,262,https://github.com/gg320324492-lgtm/clientflow/issues/262,Onboarding status never reports ready,E10,M9,P0,completed,

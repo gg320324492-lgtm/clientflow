@@ -6,6 +6,7 @@ and the session signing secret must be injected through the environment.
 """
 
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -93,6 +94,17 @@ class Settings(BaseSettings):
             and self.session_secret.get_secret_value() == DEFAULT_SESSION_SECRET
         ):
             raise ValueError("SESSION_SECRET must be set outside local, test and ci")
+
+        if self.environment in PROTECTED_ENVIRONMENTS and not self.session_cookie_secure:
+            raise ValueError("SESSION_COOKIE_SECURE must be true in staging and production")
+
+        if self.environment in PROTECTED_ENVIRONMENTS:
+            redirect_uri = urlsplit(self.workos_redirect_uri)
+            if redirect_uri.scheme != "https" or not redirect_uri.netloc:
+                raise ValueError(
+                    "WORKOS_REDIRECT_URI must be a non-empty absolute https URL "
+                    "in staging and production"
+                )
 
         if self.session_absolute_ttl_seconds <= 0 or self.session_idle_ttl_seconds <= 0:
             raise ValueError("session lifetimes must be positive")

@@ -26,6 +26,20 @@ def _workos_settings(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
+def _staging_workos_settings(**overrides: object) -> Settings:
+    """A valid staging WorkOS configuration; override one field per test."""
+    values: dict[str, object] = {
+        "environment": "staging",
+        "session_secret": "staging-only-session-secret",
+        "webhook_secret_encryption_key": "w" * 32,
+        "highlevel_token_encryption_key": "h" * 32,
+        "session_cookie_secure": True,
+        "workos_redirect_uri": "https://pilot.example.com/auth/callback",
+    }
+    values.update(overrides)
+    return _workos_settings(**values)
+
+
 def test_production_rejects_the_mock_provider() -> None:
     with pytest.raises(ValidationError):
         Settings(
@@ -100,3 +114,76 @@ def test_workos_provider_is_wired_from_settings() -> None:
     provider = build_identity_provider(_workos_settings())
 
     assert isinstance(provider, WorkOSAuthKitAdapter)
+
+
+def test_staging_rejects_insecure_session_cookie() -> None:
+    with pytest.raises(ValidationError, match="SESSION_COOKIE_SECURE"):
+        _staging_workos_settings(session_cookie_secure=False)
+
+
+def test_production_rejects_insecure_session_cookie() -> None:
+    with pytest.raises(ValidationError, match="SESSION_COOKIE_SECURE"):
+        _staging_workos_settings(environment="production", session_cookie_secure=False)
+
+
+def test_staging_accepts_secure_session_cookie() -> None:
+    settings = _staging_workos_settings(session_cookie_secure=True)
+
+    assert settings.environment == "staging"
+    assert settings.session_cookie_secure is True
+
+
+def test_staging_rejects_empty_workos_redirect_uri() -> None:
+    with pytest.raises(ValidationError, match="WORKOS_REDIRECT_URI"):
+        _staging_workos_settings(workos_redirect_uri="")
+
+
+def test_staging_rejects_plain_http_workos_redirect_uri() -> None:
+    with pytest.raises(ValidationError, match="WORKOS_REDIRECT_URI"):
+        _staging_workos_settings(workos_redirect_uri="http://pilot.example.com/auth/callback")
+
+
+def test_production_rejects_plain_http_workos_redirect_uri() -> None:
+    with pytest.raises(ValidationError, match="WORKOS_REDIRECT_URI"):
+        _staging_workos_settings(
+            environment="production",
+            workos_redirect_uri="http://pilot.example.com/auth/callback",
+        )
+
+
+def test_staging_rejects_https_redirect_uri_without_a_host() -> None:
+    with pytest.raises(ValidationError, match="WORKOS_REDIRECT_URI"):
+        _staging_workos_settings(workos_redirect_uri="https://")
+
+
+def test_staging_accepts_https_workos_redirect_uri() -> None:
+    settings = _staging_workos_settings(
+        workos_redirect_uri="https://pilot.example.com/auth/callback"
+    )
+
+    assert settings.workos_redirect_uri == "https://pilot.example.com/auth/callback"
+
+
+def test_local_accepts_insecure_session_cookie_and_http_redirect() -> None:
+    settings = Settings(
+        environment="local",
+        session_cookie_secure=False,
+        workos_redirect_uri="http://localhost:8000/auth/callback",
+        _env_file=None,
+    )
+
+    assert settings.session_cookie_secure is False
+    assert settings.workos_redirect_uri == "http://localhost:8000/auth/callback"
+
+
+def test_test_environment_accepts_insecure_session_cookie() -> None:
+    settings = _workos_settings(session_cookie_secure=False)
+
+    assert settings.environment == "test"
+    assert settings.session_cookie_secure is False
+
+
+def test_ci_environment_accepts_insecure_session_cookie() -> None:
+    settings = Settings(environment="ci", session_cookie_secure=False, _env_file=None)
+
+    assert settings.session_cookie_secure is False

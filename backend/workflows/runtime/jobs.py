@@ -61,6 +61,9 @@ class DurableJobType(StrEnum):
     DISPATCH_WORKFLOW_RUN = "workflow_run.dispatch"
     #: Open the next attempt for a pending workflow step (skeleton only).
     EXECUTE_WORKFLOW_STEP = "workflow_step.execute"
+    #: Wake a ``waiting`` workflow step whose ``due_at`` has passed. Matches
+    #: ``WaitUntilConfig.scheduler_job_type`` in the node registry.
+    WAIT_WORKFLOW_STEP = "workflow.step.wait_until"
     #: Reserved for a later reconciliation card. No scheduler enqueues this
     #: automatically, so an ``outcome_unknown`` operation is never re-fired.
     RECONCILE_EXTERNAL_OPERATION = "external_operation.reconcile"

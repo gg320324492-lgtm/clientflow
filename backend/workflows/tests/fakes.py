@@ -335,6 +335,19 @@ class FakeRuntimeRepository:
         step = self.steps.get(step_run_id)
         return step if step is not None and step.tenant_id == tenant_id else None
 
+    async def is_step_wait_due(self, tenant_id: UUID, step_run_id: UUID) -> bool:
+        step = await self.get_step(tenant_id, step_run_id)
+        if step is None or step.due_at is None:
+            return False
+        return step.due_at <= datetime.now(UTC)
+
+    async def refresh_step(
+        self,
+        step_run: WorkflowStepRun,
+        attribute_names: list[str],
+    ) -> None:
+        return None
+
     async def get_step_by_node(
         self,
         tenant_id: UUID,

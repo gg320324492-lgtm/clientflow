@@ -6,7 +6,8 @@ run/step state-machine skeleton:
 
 * ``lead.source.received`` verifies the accepted source event still exists;
 * ``workflow_run.dispatch`` moves a queued run to ``running``;
-* ``workflow_step.execute`` opens the next attempt for a pending step.
+* ``workflow_step.execute`` opens the next attempt for a pending step;
+* ``workflow.step.wait_until`` wakes a due ``waiting`` step to ``running``.
 
 No handler calls a provider, sends email, invokes AI or performs any external
 side effect. A provider operation that timed out stays ``outcome_unknown`` in
@@ -183,6 +184,27 @@ class WorkflowStepExecuteHandler:
         return HandlerResult.succeeded()
 
 
+class WorkflowStepWaitUntilHandler:
+    """Wake a due ``waiting`` step; execute no node."""
+
+    def __init__(self, session_factory: SessionFactory) -> None:
+        self._session_factory = session_factory
+
+    async def handle(self, work: ClaimedWork) -> HandlerResult:
+        step_id = work.aggregate_id
+        if step_id is None:
+            return HandlerResult.failed("missing_aggregate_id")
+        async with self._session_factory() as session:
+            service = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+            try:
+                await service.resume_waiting_step(work.tenant_id, step_id)
+            except WorkflowStepRunNotFoundError:
+                return HandlerResult.failed("step_missing")
+            except WorkflowRuntimeError:
+                return HandlerResult.failed("step_transition_rejected")
+        return HandlerResult.succeeded()
+
+
 def build_default_handlers(session_factory: SessionFactory) -> HandlerRegistry:
     """The handlers this card ships. No provider port is registered."""
     return (
@@ -198,6 +220,10 @@ def build_default_handlers(session_factory: SessionFactory) -> HandlerRegistry:
         .register_job(
             str(DurableJobType.EXECUTE_WORKFLOW_STEP),
             WorkflowStepExecuteHandler(session_factory),
+        )
+        .register_job(
+            str(DurableJobType.WAIT_WORKFLOW_STEP),
+            WorkflowStepWaitUntilHandler(session_factory),
         )
     )
 
@@ -296,6 +322,7 @@ __all__ = [
     "WorkHandler",
     "WorkflowRunDispatchHandler",
     "WorkflowStepExecuteHandler",
+    "WorkflowStepWaitUntilHandler",
     "WorkflowWorker",
     "build_default_handlers",
 ]

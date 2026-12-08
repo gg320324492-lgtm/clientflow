@@ -29,6 +29,7 @@ from backend.workflows.nodes.schemas import (
     SendEmailConfig,
     WaitUntilConfig,
 )
+from backend.workflows.runtime.jobs import DurableJobType
 
 _APPROVED = {
     "Validate",
@@ -129,3 +130,8 @@ def test_config_schemas_forbid_unknown_fields() -> None:
                 "body": "free text must not be graph data",
             }
         )
+
+
+def test_wait_until_scheduler_job_type_names_a_durable_job() -> None:
+    """The WaitUntil literal must resolve to a real durable job type (CF-111B)."""
+    assert WaitUntilConfig().scheduler_job_type == DurableJobType.WAIT_WORKFLOW_STEP.value

@@ -292,6 +292,8 @@ class WorkflowStepRun(Base):
         ),
         Index("ix_workflow_step_run_tenant_run_state", "tenant_id", "run_id", "state"),
         Index("ix_workflow_step_run_tenant_run_node", "tenant_id", "run_id", "node_id"),
+        # A scheduler sweep finds due waits by state and due time.
+        Index("ix_workflow_step_run_state_due_at", "state", "due_at"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -328,6 +330,9 @@ class WorkflowStepRun(Base):
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: When a ``waiting`` step becomes due. Set on entry to ``waiting`` and
+    #: cleared when the wait is resumed. ``NULL`` means no timed wake-up.
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

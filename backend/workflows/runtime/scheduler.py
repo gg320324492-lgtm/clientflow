@@ -9,6 +9,8 @@ the next sweep sees the same committed state.
 Deliberate limits:
 
 * a terminal run or step gets no job;
+* a ``waiting`` step is materialised only once ``due_at <= now``; a wait that
+  is not due (or has no ``due_at``) is skipped;
 * a ``retryable_failed`` run or step is not retried automatically -- retry
   policy stays with the runtime service, so a blind retry cannot happen;
 * no external operation is enqueued here, so an ``outcome_unknown`` provider
@@ -153,6 +155,11 @@ class DueJobScheduler:
         return len(materialised)
 
     async def _enqueue_due_steps(self, available_at: Timestamp) -> int:
+        startable = await self._enqueue_startable_steps(available_at)
+        due_waits = await self._enqueue_due_waits(available_at)
+        return startable + due_waits
+
+    async def _enqueue_startable_steps(self, available_at: Timestamp) -> int:
         async with self._session_factory() as session:
             job_exists = exists(
                 select(DurableJob.id).where(
@@ -176,6 +183,49 @@ class DueJobScheduler:
                 _DueJob(
                     tenant_id=step.tenant_id,
                     job_type=str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+                    aggregate_type="workflow_step",
+                    aggregate_id=step.id,
+                    payload_ref=f"workflow_step:{step.id}",
+                )
+                for step in steps
+            ]
+        for item in materialised:
+            await item.enqueue(self._jobs, available_at)
+        return len(materialised)
+
+    async def _enqueue_due_waits(self, available_at: Timestamp) -> int:
+        """Materialise wake-ups only for waits whose ``due_at`` has passed.
+
+        ``due_at <= available_at`` keeps the comparison on the same clock that
+        wrote the due time. A waiting step whose ``due_at`` is in the future
+        (or ``NULL``) is skipped, and an existing pending/processing/failed
+        wait job blocks a duplicate materialisation.
+        """
+        async with self._session_factory() as session:
+            job_exists = exists(
+                select(DurableJob.id).where(
+                    DurableJob.tenant_id == WorkflowStepRun.tenant_id,
+                    DurableJob.job_type == str(DurableJobType.WAIT_WORKFLOW_STEP),
+                    DurableJob.aggregate_id == WorkflowStepRun.id,
+                    DurableJob.status.in_(_BLOCKING_JOB_STATUSES),
+                )
+            )
+            stmt = (
+                select(WorkflowStepRun)
+                .where(
+                    WorkflowStepRun.state == WorkflowStepRunState.WAITING,
+                    WorkflowStepRun.due_at.is_not(None),
+                    WorkflowStepRun.due_at <= available_at,
+                    ~job_exists,
+                )
+                .order_by(WorkflowStepRun.due_at, WorkflowStepRun.id)
+                .limit(self._batch_size)
+            )
+            steps = list((await session.scalars(stmt)).all())
+            materialised = [
+                _DueJob(
+                    tenant_id=step.tenant_id,
+                    job_type=str(DurableJobType.WAIT_WORKFLOW_STEP),
                     aggregate_type="workflow_step",
                     aggregate_id=step.id,
                     payload_ref=f"workflow_step:{step.id}",

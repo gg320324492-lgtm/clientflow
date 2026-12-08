@@ -171,13 +171,21 @@ copy and its retention are host-specific and left to OD-07.
 Restore (destructive):
 
 ```bash
-infra/scripts/restore-postgres.sh backups/clientflow-20260101T030000Z.dump --yes
+infra/scripts/restore-postgres.sh backups/clientflow-20260101T030000Z.dump \
+  --yes --env-file infra/compose/.env.staging
 ```
 
 - Validates the archive before touching the database.
-- Stops `api`, `worker`, `scheduler` and `web`, restores with
+- Checks that every service in `APP_SERVICES` (`api`, `worker`, `scheduler`,
+  `web` by default) exists in the compose file. A missing service aborts the
+  restore before anything is stopped.
+- Stops those services, restores with
   `pg_restore --clean --if-exists --single-transaction`, then starts them again.
+  A failed stop or restart is an error, never masked.
 - Without `--yes` it only reports what it would do.
+- The procedure itself is exercised end to end by
+  `infra/scripts/backup-restore-drill.sh`; see
+  [the backup and restore drill runbook](../runbooks/backup-restore-drill.md).
 
 ## 7. Security-relevant image contents
 

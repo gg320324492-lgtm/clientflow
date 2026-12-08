@@ -15,6 +15,7 @@
 #
 # Usage:
 #   infra/scripts/backup-postgres.sh [--env-file <path>] [--output-dir <dir>]
+#       [--project-name <name>]
 #
 # Run from any directory; paths are resolved from this script.
 
@@ -27,9 +28,10 @@ COMPOSE_FILE="${COMPOSE_FILE:-${REPO_ROOT}/infra/compose/docker-compose.staging.
 ENV_FILE="${ENV_FILE:-${REPO_ROOT}/infra/compose/.env.staging}"
 BACKUP_DIR="${BACKUP_DIR:-${REPO_ROOT}/backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
+PROJECT_NAME="${PROJECT_NAME:-}"
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --env-file) ENV_FILE="$2"; shift 2 ;;
     --output-dir) BACKUP_DIR="$2"; shift 2 ;;
     --retention-days) RETENTION_DAYS="$2"; shift 2 ;;
+    --project-name) PROJECT_NAME="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -49,7 +52,12 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 compose() {
-  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
+  local -a args=(docker compose)
+  if [[ -n "${PROJECT_NAME}" ]]; then
+    args+=(-p "${PROJECT_NAME}")
+  fi
+  args+=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
+  "${args[@]}" "$@"
 }
 
 if ! compose ps --status running --services | grep -qx postgres; then

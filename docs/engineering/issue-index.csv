@@ -48,7 +48,7 @@ CF-080,46,https://github.com/gg320324492-lgtm/clientflow/issues/46,Read-only Ass
 CF-081,47,https://github.com/gg320324492-lgtm/clientflow/issues/47,Typed Assistant action proposals,E08,M8,P1,completed,
 CF-082,48,https://github.com/gg320324492-lgtm/clientflow/issues/48,Confirmation and action audit,E08,M8,P1,completed,
 CF-083,49,https://github.com/gg320324492-lgtm/clientflow/issues/49,Assistant red-team and evaluation,E08,M8,P1,completed,
-CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,blocked,"M4, M7"
+CF-090,50,https://github.com/gg320324492-lgtm/clientflow/issues/50,Approved node palette and graph schema,E09,M8,P1,ready,
 CF-091,51,https://github.com/gg320324492-lgtm/clientflow/issues/51,Workflow editor UI,E09,M8,P1,blocked,"CF-090, CF-111"
 CF-092,52,https://github.com/gg320324492-lgtm/clientflow/issues/52,"Validate, test, publish and rollback",E09,M8,P1,blocked,CF-091
 CF-100,53,https://github.com/gg320324492-lgtm/clientflow/issues/53,Staging deployment,E10,M9,P0,blocked,"M3b, M5, M6, M7"
@@ -62,7 +62,7 @@ CF-107,60,https://github.com/gg320324492-lgtm/clientflow/issues/60,Permission ev
 CF-108,61,https://github.com/gg320324492-lgtm/clientflow/issues/61,Provider webhook ingress + unsubscribe handling,E06,M6,P0,completed,
 CF-109,62,https://github.com/gg320324492-lgtm/clientflow/issues/62,CRM external record mapping + field mapping API,E03,M3b,P0,completed,
 CF-110,63,https://github.com/gg320324492-lgtm/clientflow/issues/63,"Retry preview, ActionProposal and step attempt history",E04,M4,P0,completed,
-CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,blocked,CF-043
+CF-111,64,https://github.com/gg320324492-lgtm/clientflow/issues/64,Canonical workflow node registry and graph schema,E09,M8,P1,ready,
 CF-112,65,https://github.com/gg320324492-lgtm/clientflow/issues/65,Canonical Assistant allowlist + ActionProposal persistence,E08,M8,P1,superseded,
 CF-113,66,https://github.com/gg320324492-lgtm/clientflow/issues/66,Automation pause/in-flight/emergency outbound pause semantics,E04,M4,P0,completed,
 CF-114,67,https://github.com/gg320324492-lgtm/clientflow/issues/67,"Data retention, export/delete and DataSubjectRequest",E10,M9,P0,blocked,"M6, M9; OD-05"

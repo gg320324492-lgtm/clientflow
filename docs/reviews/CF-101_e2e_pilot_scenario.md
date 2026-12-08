@@ -1,0 +1,106 @@
+# CF-101 — Synthetic inbound lead pilot scenario
+
+**Status:** module chain passes; HTTP segment passes; **there is no runtime
+wiring between them.**
+
+This card originally asked for one synthetic inbound lead to run through
+qualification, CRM sync, the policy gate and the activity trace. The product
+build cannot do that as a single runtime-driven path today, and this document
+records the gap instead of hiding it.
+
+## Why this is not a runtime-driven end-to-end test
+
+The workflow runtime is still the state-machine skeleton delivered by CF-042:
+
+- `backend/workflows/runtime/worker.py` states that no handler calls a
+  provider, sends email, invokes AI or performs any external side effect.
+  `build_default_handlers` registers only `lead.source.received`,
+  `workflow_run.dispatch`, `workflow_step.execute` and
+  `workflow.step.wait_until`.
+- `backend/workflows/nodes/registry.py` only declares node types; no entry
+  executes a node.
+- `grep -rn "Qualify\|CRMUpsert\|SendEmail" backend/workflows/runtime/`
+  returns nothing — the runtime does not know these node types.
+- The inbound webhook route commits a `lead_source_event` and an outbox row.
+  Nothing consumes that row to project a contact or lead, so a lead does not
+  exist after ingress.
+
+Consequently the scenario is split into two honest layers:
+
+1. **HTTP segment (real end-to-end across HTTP):** the real FastAPI app, real
+   session authentication, real tenant scoping, real routes.
+2. **Module segment (direct service calls):** extraction, CRM upsert, send
+   gate and the fake email adapter are driven in-process, without the runtime.
+
+The accepted source event and the lead used by the module segment represent the
+same synthetic enquiry, but the step that would turn one into the other is
+performed by the test through the persistence layer. That step is named
+`_seed_contact_and_lead` in the suite and is explicitly the stand-in for the
+missing projection.
+
+**Follow-up (separate card):** build a runtime node executor that connects
+domain modules to `workflow_step.execute`. Do not bolt it onto this scenario
+card.
+
+## What the suite proves
+
+| # | Assertion | Test function |
+|---|-----------|---------------|
+| 1 | Inbound webhook accepted with `202` and a durable source event | `test_pilot_scenario_http_then_modules` |
+| 2 | Replaying the same delivery returns `200` and the same event reference | `test_pilot_scenario_http_then_modules` |
+| 3 | Exactly one source event and one pending outbox row exist | `test_pilot_scenario_http_then_modules` |
+| 4 | No lead exists after ingress (the projection gap is real) | `test_pilot_scenario_http_then_modules` |
+| 5 | `GET /api/v1/leads` returns the seeded lead through real auth | `test_pilot_scenario_http_then_modules` |
+| 6 | `GET /api/v1/reviews/queue` is empty before routing | `test_pilot_scenario_http_then_modules` |
+| 7 | `GET /api/v1/activity/runs` returns the run created by the runtime service | `test_pilot_scenario_http_then_modules` |
+| 8 | Extraction appends result version 1 using `MockAiGateway` | `test_pilot_scenario_http_then_modules` |
+| 9 | Qualification plus routing produce `needs_review` | `test_pilot_scenario_http_then_modules` |
+| 10 | The review queue now lists the routed lead | `test_pilot_scenario_http_then_modules` |
+| 11 | `ContactUpsertService` confirms against `MockCrmAdapter` | `test_pilot_scenario_http_then_modules` |
+| 12 | `SendGate.evaluate` denies an unapproved marketing email | `test_pilot_scenario_http_then_modules` |
+| 13 | `FakeEmailAdapter` recorded zero sends | `test_pilot_scenario_http_then_modules` |
+| 14 | Tenant A reading Tenant B's lead answers `404` | `test_cross_tenant_reads_appear_missing` |
+| 15 | Tenant A reading Tenant B's run answers `404` | `test_cross_tenant_reads_appear_missing` |
+| 16 | Tenant B's lead is absent from Tenant A's inbox and review queue | `test_cross_tenant_reads_appear_missing` |
+
+Assertions 4, 6 and 12–13 are the negative evidence for this card: ingress
+does not create a lead, the HTTP layer does not route, the gate denies, and
+nothing reaches a mail adapter.
+
+## How to reproduce
+
+Prerequisites: Python 3.12 with `uv`, and the local PostgreSQL from
+`docs/engineering/local-development.md` (the Compose service `postgres`).
+The suite creates and drops its own schema and skips when PostgreSQL is
+unreachable.
+
+```bash
+uv sync
+uv run pytest -m integration tests/e2e -q
+```
+
+Expected result:
+
+```text
+2 passed
+```
+
+Full quality gate:
+
+```bash
+uv run pytest -m "not integration"
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+```
+
+## What is deliberately out of scope
+
+- No real CRM, AI provider or email provider is called. `MockCrmAdapter`,
+  `MockAiGateway` and `FakeEmailAdapter` are the only adapters used.
+- No cloud resource, DNS record, deployment or Alibaba Cloud API is touched.
+  The TIA condition 5 gate from CF-100 remains in force.
+- `backend/workflows/runtime/` is unchanged. Adding a node executor is a
+  separate card, as described above.
+- The lead projection from an accepted source event does not exist and is not
+  implemented here.

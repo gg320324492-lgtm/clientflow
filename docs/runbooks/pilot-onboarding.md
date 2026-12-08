@@ -9,10 +9,11 @@
 - **Status:** runnable against a deployed API and database. The staging host
   itself is not deployed yet (see CF-100 and the deployment artifacts).
 
-**Read section 10 before you promise anything to a pilot customer.** This build
-cannot finish a normal onboarding: the readiness page is permanently
-`review_only`, inbound leads do not become inbox leads, and real email cannot be
-sent. Those are deliberate gaps, not configuration mistakes.
+**Read section 10 before you promise anything to a pilot customer.** The
+readiness page reports the CRM connection state truthfully, but email delivery
+and AI qualification remain blocked in this build, so a workspace cannot reach
+`production_ready`. Inbound leads do not become inbox leads, and real email
+cannot be sent. Those are deliberate gaps, not configuration mistakes.
 
 ## How to use this runbook
 
@@ -215,12 +216,13 @@ Revocation erases the credential material. The call is idempotent:
 `already_revoked: true` on a repeat. `409 highlevel_connection_revoked` means a
 revoked connection cannot be tested or rotated.
 
-### 3.5 What the CRM step does *not* do
+### 3.5 What the CRM step changes on the readiness page
 
-Connecting the CRM does **not** change the onboarding readiness page. That page
-hardcodes `crm_configured = False` (see section 10). A correctly stored PIT and
-a green synthetic test are the real evidence; ignore the "CRM not configured"
-line on the status page.
+A stored connection with `status: active` makes `GET /api/v1/onboarding/status`
+report `checks.crm.state: "ready"` and removes `crm_integration_not_configured`
+from the blockers. That is only one of three checks: the `qualification` and
+`follow_up` checks remain blocked, so `production_ready` stays `false` and
+`mode` stays `review_only` (section 10.1).
 
 ## 4. Webhook endpoints
 
@@ -436,8 +438,11 @@ signed DPA and a concrete sender domain, among other gates; neither is settled.
 The send-time policy gate also evaluates every send and denies it in this build.
 Do not tell a pilot customer that follow-up email will go out.
 
-The onboarding `follow_up` check stays blocked for a second reason: the status
-route hardcodes `email_delivery_configured = False` (section 10).
+The onboarding `follow_up` check derives its flag from
+`EmailConnectionService.send_readiness`: a sender can only make it `ready` when
+both the connection and the sender identity are verified. Verification fails
+closed in this build (`verification_disabled`), so the check stays blocked
+(section 10.1).
 
 ## 6. Test event
 
@@ -567,8 +572,10 @@ Check, in order:
 
 ### 8.5 "The onboarding page says CRM is not configured"
 
-Known limitation, not a configuration fault. See section 10.1. The real evidence
-is the stored connection and its synthetic test, not this status line.
+This is a real signal. Check `GET /api/v1/integrations/highlevel/connections`:
+`checks.crm` is `ready` only when at least one stored connection has
+`status: "active"`. A revoked connection does not count; if the tenant has
+none, create a new connection (section 3).
 
 ### 8.6 "Everything returns 401 or 403"
 
@@ -609,16 +616,19 @@ These are current product gaps. Each one changes what you may tell a pilot
 customer. Report new gaps as a new card; do not work around them in this
 runbook.
 
-1. **The onboarding readiness page is permanently `review_only`.**
-   `GET /api/v1/onboarding/status` calls `build_onboarding_status(endpoints)`
-   without the `crm_configured`, `qualification_configured` or
-   `email_delivery_configured` flags (`apps/api/routers/onboarding.py:64`), so
-   all three default to `False`. `checks.crm`, `checks.qualification` and
-   `checks.follow_up` are always `blocked`, `production_ready` is always
-   `false`, `mode` is always `review_only` and `follow_up_mode` is always
-   `follow_up_disabled`. **Impact:** even a fully configured workspace never
-   reports ready. Use the per-integration evidence, not this page, to judge
-   onboarding.
+1. **A workspace can never reach `production_ready` in this build.**
+   `GET /api/v1/onboarding/status` derives `crm_configured` from the stored
+   GoHighLevel connections, so an active connection reports
+   `checks.crm.state: "ready"`. The `qualification` and `follow_up` checks
+   cannot become ready: `qualification` has no configuration source (OD-16 is
+   open), and `follow_up` is derived from `send_readiness`, which fails closed
+   because the default sender verifier rejects with `verification_disabled`.
+   Consequently
+   `production_ready` is always `false`, `mode` is always `review_only` and
+   `follow_up_mode` is always `follow_up_disabled`. **Impact:** use the CRM
+   connection plus a green synthetic test as the CRM evidence; treat email and
+   qualification as not enabled and do not tell a customer the workspace is
+   production ready.
 2. **There is no runtime node executor or inbound projection.** An accepted
    webhook creates a source event and a pending outbox row only. No contact or
    lead is created, qualification does not run, the review queue stays empty and
@@ -712,7 +722,8 @@ onboarded while any **Required** item is unticked.
 
 **Limitations acknowledged**
 
-- [ ] The customer has been told the readiness page stays `review_only`
+- [ ] The customer has been told email sending and AI qualification are not
+      enabled in this build, so the workspace cannot reach `production_ready`
       (section 10.1).
 - [ ] The customer has been told inbound leads do not reach the inbox
       (section 10.2).

@@ -78,7 +78,22 @@ Two candidate items, plus one documentation fix:
    because it changes what can merge.
 3. **Fix `ci-baseline-plan.md` §8** — it contradicts the ruleset.
 
-## Recommendation
+## Owner decision (2026-12-08)
+
+**CF-003 is closed as substantially delivered, and its remainder is split out.**
+The owner chose to close and split rather than keep one mixed card.
+
+Consequences:
+
+- CF-003 is marked `completed` in the index. Its issue body already recorded
+  delivery through CF-121; the index was simply never updated.
+- Dependency scanning becomes its own engineering card.
+- Which checks become required is a **separate owner decision**, recorded
+  rather than folded into a code card.
+- The stale §8 sentence in `ci-baseline-plan.md` is corrected in the same
+  change.
+
+## Recommendation (historical)
 
 CF-003 should be closed as substantially delivered, with its remaining scope
 split out:

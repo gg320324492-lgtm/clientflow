@@ -387,6 +387,10 @@ class EmailConnectionService:
         """Return the tenant's connections without any credential material."""
         return await self._repository.list_connections(tenant_id)
 
+    async def list_senders(self, tenant_id: UUID) -> Sequence[EmailSenderIdentity]:
+        """Return the tenant's sender identities without any credential material."""
+        return await self._repository.list_senders(tenant_id)
+
     async def get_connection(self, tenant_id: UUID, connection_id: UUID) -> EmailConnection:
         """Return one tenant-owned connection or raise ``not found``."""
         connection = await self._repository.get_connection(tenant_id, connection_id)

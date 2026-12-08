@@ -98,6 +98,13 @@ class InMemoryEmailConnectionRepository:
     async def add_connection(self, connection: EmailConnection) -> None:
         self.connections.append(connection)
 
+    async def list_senders(self, tenant_id: UUID) -> Sequence[EmailSenderIdentity]:
+        return sorted(
+            (item for item in self.senders if item.tenant_id == tenant_id),
+            key=lambda item: (item.created_at, item.id),
+            reverse=True,
+        )
+
     async def get_sender(self, tenant_id: UUID, sender_id: UUID) -> EmailSenderIdentity | None:
         return next(
             (item for item in self.senders if item.tenant_id == tenant_id and item.id == sender_id),

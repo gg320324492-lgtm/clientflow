@@ -2325,3 +2325,376 @@ code {
   background: #8f1d17;
   border-color: #8f1d17;
 }
+
+.automation-editor-link {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+
+/* ---------- 工作流编辑器（CF-091 卡 B） ---------- */
+
+/* 四个区域：顶部工具栏一行，下面是调色板 / 画布 / 检查器三栏。画布是主区域，
+   调色板与检查器固定宽度，窄屏时三栏纵向堆叠。 */
+.page-workflow-editor {
+  max-width: 1320px;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.editor-toolbar-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.editor-toolbar-version {
+  font-weight: 600;
+}
+
+.editor-toolbar-active,
+.editor-toolbar-dirty {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.editor-toolbar-dirty[data-dirty="true"] {
+  color: #7a4b00;
+  font-weight: 600;
+}
+
+.editor-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.badge-workflow-draft {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.editor-confirm {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius);
+  background: var(--warning-surface);
+}
+
+.editor-confirm p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+.editor-version-history {
+  flex-basis: 100%;
+  font-size: 0.88rem;
+}
+
+.editor-version-history summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.editor-version-history ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.editor-rollback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-server-detail {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.editor-body {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) minmax(260px, 320px);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .editor-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.editor-palette,
+.editor-canvas,
+.editor-inspector {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 14px;
+}
+
+.editor-palette h2,
+.editor-canvas h2,
+.editor-inspector h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.editor-region-hint {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.editor-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.editor-palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-palette-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.editor-palette-item:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.editor-palette-name {
+  font-weight: 600;
+}
+
+.editor-palette-type {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.editor-palette-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* 画布：节点按「距入口的深度」排成行，同一行从左到右。节点的位置是算出来的
+   （图契约里没有坐标），所以这里用 CSS Grid 直接按行列摆放。 */
+.editor-canvas-surface {
+  min-height: 220px;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.editor-node-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.editor-node {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.editor-node-selected,
+.editor-edge-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgb(36 86 214 / 25%);
+}
+
+.editor-node-connect-source {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.editor-node-name {
+  font-weight: 600;
+}
+
+.editor-node-id {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.editor-node-role {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.editor-edge-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editor-edge {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.editor-connect-banner {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: #eaf0fd;
+  font-size: 0.88rem;
+}
+
+.editor-canvas-status {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.editor-inspector-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.editor-inspector-description {
+  margin: 8px 0;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.editor-inspector-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  font-size: 0.84rem;
+}
+
+.editor-inspector-meta dt {
+  color: var(--text-muted);
+}
+
+.editor-inspector-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.editor-status-note {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.editor-status-note-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-surface);
+  color: #7a4b00;
+}
+
+.editor-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editor-field label,
+.editor-field legend {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.editor-field input[type="text"],
+.editor-field input[type="number"],
+.editor-field select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+}
+
+.editor-field-boolean {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-field-group {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.editor-field-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}

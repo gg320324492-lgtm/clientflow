@@ -109,6 +109,10 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
         </div>
       </dl>
 
+      <p className="automation-editor-link">
+        <Link href={`/automations/${definition.id}/editor`}>打开工作流编辑器</Link>
+      </p>
+
       {paused ? (
         <p className="automation-status-note automation-status-note-paused" role="status">
           {AUTOMATION_PAUSED_NOTICE}

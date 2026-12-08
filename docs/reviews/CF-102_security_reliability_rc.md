@@ -12,8 +12,8 @@ procedure had never been run.
 > This card's acceptance criterion is *"all hard blockers clear"*, and that is
 > now met: all eight are `clear`. **The release verdict stays NO-GO**, for
 > reasons outside this card's acceptance: there is no staging host to
-> smoke-test, and the `reliability` marker is still dead configuration. A
-> completed assessment card and a blocked release are not the same thing.
+> smoke-test. A completed assessment card and a blocked release are not the
+> same thing.
 
 **CF-104 (production outbound enablement) must not start.**
 
@@ -366,7 +366,7 @@ proven against its real target. `unverified` is the honest judgment.
 |---|---|---|---|
 | K-1 | High | Restore procedure never executed against the staging stack; default invocation fails without the git-ignored `.env.staging`. | R1, R3 |
 | K-2 | High | `restore-postgres.sh` masks `compose stop` / `compose start` failures with `|| true`. If service names drift from `APP_SERVICES=(api worker scheduler web)`, the restore proceeds while application writers may still be running. | R2, R3 |
-| K-3 | Medium | No dedicated fault-injection suite. The `reliability` marker is dead configuration (0 tests). PostgreSQL interruption, worker termination at side-effect boundaries, out-of-order provider webhooks and clock-skew boundaries are untested. | §6 |
+| K-3 | Medium | No dedicated fault-injection suite. The `reliability` marker is dead configuration (0 tests). PostgreSQL interruption, worker termination at side-effect boundaries, out-of-order provider webhooks and clock-skew boundaries are untested. **Closed by CF-125** (`794c2b4`): 9 tests now carry the marker. | §6 |
 | K-4 | Medium | Runtime node executor is still absent (documented by CF-101). No production path executes workflow nodes or external operations, so live fault behaviour cannot be exercised. | CF-101 report |
 | K-5 | Medium | Staging smoke test with sandbox credentials (QA plan §6 release-candidate gate) has not been run; no environment was deployed. | §6 / CF-100 |
 | K-6 | Low | Python audit has no severity threshold (any advisory fails, which is stricter), but there is no container/OS image scan. Web audit blocks only high/critical (currently zero total). | §8 |
@@ -391,8 +391,8 @@ the external-effect runtime path is not yet wired, which is itself a reason not
 to treat the candidate as production-ready.
 
 Additional release-candidate gates that are not met: the staging smoke test
-(§6) was not run (no deployment), and the reliability test layer (§4) has no
-dedicated suite.
+(§6) was not run (no deployment). The reliability test layer (§4) now has a
+dedicated suite, closed by CF-125.
 
 ## 12. CF-104 gate
 
@@ -406,15 +406,15 @@ acceptance criteria; those are not covered by this card.
 
 ## 13. `reliability` marker disposition
 
-The marker `reliability: fault-injection and resilience checks` is declared in
-`pyproject.toml` but is never used: `uv run pytest --collect-only -q -m
-reliability` collects 0 tests. It is **dead configuration**.
+The marker `reliability: fault-injection and resilience checks` was declared in
+`pyproject.toml` but never used: at assessment time `uv run pytest
+--collect-only -q -m reliability` collected 0 tests. It was **dead
+configuration**.
 
-Recommendation (separate card, not done here): either build the dedicated
-fault-injection suite that uses the marker, or delete the marker so the test
-inventory does not imply coverage that does not exist. Because this card must
-not add tests to make the gate look green, the marker is recorded as dead and
-left unchanged.
+**Closed by CF-125** (`794c2b4`). The marker now collects 9 tests across
+PostgreSQL interruption, a killed worker process, out-of-order provider
+webhooks and the signed-timestamp boundary; each new assertion was checked by
+mutation. See [`CF-125_fault_injection.md`](CF-125_fault_injection.md).
 
 ## 14. Reproduction commands
 

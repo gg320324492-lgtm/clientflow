@@ -3,8 +3,8 @@
 Routes are tenant-scoped through the server-derived ``TenantContext``.
 
 * Reading definitions/versions requires ``workflow:read`` (all roles).
-* Creating a logical workflow, a draft version or validating a graph requires
-  ``workflow:manage`` (Admin+).
+* Creating a logical workflow, a draft version, editing a draft or validating
+  a graph requires ``workflow:manage`` (Admin+).
 * Publishing a version or rolling back requires ``workflow:publish`` (Owner).
 
 The registry route is static typed metadata. The validate route is a pure dry
@@ -123,6 +123,16 @@ class CreateDraftRequest(BaseModel):
     """
 
     graph: dict[str, Any] | None = None
+
+
+class UpdateDraftRequest(BaseModel):
+    """Replace a draft version's graph in place (CF-091A).
+
+    The graph is required: unlike ``CreateDraftRequest`` this endpoint never
+    copies an existing version, it only saves what the editor holds.
+    """
+
+    graph: dict[str, Any]
 
 
 class ValidateGraphRequest(BaseModel):
@@ -392,6 +402,28 @@ async def create_draft(
     version = await service.create_draft(
         authz.context.tenant_id,
         workflow_id,
+        actor_membership_id=authz.context.membership_id,
+        graph=payload.graph,
+    )
+    return _version_detail(version)
+
+
+@router.put(
+    "/{workflow_id}/versions/{version_id}",
+    response_model=WorkflowVersionDetail,
+    summary="Save edits to a draft version in place; published rows stay immutable",
+)
+async def update_draft(
+    workflow_id: UUID,
+    version_id: UUID,
+    payload: UpdateDraftRequest,
+    authz: Annotated[AuthorizationService, Depends(require_workflow_manage)],
+    service: Annotated[WorkflowDefinitionService, Depends(get_workflow_definition_service)],
+) -> WorkflowVersionDetail:
+    version = await service.update_draft(
+        authz.context.tenant_id,
+        workflow_id,
+        version_id,
         actor_membership_id=authz.context.membership_id,
         graph=payload.graph,
     )

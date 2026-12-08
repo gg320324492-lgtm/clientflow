@@ -34,6 +34,7 @@ from backend.workflows.definitions.models import (
     WorkflowVersionStatus,
 )
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from backend.workflows.nodes.validator import validate_registered_graph
 from backend.workflows.tests.fakes import FakeWorkflowRepository
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -231,6 +232,117 @@ async def test_cross_tenant_access_behaves_like_not_found() -> None:
         await service.publish(tenant_b, definition.id, version.id, actor_membership_id=None)
 
     assert await service.list_definitions(tenant_b) == []
+
+
+async def test_update_draft_replaces_graph_and_recomputes_checksum() -> None:
+    repository = FakeWorkflowRepository()
+    tenant_id = uuid4()
+    definition, version = await _create(repository, tenant_id)
+    original_graph = version.graph_json
+    original_checksum = version.checksum
+    edited_graph = _graph("trigger-v2")
+
+    updated = await _service(repository).update_draft(
+        tenant_id,
+        definition.id,
+        version.id,
+        actor_membership_id=None,
+        graph=edited_graph,
+    )
+
+    assert updated.id == version.id
+    assert updated.version_number == 1
+    assert updated.status == WorkflowVersionStatus.DRAFT
+    assert updated.graph_json == edited_graph
+    assert updated.graph_json != original_graph
+    assert updated.checksum != original_checksum
+    assert updated.checksum == validate_registered_graph(edited_graph, require_nodes=False).checksum
+
+
+async def test_update_draft_accepts_a_partial_draft_but_not_an_invalid_graph() -> None:
+    repository = FakeWorkflowRepository()
+    tenant_id = uuid4()
+    definition, version = await _create(repository, tenant_id)
+
+    partial = {"schema_version": 1, "nodes": [], "edges": []}
+    updated = await _service(repository).update_draft(
+        tenant_id, definition.id, version.id, actor_membership_id=None, graph=partial
+    )
+    assert updated.graph_json == partial
+
+    with pytest.raises(InvalidWorkflowInputError):
+        await _service(repository).update_draft(
+            tenant_id,
+            definition.id,
+            version.id,
+            actor_membership_id=None,
+            graph={"schema_version": 2, "nodes": [], "edges": []},
+        )
+
+
+async def test_update_draft_audits_every_edit() -> None:
+    repository = FakeWorkflowRepository()
+    tenant_id = uuid4()
+    definition, version = await _create(repository, tenant_id)
+    service = _service(repository)
+
+    await service.update_draft(
+        tenant_id, definition.id, version.id, actor_membership_id=None, graph=_graph("a")
+    )
+    await service.update_draft(
+        tenant_id, definition.id, version.id, actor_membership_id=None, graph=_graph("b")
+    )
+
+    updates = [
+        audit
+        for audit in repository.audits
+        if audit.action == WorkflowDefinitionAuditAction.DRAFT_UPDATED
+    ]
+    assert len(updates) == 2
+    assert all(audit.version_id == version.id for audit in updates)
+
+
+async def test_update_draft_rejects_a_published_version() -> None:
+    repository = FakeWorkflowRepository()
+    tenant_id = uuid4()
+    definition, version = await _create(repository, tenant_id)
+    service = _service(repository)
+    await service.publish(tenant_id, definition.id, version.id, actor_membership_id=None)
+
+    with pytest.raises(PublishedVersionImmutableError):
+        await service.update_draft(
+            tenant_id,
+            definition.id,
+            version.id,
+            actor_membership_id=None,
+            graph=_graph("edited"),
+        )
+
+
+async def test_update_draft_is_tenant_and_workflow_scoped() -> None:
+    repository = FakeWorkflowRepository()
+    tenant_a = uuid4()
+    tenant_b = uuid4()
+    definition, version = await _create(repository, tenant_a)
+    other_definition, _ = await _create(repository, tenant_a, key="other-workflow")
+    service = _service(repository)
+
+    with pytest.raises(WorkflowNotFoundError):
+        await service.update_draft(
+            tenant_b,
+            definition.id,
+            version.id,
+            actor_membership_id=None,
+            graph=_graph(),
+        )
+    with pytest.raises(WorkflowVersionNotFoundError):
+        await service.update_draft(
+            tenant_a,
+            other_definition.id,
+            version.id,
+            actor_membership_id=None,
+            graph=_graph(),
+        )
 
 
 async def test_invalid_key_name_and_graph_are_rejected() -> None:

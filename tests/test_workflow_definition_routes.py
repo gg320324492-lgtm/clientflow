@@ -385,3 +385,52 @@ async def test_registry_rejects_unknown_node_on_create_and_validate() -> None:
             json={"graph": unknown},
         )
     assert rejected.status_code == 422
+
+
+async def test_update_draft_saves_edits_and_keeps_published_rows_frozen() -> None:
+    repository = FakeWorkflowRepository()
+    admin_app = _build_app(repository, MembershipRole.ADMIN)
+
+    async with _client(admin_app) as client:
+        created = await client.post(
+            "/api/v1/workflows",
+            json={"key": "editable-draft", "name": "Editable draft", "graph": _graph()},
+        )
+        workflow_id = created.json()["id"]
+        version_id = created.json()["versions"][0]["id"]
+
+        updated = await client.put(
+            f"/api/v1/workflows/{workflow_id}/versions/{version_id}",
+            json={"graph": _graph("edited-trigger")},
+        )
+        missing_graph = await client.put(
+            f"/api/v1/workflows/{workflow_id}/versions/{version_id}",
+            json={},
+        )
+
+    assert updated.status_code == 200
+    assert updated.json()["graph"] == _graph("edited-trigger")
+    assert updated.json()["status"] == "draft"
+    assert missing_graph.status_code == 422
+
+    viewer_app = _build_app(repository, MembershipRole.VIEWER)
+    async with _client(viewer_app) as client:
+        denied = await client.put(
+            f"/api/v1/workflows/{workflow_id}/versions/{version_id}",
+            json={"graph": _graph("viewer-edit")},
+        )
+    assert denied.status_code == 403
+
+    owner_app = _build_app(repository, MembershipRole.OWNER)
+    async with _client(owner_app) as client:
+        published = await client.post(
+            f"/api/v1/workflows/{workflow_id}/versions/{version_id}/publish"
+        )
+        frozen = await client.put(
+            f"/api/v1/workflows/{workflow_id}/versions/{version_id}",
+            json={"graph": _graph("after-publish")},
+        )
+
+    assert published.status_code == 200
+    assert frozen.status_code == 409
+    assert frozen.json()["code"] == "published_version_immutable"

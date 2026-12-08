@@ -593,9 +593,12 @@ only `/auth/tenant`, `/auth/permissions` and `/auth/tenant/memberships`, none of
 which deletes data. The `lead:delete` permission exists in the role model but no
 route uses it.
 
-Until OD-05 (retention by data category) is decided, there is no approved
-self-service or formal deletion procedure. A subject-access or erasure request
-must be handled by an operator with database access, under counsel's direction:
+OD-05 decided the retention periods and the deletion mechanism on 2026-12-09
+([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)),
+but **the mechanism is not implemented yet**: there is no `deleted_at` column,
+no purge job and no request workflow. Until those land, a subject-access or
+erasure request must be handled by an operator with database access, under
+counsel's direction:
 
 - **Export** — a full logical backup is the only supported export today. Use the
   backup script from the backup-and-restore runbook
@@ -606,9 +609,10 @@ must be handled by an operator with database access, under counsel's direction:
   scoped by `tenant_id`, inside a transaction, **after taking a backup**. Some
   rows are append-only audit records; deleting them may break audit guarantees.
 
-Treat both as manual, risky operations, not as an onboarding step. Do not
-promise a customer a deletion SLA until OD-05 is decided and a proper procedure
-is approved.
+Treat both as manual, risky operations, not as an onboarding step. The decided
+periods are what the system *will* enforce once the mechanism exists; they are
+not a promise you can make today, and the periods themselves still await counsel
+review. Do not promise a customer a deletion SLA.
 
 ## 10. Known limitations
 

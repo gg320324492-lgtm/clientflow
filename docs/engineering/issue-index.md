@@ -79,7 +79,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-124 | [#252](https://github.com/gg320324492-lgtm/clientflow/issues/252) | E10 | M9 | P0 | completed | — |
 | CF-125 | [#256](https://github.com/gg320324492-lgtm/clientflow/issues/256) | E10 | M9 | P0 | completed | — |
 | CF-126 | [#262](https://github.com/gg320324492-lgtm/clientflow/issues/262) | E10 | M9 | P0 | completed | — |
-| CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05 |
+| CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05 mechanism (DECISION-20261209-03) |
 | CF-115 | [#68](https://github.com/gg320324492-lgtm/clientflow/issues/68) | E06 | M6 | P2 | blocked | P2 approval |
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | completed | — |

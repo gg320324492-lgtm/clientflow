@@ -54,7 +54,7 @@ Adopt option 1.
 ## Operational and cost impact
 
 - Zero added paid services at pilot.
-- Retention of logs/audit follows OD-05; until decided, pilot retention is short and documented.
+- Retention of logs/audit follows OD-05. Decided 2026-12-09: audit tables 24 months; logs remain short and documented for the pilot — see [DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md).
 
 ## Migration / rollback
 

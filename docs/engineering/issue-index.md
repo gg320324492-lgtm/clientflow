@@ -64,7 +64,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-100 | [#53](https://github.com/gg320324492-lgtm/clientflow/issues/53) | E10 | M9 | P0 | completed | — |
 | CF-101 | [#54](https://github.com/gg320324492-lgtm/clientflow/issues/54) | E10 | M9 | P0 | completed | — |
 | CF-102 | [#55](https://github.com/gg320324492-lgtm/clientflow/issues/55) | E10 | M9 | P0 | completed | — |
-| CF-103 | [#56](https://github.com/gg320324492-lgtm/clientflow/issues/56) | E10 | M9 | P0 | ready | — |
+| CF-103 | [#56](https://github.com/gg320324492-lgtm/clientflow/issues/56) | E10 | M9 | P0 | completed | — |
 | CF-104 | [#57](https://github.com/gg320324492-lgtm/clientflow/issues/57) | E10 | M9 | P0 | blocked | staging deployment; staging smoke test; OD-03 sender domain/DPA |
 | CF-105 | [#58](https://github.com/gg320324492-lgtm/clientflow/issues/58) | E02 | M2 | P0 | completed | M1 |
 | CF-106 | [#59](https://github.com/gg320324492-lgtm/clientflow/issues/59) | E07 | M7 | P0 | completed | —
@@ -107,5 +107,5 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 ## Totals
 
 - Issues: **78**
-- Ready: **1** (CF-103) · in progress: **0** (—) · completed: **72** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…102, CF-105…111, CF-113, CF-117…125) · blocked: **4** (CF-104, CF-114…116) · superseded: **1** (CF-112)
+- Ready: **0** (—) · in progress: **0** (—) · completed: **73** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-117…125) · blocked: **4** (CF-104, CF-114…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **12**

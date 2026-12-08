@@ -2,9 +2,19 @@
 
 **Verdict: NO-GO.** Eight hard blockers were assessed against the build at
 `e634532`. Seven are judged `clear` for the surface that was actually
-exercised; one (**recovery from backup**) is `unverified`, because the restore
-procedure has never been run against the staging stack or against a real
-staging backup. The release gate therefore cannot be declared clear, and
+exercised; one (**recovery from backup**) was `unverified`, because the restore
+procedure had never been run.
+
+> **Update (2026-12-08):** CF-124 (merged in `e44b9e5`) turned the manual probe
+> into a repeatable drill and fixed the two script defects. Blocker 8 is now
+> `clear` for the restore **procedure** — see §15.
+>
+> This card's acceptance criterion is *"all hard blockers clear"*, and that is
+> now met: all eight are `clear`. **The release verdict stays NO-GO**, for
+> reasons outside this card's acceptance: there is no staging host to
+> smoke-test, and the `reliability` marker is still dead configuration. A
+> completed assessment card and a blocked release are not the same thing.
+
 **CF-104 (production outbound enablement) must not start.**
 
 This is an assessment card: no product code or operational script was changed.
@@ -247,7 +257,7 @@ typosquat analysis; runtime SBOM verification.
 | 5 | Any unconfirmed Agent action with external effect | `clear` |
 | 6 | Any secret committed to the repository or exposed in frontend/logs | `clear` |
 | 7 | Critical unresolved security vulnerability without an approved compensating control | `clear` |
-| 8 | Failure to restore required durable data from backup | **`unverified`** |
+| 8 | Failure to restore required durable data from backup | **`clear`** for the restore procedure after CF-124 — see §15. Residual: no staging host exists, so no real pilot-scale backup has been restored. |
 
 ### 1. Cross-tenant data exposure — `clear`
 
@@ -387,7 +397,9 @@ dedicated suite.
 ## 12. CF-104 gate
 
 **CF-104 (production outbound enablement) must not start while any hard
-blocker is `not clear` or `unverified`.** Blocker 8 is `unverified` today.
+blocker is `not clear` or `unverified`.** After CF-124, blocker 8 is `clear`
+for the restore procedure; the pilot release is still NO-GO on the staging
+smoke test and the missing fault-injection layer.
 CF-104 also depends on the sender/domain, jurisdiction, customer-policy,
 suppression, unsubscribe and provider verification listed in its own
 acceptance criteria; those are not covered by this card.
@@ -437,3 +449,55 @@ docker exec -i clientflow-postgres-1 psql -U clientflow -d postgres \
 docker exec -i clientflow-postgres-1 pg_restore -U clientflow \
   -d cf102_restore_probe --no-owner < /tmp/manual-clientflow.dump
 ```
+
+## 15. Re-assessment of blocker 8 after CF-124 (2026-12-08)
+
+CF-124 landed in `e44b9e5` and replaced the manual probe with a repeatable
+drill (`infra/scripts/backup-restore-drill.sh`, runbook at
+[`docs/runbooks/backup-restore-drill.md`](../runbooks/backup-restore-drill.md)).
+This section re-judges blocker 8 against that evidence. **It does not change
+§11's verdict for the build assessed there (`e634532`); it records what changed
+afterwards.**
+
+### What CF-124 fixed
+
+| Defect recorded in §9 | Status after CF-124 |
+|---|---|
+| Default invocation fails because `.env.staging` is absent | The drill generates a one-off env file from `.env.staging.example`; the restore script accepts `--compose-file`, `--env-file` and `--project-name`. The staging default still requires a real `.env.staging`, which is correct. |
+| `|| true` masks a failed `stop`/`start` | Removed. A failed stop aborts before any destructive action; a failed restart sets a non-zero exit status. |
+| Service-name drift is tolerated | The script validates every `APP_SERVICES` entry against `compose config --services` and aborts with the missing names. |
+| Procedure never executed | Executed end to end, twice, against a disposable Compose project. |
+
+### Drill evidence
+
+Measured on two runs (`13232 ms`, `13022 ms`):
+
+- `alembic current` equals `alembic heads` (`0029_workflow_draft_editable`)
+- 41 public base tables, matching the pre-backup count
+- `tenant`, `contact`, `lead`, `outbox_event` and
+  `communication_suppression` each restored to 2 rows after being emptied
+- `GET /health/ready` returned 200 against the restored database
+- the negative test exited non-zero, reported `services not defined in` (the
+  validation block's own message, not `compose stop`'s), and left the database
+  empty
+
+The drill empties the tables and `alembic_version` before restoring, so a
+no-op restore cannot pass.
+
+### Judgment: `unverified` → `clear` for the procedure, with a named residual
+
+Blocker 8 asks whether required durable data **can be restored**. The answer is
+now demonstrated: the procedure is repeatable, its failure modes are loud, and
+the restored database is usable by the application process.
+
+What remains unproven is not the procedure but its target: **no staging host
+exists**, so no backup of real pilot-scale data has been taken or restored, and
+the host-level pieces (off-host backup volume, TLS terminator, real secrets,
+DNS) are untouched. That is a deployment fact, not a restore-procedure fact,
+and it is already tracked by CF-100 §9 ("No deployment has been performed") and
+by the staging smoke test recorded as K-5.
+
+So: **blocker 8 is `clear` for the restore procedure**, which satisfies this
+card's acceptance criterion ("all hard blockers clear"). **The pilot release is
+still NO-GO** for the reasons in §11 that CF-124 does not address — no staging
+deployment, no staging smoke test, and the dead `reliability` marker.

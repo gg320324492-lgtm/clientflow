@@ -338,6 +338,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
         busy={busy}
         canManage={canManage}
         canPublish={canPublish}
+        client={client}
         onSave={handleSave}
         onValidate={handleValidate}
         onPublish={handlePublish}

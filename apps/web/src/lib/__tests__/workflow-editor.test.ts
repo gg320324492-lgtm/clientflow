@@ -7,8 +7,11 @@ import {
   configFields,
   connectRejection,
   connectNodes,
+  countInFlightRuns,
   defaultConfig,
+  diffGraphs,
   focusAfterRemoval,
+  formatDiffValue,
   indexRegistry,
   layoutNodes,
   latestDraft,
@@ -352,5 +355,149 @@ describe("草稿选择", () => {
   it("回滚候选是已发布且不是活动版本的版本，从新到旧", () => {
     expect(rollbackCandidates(versions, "v1").map((version) => version.id)).toEqual([]);
     expect(rollbackCandidates(versions, null).map((version) => version.id)).toEqual(["v1"]);
+  });
+});
+
+describe("图差异", () => {
+  const base: WorkflowGraph = {
+    schema_version: 1,
+    nodes: [
+      { id: "trigger", type: "InboundWebhookTrigger", version: 1 },
+      { id: "validate", type: "Validate", version: 1, config: { allow_extra_fields: true } },
+      { id: "qualify", type: "Qualify", version: 1 },
+    ],
+    edges: [
+      { from: "trigger", to: "validate" },
+      { from: "validate", to: "qualify" },
+    ],
+  };
+
+  it("新增节点按类型与配置列出", () => {
+    const next: WorkflowGraph = {
+      ...base,
+      nodes: [...base.nodes, { id: "enrich", type: "Qualify", version: 1, config: { score: 10 } }],
+    };
+    const diff = diffGraphs(base, next);
+    expect(diff.addedNodes).toEqual([
+      { id: "enrich", type: "Qualify", version: 1, config: { score: 10 } },
+    ]);
+    expect(diff.removedNodes).toEqual([]);
+    expect(diff.hasChanges).toBe(true);
+  });
+
+  it("删除节点", () => {
+    const next: WorkflowGraph = {
+      ...base,
+      nodes: base.nodes.filter((node) => node.id !== "qualify"),
+      edges: [{ from: "trigger", to: "validate" }],
+    };
+    const diff = diffGraphs(base, next);
+    expect(diff.removedNodes.map((node) => node.id)).toEqual(["qualify"]);
+    expect(diff.addedNodes).toEqual([]);
+  });
+
+  it("配置变更列出具体字段的新旧值，键顺序不影响判定", () => {
+    const next: WorkflowGraph = {
+      ...base,
+      nodes: base.nodes.map((node) =>
+        node.id === "validate"
+          ? {
+              ...node,
+              config: { required_fields: ["email"], allow_extra_fields: false },
+            }
+          : node,
+      ),
+    };
+    const diff = diffGraphs(base, next);
+    const change = diff.changedNodes.find((entry) => entry.id === "validate");
+    expect(change?.fields).toEqual([
+      { field: "allow_extra_fields", before: true, after: false },
+      { field: "required_fields", before: undefined, after: ["email"] },
+    ]);
+  });
+
+  it("新增与删除边按方向比较", () => {
+    const next: WorkflowGraph = {
+      ...base,
+      edges: [
+        { from: "trigger", to: "qualify" },
+        { from: "validate", to: "qualify" },
+      ],
+    };
+    const diff = diffGraphs(base, next);
+    expect(diff.addedEdges).toEqual([{ from: "trigger", to: "qualify" }]);
+    expect(diff.removedEdges).toEqual([{ from: "trigger", to: "validate" }]);
+  });
+
+  it("共有节点的相对顺序变化会被报告", () => {
+    const next: WorkflowGraph = {
+      ...base,
+      nodes: [base.nodes[0]!, base.nodes[2]!, base.nodes[1]!],
+    };
+    const diff = diffGraphs(base, next);
+    expect(diff.orderChanged).toBe(true);
+    expect(diff.commonOrderBefore).toEqual(["trigger", "validate", "qualify"]);
+    expect(diff.commonOrderAfter).toEqual(["trigger", "qualify", "validate"]);
+  });
+
+  it("没有基准版本时标记首次发布", () => {
+    const diff = diffGraphs(null, base);
+    expect(diff.baseMissing).toBe(true);
+    expect(diff.addedNodes).toHaveLength(3);
+    expect(diff.addedEdges).toHaveLength(2);
+    expect(diff.hasChanges).toBe(true);
+  });
+
+  it("相同的图没有差异", () => {
+    expect(diffGraphs(base, normalizeGraph(base)).hasChanges).toBe(false);
+  });
+
+  it("字段值格式化区分未设置与普通值", () => {
+    expect(formatDiffValue(undefined)).toBe("（未设置）");
+    expect(formatDiffValue("abc")).toBe("abc");
+    expect(formatDiffValue(["a"])).toBe('["a"]');
+  });
+});
+
+describe("在途运行数量", () => {
+  it("按 workflow_id 查询四个非终态并求和", async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const client = {
+      listActivityRuns: async (query?: { workflow_id?: string; state?: string; limit?: number }) => {
+        calls.push(query ?? {});
+        const sizes: Record<string, number> = {
+          queued: 2,
+          running: 1,
+          waiting: 1,
+          waiting_for_review: 0,
+        };
+        return { items: Array.from({ length: sizes[query?.state ?? ""] ?? 0 }, () => ({})) };
+      },
+    };
+
+    const result = await countInFlightRuns(client, "wf-1");
+
+    expect(result).toEqual({ status: "loaded", count: 4 });
+    expect(calls).toHaveLength(4);
+    expect(calls.every((call) => call.workflow_id === "wf-1")).toBe(true);
+    expect(calls.map((call) => call.state).sort()).toEqual([
+      "queued",
+      "running",
+      "waiting",
+      "waiting_for_review",
+    ]);
+  });
+
+  it("任一请求失败时返回 unavailable，而不是 0", async () => {
+    const client = {
+      listActivityRuns: async (query?: { state?: string }) => {
+        if (query?.state === "running") {
+          throw new Error("network down");
+        }
+        return { items: [] };
+      },
+    };
+
+    expect(await countInFlightRuns(client, "wf-1")).toEqual({ status: "unavailable" });
   });
 });

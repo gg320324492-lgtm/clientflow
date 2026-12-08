@@ -147,17 +147,31 @@ function makeDraft(graph: WorkflowGraph): WorkflowVersionDetail {
   };
 }
 
-function makeDetail(versions: WorkflowVersionSummary[]): WorkflowDefinitionDetail {
+function makeVersionDetail(
+  summary: WorkflowVersionSummary,
+  graph: WorkflowGraph,
+): WorkflowVersionDetail {
+  return { ...summary, graph: graph as unknown as Record<string, unknown> };
+}
+
+function makeDetail(
+  versions: WorkflowVersionSummary[],
+  activeGraph: WorkflowGraph | null = CHAIN_GRAPH,
+): WorkflowDefinitionDetail {
+  const activeSummary = versions.find(
+    (version) => version.id === "wfv-1" && version.status === "published",
+  );
   return {
     id: "wf-1",
     key: "lead_followup",
     name: "线索跟进",
     status: "active",
-    active_version_id: "wfv-1",
+    active_version_id: activeSummary ? "wfv-1" : null,
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-08T00:00:00Z",
     versions,
-    active_version: null,
+    active_version:
+      activeSummary && activeGraph ? makeVersionDetail(activeSummary, activeGraph) : null,
   };
 }
 
@@ -171,14 +185,26 @@ interface FakeClient {
   validateGraph: ReturnType<typeof vi.fn>;
   publishVersion: ReturnType<typeof vi.fn>;
   rollbackWorkflow: ReturnType<typeof vi.fn>;
+  listActivityRuns: ReturnType<typeof vi.fn>;
 }
 
 /** 假客户端：每个方法是一个 spy，返回值按调用时的请求体计算。 */
-function makeClient(versions: WorkflowVersionSummary[], graph: WorkflowGraph): FakeClient {
+function makeClient(
+  versions: WorkflowVersionSummary[],
+  graph: WorkflowGraph,
+  activeGraph: WorkflowGraph | null = CHAIN_GRAPH,
+  versionGraphs: Record<string, WorkflowGraph> = {},
+): FakeClient {
   const draft = makeDraft(graph);
   const getNodeRegistry = vi.fn(async () => REGISTRY);
-  const getWorkflow = vi.fn(async () => makeDetail(versions));
-  const getWorkflowVersion = vi.fn(async () => draft);
+  const getWorkflow = vi.fn(async () => makeDetail(versions, activeGraph));
+  const getWorkflowVersion = vi.fn(async (_workflowId: string, versionId: string) => {
+    const summary = versions.find((version) => version.id === versionId);
+    if (!summary) {
+      return draft;
+    }
+    return makeVersionDetail(summary, versionGraphs[versionId] ?? graph);
+  });
   const createDraft = vi.fn(async () => draft);
   const updateDraft = vi.fn(
     async (_workflowId: string, _versionId: string, body: { graph: WorkflowGraph }) => ({
@@ -197,6 +223,8 @@ function makeClient(versions: WorkflowVersionSummary[], graph: WorkflowGraph): F
   );
   const publishVersion = vi.fn(async () => ({ ...draft, status: "published" as const }));
   const rollbackWorkflow = vi.fn(async () => makeDetail(versions));
+  // 默认没有在途运行；需要具体数量的测试再 mockImplementation。
+  const listActivityRuns = vi.fn(async () => ({ items: [] as unknown[] }));
   return {
     client: {
       getNodeRegistry,
@@ -207,6 +235,7 @@ function makeClient(versions: WorkflowVersionSummary[], graph: WorkflowGraph): F
       validateGraph,
       publishVersion,
       rollbackWorkflow,
+      listActivityRuns,
     } as unknown as ApiClient,
     getNodeRegistry,
     getWorkflow,
@@ -216,17 +245,37 @@ function makeClient(versions: WorkflowVersionSummary[], graph: WorkflowGraph): F
     validateGraph,
     publishVersion,
     rollbackWorkflow,
+    listActivityRuns,
   };
 }
 
 const PUBLISHED_ONLY = [makeVersion()];
 const WITH_DRAFT = [makeVersion(), makeDraft(CHAIN_GRAPH)];
 
+/** 当前活动版本的图：与 CHAIN_GRAPH 相同。 */
+const ACTIVE_GRAPH = CHAIN_GRAPH;
+
+/** 用来验证四类差异：新增节点、删除节点、改配置、增删边。 */
+const DIFF_GRAPH: WorkflowGraph = {
+  schema_version: 1,
+  nodes: [
+    { id: "trigger", type: "InboundWebhookTrigger", version: 1 },
+    { id: "validate", type: "Validate", version: 1, config: { allow_extra_fields: false } },
+    { id: "enrich", type: "Qualify", version: 1, config: { score: 5 } },
+  ],
+  edges: [
+    { from: "trigger", to: "validate" },
+    { from: "trigger", to: "enrich" },
+  ],
+};
+
 async function renderEditor(
   versions: WorkflowVersionSummary[] = WITH_DRAFT,
   graph: WorkflowGraph = CHAIN_GRAPH,
+  activeGraph: WorkflowGraph | null = ACTIVE_GRAPH,
+  versionGraphs: Record<string, WorkflowGraph> = {},
 ) {
-  const fake = makeClient(versions, graph);
+  const fake = makeClient(versions, graph, activeGraph, versionGraphs);
   const user = userEvent.setup();
   render(<WorkflowEditor workflowId="wf-1" client={fake.client} />);
   await screen.findByRole("group", { name: "工作流画布" });
@@ -626,6 +675,154 @@ describe("画布的键盘操作", () => {
     expect(within(nodeList()).getByRole("option", { name: /mockextranode/ })).toHaveAttribute(
       "aria-selected",
       "true",
+    );
+  });
+});
+
+describe("发布与回滚确认", () => {
+  const TARGET_GRAPH: WorkflowGraph = {
+    schema_version: 1,
+    nodes: [
+      { id: "trigger", type: "InboundWebhookTrigger", version: 1 },
+      { id: "validate", type: "Validate", version: 1 },
+      { id: "qualify", type: "Qualify", version: 1 },
+    ],
+    edges: [{ from: "trigger", to: "validate" }],
+  };
+
+  const ROLLBACK_VERSIONS = [
+    makeVersion({ id: "wfv-1", version_number: 1 }),
+    makeVersion({ id: "wfv-3", version_number: 3 }),
+    makeDraft(CHAIN_GRAPH),
+  ];
+
+  it("发布确认展示新增、删除、改配置与增删边", async () => {
+    const { user } = await renderEditor(WITH_DRAFT, DIFF_GRAPH, ACTIVE_GRAPH);
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    const dialog = screen.getByRole("dialog", { name: "确认发布 v2" });
+    expect(within(dialog).getByTestId("diff-added-node-enrich")).toHaveTextContent(
+      "新增节点「资格判定」（enrich）",
+    );
+    expect(within(dialog).getByTestId("diff-removed-node-qualify")).toHaveTextContent(
+      "删除节点「资格判定」（qualify）",
+    );
+    expect(within(dialog).getByTestId("diff-field-validate-allow_extra_fields")).toHaveTextContent(
+      "字段 allow_extra_fields 由 true 变为 false",
+    );
+    expect(within(dialog).getByTestId("diff-added-edge")).toHaveTextContent(
+      "新增连线 trigger → enrich",
+    );
+    expect(within(dialog).getByTestId("diff-removed-edge")).toHaveTextContent(
+      "删除连线 validate → qualify",
+    );
+  });
+
+  it("首次发布说明节点与连线数量", async () => {
+    const { user } = await renderEditor([makeDraft(CHAIN_GRAPH)], CHAIN_GRAPH, null);
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    expect(screen.getByTestId("version-diff")).toHaveTextContent(
+      "首次发布：3 个节点，2 条连线。",
+    );
+  });
+
+  it("发布确认显示在途运行数量与锁定版本文案", async () => {
+    const { user, listActivityRuns } = await renderEditor();
+    listActivityRuns.mockImplementation(async (query?: { state?: string }) => ({
+      items: Array.from(
+        { length: query?.state === "running" ? 3 : query?.state === "queued" ? 2 : 0 },
+        () => ({}),
+      ),
+    }));
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    const notice = await screen.findByTestId("inflight-count");
+    expect(notice).toHaveTextContent("当前有 5 个在途运行。");
+    expect(notice).toHaveTextContent("在途运行按各自锁定的版本继续执行，不会切换到新版本。");
+  });
+
+  it("拿不到在途运行数量时明确说明，不显示 0", async () => {
+    const { user, listActivityRuns } = await renderEditor();
+    listActivityRuns.mockRejectedValue(new Error("network down"));
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    const notice = await screen.findByTestId("inflight-unavailable");
+    expect(notice).toHaveTextContent("无法获取在途运行数量。");
+    expect(screen.queryByTestId("inflight-count")).toBeNull();
+    expect(screen.queryByText(/0 个在途运行/)).toBeNull();
+  });
+
+  it("未确认发布会一直不调用 publishVersion", async () => {
+    const { user, publishVersion } = await renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+    expect(publishVersion).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "确认发布 v2" })).toBeInTheDocument();
+  });
+
+  it("确认后才调用 publishVersion", async () => {
+    const { user, publishVersion } = await renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+    await user.click(screen.getByRole("button", { name: "确认发布" }));
+
+    await waitFor(() =>
+      expect(publishVersion).toHaveBeenCalledWith("wf-1", "wfv-2"),
+    );
+  });
+
+  it("测试执行按钮是禁用的占位，不会发请求", async () => {
+    const { user } = await renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    expect(screen.getByTestId("test-execution-disabled")).toBeDisabled();
+  });
+
+  it("回滚只提供已发布版本，草稿不在可选列表中", async () => {
+    const { user } = await renderEditor(
+      ROLLBACK_VERSIONS,
+      CHAIN_GRAPH,
+      ACTIVE_GRAPH,
+      { "wfv-3": TARGET_GRAPH },
+    );
+
+    await user.click(screen.getByText(/版本历史/));
+
+    const options = within(screen.getByLabelText("回滚到")).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["选择已发布的版本", "v3"]);
+    expect(screen.queryByRole("option", { name: "v2" })).toBeNull();
+  });
+
+  it("回滚确认展示差异，未确认时不调用 rollbackWorkflow", async () => {
+    const { user, rollbackWorkflow } = await renderEditor(
+      ROLLBACK_VERSIONS,
+      CHAIN_GRAPH,
+      ACTIVE_GRAPH,
+      { "wfv-3": TARGET_GRAPH },
+    );
+
+    await user.click(screen.getByText(/版本历史/));
+    await user.selectOptions(screen.getByLabelText("回滚到"), "wfv-3");
+    await user.click(screen.getByRole("button", { name: "回滚" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "确认回滚到 v3" });
+    expect(within(dialog).getByTestId("diff-field-validate-allow_extra_fields")).toHaveTextContent(
+      "字段 allow_extra_fields 由 true 变为 （未设置）",
+    );
+    expect(within(dialog).getByTestId("diff-removed-edge")).toHaveTextContent(
+      "删除连线 validate → qualify",
+    );
+    expect(rollbackWorkflow).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "确认回滚" }));
+    await waitFor(() =>
+      expect(rollbackWorkflow).toHaveBeenCalledWith("wf-1", { target_version_id: "wfv-3" }),
     );
   });
 });

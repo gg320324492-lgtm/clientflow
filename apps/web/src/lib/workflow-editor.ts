@@ -108,6 +108,216 @@ export function graphsEqual(left: WorkflowGraph, right: WorkflowGraph): boolean 
 }
 
 /* ------------------------------------------------------------------------- *
+ * 图差异（CF-092 发布/回滚确认）
+ *
+ * 发布与回滚前需要让人看清「改了什么」，而不是只给一个变化的 checksum。
+ * 这里只比较契约里的键：节点按 ``id`` 配对，配置逐字段比较；边按
+ * ``from → to`` 集合比较；节点相对顺序单独比较。所有值都是纯数据，
+ * 组件只负责展示。
+ * ------------------------------------------------------------------------- */
+
+/** 差异里展示的一个节点（只含契约键）。 */
+export interface GraphDiffNode {
+  id: string;
+  type: string;
+  version: number;
+  config?: Record<string, unknown>;
+}
+
+/** 同一节点上发生变化的配置字段。 */
+export interface GraphDiffField {
+  field: string;
+  before: unknown;
+  after: unknown;
+}
+
+/** 两个版本里 id 相同、但内容不同的节点。 */
+export interface GraphDiffNodeChange {
+  id: string;
+  before: GraphDiffNode;
+  after: GraphDiffNode;
+  typeChanged: boolean;
+  versionChanged: boolean;
+  fields: GraphDiffField[];
+}
+
+/** 一条连线；比较时只关心方向。 */
+export interface GraphDiffEdge {
+  from: string;
+  to: string;
+}
+
+/** 当前活动版本（``null`` 表示没有）与目标版本之间的结构差异。 */
+export interface WorkflowGraphDiff {
+  /** 没有基准版本：首次发布，或当前没有活动版本。 */
+  baseMissing: boolean;
+  addedNodes: GraphDiffNode[];
+  removedNodes: GraphDiffNode[];
+  changedNodes: GraphDiffNodeChange[];
+  addedEdges: GraphDiffEdge[];
+  removedEdges: GraphDiffEdge[];
+  /** 两个版本共有节点的相对顺序是否变化。 */
+  orderChanged: boolean;
+  /** 共有节点在基准版本里的顺序。 */
+  commonOrderBefore: string[];
+  /** 共有节点在目标版本里的顺序。 */
+  commonOrderAfter: string[];
+  hasChanges: boolean;
+}
+
+function diffNode(node: WorkflowGraphNode): GraphDiffNode {
+  const result: GraphDiffNode = { id: node.id, type: node.type, version: node.version };
+  if (node.config !== undefined) {
+    result.config = { ...node.config };
+  }
+  return result;
+}
+
+function jsonEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+      return false;
+    }
+    return left.every((value, index) => jsonEqual(value, right[index]));
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    if (leftKeys.length !== rightKeys.length) {
+      return false;
+    }
+    return leftKeys.every(
+      (key) => Object.prototype.hasOwnProperty.call(right, key) && jsonEqual(left[key], right[key]),
+    );
+  }
+  return false;
+}
+
+function edgeKey(edge: WorkflowGraphEdge): string {
+  return `${edge.from}\u0000${edge.to}`;
+}
+
+/**
+ * 比较两张图。
+ *
+ * ``base`` 为 ``null`` 时表示没有当前活动版本；此时所有节点与边都算新增，
+ * 组件据此展示「首次发布」。顺序变化只比较两个版本共有的节点，避免把
+ * 新增/删除节点误报成顺序调整。
+ */
+export function diffGraphs(
+  base: WorkflowGraph | null,
+  next: WorkflowGraph,
+): WorkflowGraphDiff {
+  const baseNodes = base?.nodes ?? [];
+  const baseById = new Map(baseNodes.map((node) => [node.id, node]));
+  const nextById = new Map(next.nodes.map((node) => [node.id, node]));
+
+  const addedNodes = next.nodes
+    .filter((node) => !baseById.has(node.id))
+    .map(diffNode);
+  const removedNodes = baseNodes
+    .filter((node) => !nextById.has(node.id))
+    .map(diffNode);
+
+  const changedNodes: GraphDiffNodeChange[] = [];
+  for (const node of next.nodes) {
+    const before = baseById.get(node.id);
+    if (!before) {
+      continue;
+    }
+    const typeChanged = before.type !== node.type;
+    const versionChanged = before.version !== node.version;
+    const fields: GraphDiffField[] = [];
+    const beforeConfig = before.config ?? {};
+    const afterConfig = node.config ?? {};
+    const fieldsToCompare = new Set([
+      ...Object.keys(beforeConfig),
+      ...Object.keys(afterConfig),
+    ]);
+    for (const field of fieldsToCompare) {
+      const beforeValue = beforeConfig[field];
+      const afterValue = afterConfig[field];
+      if (!jsonEqual(beforeValue, afterValue)) {
+        fields.push({ field, before: beforeValue, after: afterValue });
+      }
+    }
+    if (typeChanged || versionChanged || fields.length > 0) {
+      changedNodes.push({
+        id: node.id,
+        before: diffNode(before),
+        after: diffNode(node),
+        typeChanged,
+        versionChanged,
+        fields,
+      });
+    }
+  }
+
+  const baseEdges = base?.edges ?? [];
+  const baseEdgeKeys = new Set(baseEdges.map(edgeKey));
+  const nextEdgeKeys = new Set(next.edges.map(edgeKey));
+  const addedEdges = next.edges
+    .filter((edge) => !baseEdgeKeys.has(edgeKey(edge)))
+    .map((edge) => ({ from: edge.from, to: edge.to }));
+  const removedEdges = baseEdges
+    .filter((edge) => !nextEdgeKeys.has(edgeKey(edge)))
+    .map((edge) => ({ from: edge.from, to: edge.to }));
+
+  const commonOrderBefore = baseNodes
+    .filter((node) => nextById.has(node.id))
+    .map((node) => node.id);
+  const commonOrderAfter = next.nodes
+    .filter((node) => baseById.has(node.id))
+    .map((node) => node.id);
+  const orderChanged =
+    commonOrderBefore.join("\u0000") !== commonOrderAfter.join("\u0000");
+
+  return {
+    baseMissing: base === null,
+    addedNodes,
+    removedNodes,
+    changedNodes,
+    addedEdges,
+    removedEdges,
+    orderChanged,
+    commonOrderBefore,
+    commonOrderAfter,
+    hasChanges:
+      base === null ||
+      addedNodes.length > 0 ||
+      removedNodes.length > 0 ||
+      changedNodes.length > 0 ||
+      addedEdges.length > 0 ||
+      removedEdges.length > 0 ||
+      orderChanged,
+  };
+}
+
+/** 差异展示里的字段值：字符串原样，空值明确写出，其余用 JSON。 */
+export function formatDiffValue(value: unknown): string {
+  if (value === undefined) {
+    return "（未设置）";
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value === null) {
+    return "null";
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/* ------------------------------------------------------------------------- *
  * 注册表驱动
  * ------------------------------------------------------------------------- */
 
@@ -656,4 +866,71 @@ export function rollbackCandidates(
   return versions
     .filter((version) => version.status === "published" && version.id !== activeVersionId)
     .sort((left, right) => right.version_number - left.version_number);
+}
+
+/* ------------------------------------------------------------------------- *
+ * 在途运行数量（CF-092 发布确认）
+ *
+ * 项目语义（CF-113 / CF-075）：发布新版本只影响之后的新触发；已经开始的
+ * 运行按各自锁定的版本继续，不会切到新版本。发布确认界面需要显示当前有
+ * 多少在途运行，数据来自只读活动端点 ``GET /api/v1/activity/runs``：
+ * 按 ``workflow_id`` 过滤，并对四个非终态逐个查询。
+ *
+ * 这里刻意不把失败当成 0：拿不到数据时返回 ``unavailable``，界面显示
+ * 「无法获取在途运行数量」。后端没有单条定义的计数端点，所以用分页接口
+ * 取回每页最多 200 条后计数。
+ * ------------------------------------------------------------------------- */
+
+/** 非终态，即「在途」运行。后端 ``WorkflowRunState`` 的其余取值都是终态。 */
+export const IN_FLIGHT_RUN_STATES = [
+  "queued",
+  "running",
+  "waiting",
+  "waiting_for_review",
+] as const;
+
+export type InFlightRuns =
+  | { status: "loading" }
+  | { status: "loaded"; count: number }
+  | { status: "unavailable" };
+
+/** ``countInFlightRuns`` 只需要这一个只读方法，便于测试注入。 */
+export interface ActivityRunLister {
+  listActivityRuns(query?: {
+    workflow_id?: string;
+    state?: string;
+    limit?: number;
+  }): Promise<{ items: readonly unknown[] }>;
+}
+
+/** 每页上限与后端 ``limit`` 的 ``le=200`` 一致。 */
+const IN_FLIGHT_PAGE_LIMIT = 200;
+
+/**
+ * 统计一条工作流的在途运行数。
+ *
+ * 四个状态各查一页并求和；运行只处于一个状态，不会重复计数。任何一次
+ * 请求失败都返回 ``unavailable``——绝不退化成 0。
+ */
+export async function countInFlightRuns(
+  client: ActivityRunLister,
+  workflowId: string,
+): Promise<InFlightRuns> {
+  try {
+    const pages = await Promise.all(
+      IN_FLIGHT_RUN_STATES.map((state) =>
+        client.listActivityRuns({
+          workflow_id: workflowId,
+          state,
+          limit: IN_FLIGHT_PAGE_LIMIT,
+        }),
+      ),
+    );
+    return {
+      status: "loaded",
+      count: pages.reduce((total, page) => total + page.items.length, 0),
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
 }

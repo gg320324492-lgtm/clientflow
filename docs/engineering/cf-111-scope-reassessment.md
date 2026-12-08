@@ -163,3 +163,27 @@ Card A should land first: it constrains what Card B and the editor may persist.
 Neither card executes a node. Both stay inside the existing "the runtime
 schedules work but does not run business logic" boundary the project has held
 since CF-042.
+
+## Outcome (2026-12-08)
+
+Both cards are delivered and merged.
+
+| Card | PR | What landed |
+| --- | --- | --- |
+| A — strict graph shapes | #227 | `_NODE_KEYS` / `_EDGE_KEYS` whitelists; unknown keys rejected with the offending node/edge and sorted key names |
+| B — durable wait | #228 | `due_at` column + `(state, due_at)` index (migration `0028`), `workflow.step.wait_until` job type, scheduler materialisation of due waits, `WorkflowStepWaitUntilHandler`, `begin_step_wait` / `resume_waiting_step` |
+
+Mutation testing during review changed one thing in Card B. The handler-side
+due recheck (`is_step_wait_due`) was **not** covered: deleting it left all three
+integration tests green. It is not redundant — a job materialised for an expired
+wait can still be pending when the step leaves `waiting` and is re-parked with a
+later `due_at`, and without the recheck the worker wakes a step whose wait has
+not elapsed. A fourth test now materialises exactly that stale job and asserts
+the step stays `waiting`; it fails when the recheck is deleted.
+
+CF-090 is marked `completed` as satisfied by Card A: its acceptance
+("unknown node types/invalid paths rejected") is the palette from CF-043 plus
+Card A's strict shapes. CF-091 (editor UI) is now unblocked.
+
+Still true after both cards: no node executes. The wait handler only makes a
+step schedulable again.

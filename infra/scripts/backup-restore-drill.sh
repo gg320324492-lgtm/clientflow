@@ -244,6 +244,14 @@ if [[ ${NEGATIVE_STATUS} -eq 0 ]]; then
   cat "${NEGATIVE_LOG}" >&2
   fail "restore accepted a service name that does not exist"
 fi
+# Both strings matter. `schedulr` alone also appears if the script falls
+# through to `compose stop` (which reports "no such service" on its own), so
+# requiring the validation block's own message keeps this test honest if the
+# validation block is ever removed.
+if ! grep -q 'services not defined in' "${NEGATIVE_LOG}"; then
+  cat "${NEGATIVE_LOG}" >&2
+  fail "restore failed, but not from the service-name validation block"
+fi
 if ! grep -q 'schedulr' "${NEGATIVE_LOG}"; then
   cat "${NEGATIVE_LOG}" >&2
   fail "restore failed but did not report the missing service name"

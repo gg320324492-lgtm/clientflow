@@ -92,7 +92,9 @@ project and volume on exit, including after a failure.
    `alembic_version`.
 7. Negative test: runs `restore-postgres.sh` with
    `--services "api worker schedulr web"`. The script must exit non-zero,
-   report `schedulr`, and leave the database empty.
+   report `schedulr` **from the service-validation block** (`services not
+   defined in …`) rather than from `compose stop`, and leave the database
+   empty.
 8. Runs the real restore with `--yes` and measures its wall-clock duration.
 9. Waits for `/health/ready`, then verifies revisions, table count and row
    counts.

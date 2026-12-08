@@ -3,8 +3,9 @@
 Design rules from ADR-006 and the V0.2.1 ERD:
 
 * A logical ``workflow_definition`` owns many ``workflow_version`` rows.
-* A version is immutable after publication. Editing creates a new draft
-  version; a rollback only changes which published version is active.
+* A version is immutable after publication. Until then its graph is an
+  editable draft buffer (OD-23); a rollback only changes which published
+  version is active.
 * Every row is tenant-owned. Composite, tenant-aware foreign keys make a
   cross-tenant reference fail at the database, not only in application code.
 * ``graph_json`` is a versioned JSONB snapshot. Query-critical identity
@@ -75,6 +76,9 @@ class WorkflowDefinitionAuditAction(StrEnum):
     # meaning and the migration widens the check constraint.
     PAUSED = "paused"
     RESUMED = "resumed"
+    # CF-091A draft editing. A draft's graph can now be replaced in place;
+    # the action widens the same check constraint in migration 0029.
+    DRAFT_UPDATED = "draft_updated"
 
 
 def _enum_values(enum_type: type[PyEnum]) -> list[str]:
@@ -153,11 +157,12 @@ class WorkflowDefinition(Base):
 
 
 class WorkflowVersion(Base):
-    """One immutable graph snapshot of a workflow.
+    """One graph snapshot of a workflow, editable only before publication.
 
-    A row may only change once: ``draft -> published`` (setting the publication
-    fields). After publication the service refuses every mutation. Rollback
-    never edits a version; it repoints the definition.
+    While ``draft``, ``graph_json`` and ``checksum`` may be replaced in place
+    (OD-23); identity columns never change. Publication sets the publication
+    fields, after which the service and the database trigger refuse every
+    mutation. Rollback never edits a version; it repoints the definition.
     """
 
     __tablename__ = "workflow_version"

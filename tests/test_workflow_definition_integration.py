@@ -9,15 +9,18 @@ publication invariants are enforced by the database.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import backend.workflows.definitions.models  # noqa: F401  (registers metadata)
 from backend.workflows.definitions.errors import (
+    InvalidWorkflowInputError,
     PublishedVersionImmutableError,
     WorkflowNotFoundError,
 )
@@ -31,6 +34,7 @@ from backend.workflows.definitions.models import (
 )
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from backend.workflows.nodes.validator import validate_registered_graph
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -53,6 +57,36 @@ def _graph(node_id: str = "trigger") -> dict[str, object]:
 
 def _service(session: AsyncSession) -> WorkflowDefinitionService:
     return WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
+
+
+_MIGRATION_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "backend/shared/database/migrations/versions"
+    / "20261208_0029_workflow_draft_editable.py"
+)
+
+
+async def _install_editable_trigger(session: AsyncSession) -> None:
+    """Install migration 0029's trigger in the metadata-only test schema.
+
+    ``Base.metadata.create_all`` does not create PL/pgSQL triggers, so the
+    integration schema needs the exact function the migration installs. The
+    SQL is read from the migration module rather than copied, so this test and
+    the migration cannot drift apart.
+    """
+    spec = spec_from_file_location("cf091a_trigger_migration", _MIGRATION_PATH)
+    assert spec is not None and spec.loader is not None
+    migration = module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    await session.execute(text(migration._EDITABLE_DRAFT_TRIGGER_FUNCTION))
+    await session.execute(
+        text(
+            "CREATE TRIGGER trg_workflow_version_immutable "
+            "BEFORE UPDATE ON workflow_version "
+            "FOR EACH ROW EXECUTE FUNCTION workflow_version_immutable()"
+        )
+    )
+    await session.commit()
 
 
 async def _owner(tenants: TenantDataFactory, tenant) -> UUID:
@@ -270,6 +304,160 @@ async def test_definition_status_and_rollback_are_persisted(
         assert [version.version_number for version in versions] == [1, 2]
         assert versions[0].published_by == actor
         assert versions[1].published_by == actor
+
+
+async def test_update_draft_edits_in_place_and_audits(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    tenant = await tenants.create_tenant()
+    actor = await _owner(tenants, tenant)
+
+    async with auth_session_factory() as session:
+        service = _service(session)
+        definition, first = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=actor,
+            key="editable-draft",
+            name="Editable draft",
+            graph=_graph(),
+        )
+        definition_id = definition.id
+        version_id = first.id
+        original_checksum = first.checksum
+
+    edited_graph = _graph("edited-trigger")
+    async with auth_session_factory() as session:
+        service = _service(session)
+        updated = await service.update_draft(
+            tenant.id,
+            definition_id,
+            version_id,
+            actor_membership_id=actor,
+            graph=edited_graph,
+        )
+        expected_checksum = validate_registered_graph(edited_graph, require_nodes=False).checksum
+        assert updated.version_number == 1
+        assert updated.graph_json == edited_graph
+        assert updated.checksum != original_checksum
+        assert updated.checksum == expected_checksum
+
+    async with auth_session_factory() as session:
+        audits = (
+            (
+                await session.execute(
+                    select(WorkflowDefinitionAudit).where(
+                        WorkflowDefinitionAudit.tenant_id == tenant.id,
+                        WorkflowDefinitionAudit.version_id == version_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert [audit.action for audit in audits].count(
+            WorkflowDefinitionAuditAction.DRAFT_UPDATED
+        ) == 1
+
+
+async def test_database_rejects_published_and_identity_updates(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    tenant = await tenants.create_tenant()
+    actor = await _owner(tenants, tenant)
+
+    async with auth_session_factory() as session:
+        await _install_editable_trigger(session)
+        service = _service(session)
+        definition, version = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=actor,
+            key="protected-version",
+            name="Protected version",
+            graph=_graph(),
+        )
+        definition_id = definition.id
+        version_id = version.id
+
+    # A published row cannot be updated, even by raw SQL.
+    async with auth_session_factory() as session:
+        service = _service(session)
+        await service.publish(tenant.id, definition_id, version_id, actor_membership_id=actor)
+
+    async with auth_session_factory() as session:
+        with pytest.raises(DBAPIError, match="published workflow versions are immutable"):
+            await session.execute(
+                text(
+                    "UPDATE workflow_version "
+                    "SET graph_json = :graph, checksum = :checksum WHERE id = :id"
+                ),
+                {
+                    "graph": '{"schema_version": 1, "nodes": [], "edges": []}',
+                    "checksum": "0" * 64,
+                    "id": version_id,
+                },
+            )
+        await session.rollback()
+
+    # Identity columns stay immutable on a draft too.
+    async with auth_session_factory() as session:
+        service = _service(session)
+        draft = await service.create_draft(tenant.id, definition_id, actor_membership_id=actor)
+        draft_id = draft.id
+
+    async with auth_session_factory() as session:
+        with pytest.raises(DBAPIError, match="workflow version identity is immutable"):
+            await session.execute(
+                text("UPDATE workflow_version SET version_number = 99 WHERE id = :id"),
+                {"id": draft_id},
+            )
+        await session.rollback()
+
+    async with auth_session_factory() as session:
+        with pytest.raises(DBAPIError, match="workflow version identity is immutable"):
+            await session.execute(
+                text("UPDATE workflow_version SET workflow_id = :workflow_id WHERE id = :id"),
+                {"workflow_id": uuid4(), "id": draft_id},
+            )
+        await session.rollback()
+
+
+async def test_edited_draft_is_revalidated_at_publish(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    tenant = await tenants.create_tenant()
+    actor = await _owner(tenants, tenant)
+
+    empty_graph: dict[str, object] = {"schema_version": 1, "nodes": [], "edges": []}
+    async with auth_session_factory() as session:
+        service = _service(session)
+        definition, version = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=actor,
+            key="publish-revalidation",
+            name="Publish revalidation",
+            graph=empty_graph,
+        )
+        definition_id = definition.id
+        version_id = version.id
+
+        # A partial draft is storable but not publishable.
+        with pytest.raises(InvalidWorkflowInputError):
+            await service.publish(tenant.id, definition_id, version_id, actor_membership_id=actor)
+
+        await service.update_draft(
+            tenant.id,
+            definition_id,
+            version_id,
+            actor_membership_id=actor,
+            graph=_graph(),
+        )
+        published = await service.publish(
+            tenant.id, definition_id, version_id, actor_membership_id=actor
+        )
+        assert published.status == WorkflowVersionStatus.PUBLISHED
 
 
 async def test_unknown_ids_are_not_found(

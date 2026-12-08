@@ -2,9 +2,12 @@
 
 Invariants enforced here, not merely documented:
 
-* a logical workflow and its immutable versions are separate records;
+* a logical workflow and its versions are separate records;
+* a draft version is the editable buffer (OD-23): its graph and checksum may
+  be replaced in place, while a published version never changes again;
 * publishing never mutates an existing published version - edits create a new
-  draft version, so history is append-only;
+  draft version or change the current draft, so published history stays
+  append-only;
 * a published version cannot be published again;
 * rollback only repoints ``active_version_id`` at an earlier *published*
   version; it never rewrites a version row;
@@ -205,6 +208,61 @@ class WorkflowDefinitionService:
                 version_id=version.id,
                 from_version_id=definition.active_version_id,
                 to_version_id=version.id,
+            )
+        )
+        await self._commit()
+        return version
+
+    async def update_draft(
+        self,
+        tenant_id: UUID,
+        workflow_id: UUID,
+        version_id: UUID,
+        *,
+        actor_membership_id: UUID | None,
+        graph: Any,
+    ) -> WorkflowVersion:
+        """Replace the graph of an existing draft version in place (CF-091A).
+
+        This is the editor's save path: one row is the editable buffer until it
+        is published. Only ``draft`` rows are editable; a published row stays
+        immutable here and in the database trigger.
+
+        Concurrency is deliberately last-write-wins, matching the editor's
+        single-writer model. The version row is loaded with ``FOR UPDATE``, so
+        two writers serialise and the later commit keeps its graph. No ETag or
+        optimistic check is added: there is no second writer to detect, and a
+        version token would be protocol we cannot yet justify. Publishing still
+        revalidates the stored graph with ``require_nodes=True``, so an
+        incomplete draft cannot become active.
+        """
+        definition = await self._repository.get_definition(tenant_id, workflow_id, for_update=True)
+        if definition is None:
+            raise WorkflowNotFoundError(workflow_id)
+
+        version = await self._repository.get_version(
+            tenant_id, workflow_id, version_id, for_update=True
+        )
+        if version is None:
+            raise WorkflowVersionNotFoundError(version_id)
+        if version.status != WorkflowVersionStatus.DRAFT:
+            raise PublishedVersionImmutableError(
+                "Only draft versions can be edited; published versions are immutable."
+            )
+
+        # Drafts may be partial (same rule as create_draft); publication is the
+        # point where the graph must be complete and executable.
+        validation = self._validate_graph(graph, require_nodes=False)
+
+        version.graph_json = _graph_copy(graph)
+        version.checksum = validation.checksum
+        await self._repository.add_audit(
+            self._audit(
+                tenant_id,
+                workflow_id,
+                WorkflowDefinitionAuditAction.DRAFT_UPDATED,
+                actor_membership_id=actor_membership_id,
+                version_id=version.id,
             )
         )
         await self._commit()

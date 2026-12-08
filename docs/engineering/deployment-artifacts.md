@@ -72,7 +72,7 @@ start when a required value is missing (`${VAR:?…}`).
 | `WEBHOOK_SECRET_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Required when `AUTH_PROVIDER=workos` |
-| `WORKOS_REDIRECT_URI` | Fill in the pilot host after OD-07 |
+| `WORKOS_REDIRECT_URI` | Must be an absolute `https://` URL; `Settings` rejects an empty or non-https value in staging. Fill in the pilot host after OD-07 |
 | `AUTH_SUCCESS_REDIRECT_URL` | Default `/auth/me` |
 
 `ENVIRONMENT` is fixed to `staging` in the Compose file and is not an

@@ -27,7 +27,10 @@ async def extract_lead_fields(request: ExtractionRequest) -> ProviderExtractionR
   `timeout_seconds`。`lead_text` 是不可信数据，只传给适配器，绝不进入审计。
 
 本卡只提供 `MockAiGateway`；真实供应商实现需要 OD-16（模型供应商、区域与
-数据处理条款）批准后才能加入。
+数据处理条款）批准后才能加入。OD-16 已于 2026-12-09 批准为 Azure OpenAI、
+Sweden Central，且部署类型必须是 `DataZoneStandard` 或 `Standard`——不得使用
+`GlobalStandard`，否则数据可能在任何 Azure 区域处理，与 OD-06 冲突。见
+[DECISION-20261209-02](../decisions/DECISION-20261209-02-od16a-azure-openai.md)。
 
 ## Structured output schema
 

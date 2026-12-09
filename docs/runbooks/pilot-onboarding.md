@@ -594,11 +594,21 @@ which deletes data. The `lead:delete` permission exists in the role model but no
 route uses it.
 
 OD-05 decided the retention periods and the deletion mechanism on 2026-12-09
-([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)),
-but **the mechanism is not implemented yet**: there is no `deleted_at` column,
-no purge job and no request workflow. Until those land, a subject-access or
-erasure request must be handled by an operator with database access, under
-counsel's direction:
+([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)).
+Two of its three layers exist:
+
+- `lead`, `contact` and `lead_extraction_result` have a `deleted_at` column, and
+  the read paths filter on it (OD-05a).
+- `python -m apps.worker.main purge --dry-run | --apply` physically deletes rows
+  whose `deleted_at` is older than `--grace-days` (default 30), plus evidence
+  older than `--evidence-years` (default 5) and outbox rows older than
+  `--outbox-days` (default 30). It writes an audit row per batch
+  (OD-05b).
+
+**But nothing sets `deleted_at` yet**, so `--apply` deletes nothing in a normal
+deployment, and there is no request workflow. OD-05d is the missing producer.
+Until it lands, a subject-access or erasure request must be handled by an
+operator with database access, under counsel's direction:
 
 - **Export** — a full logical backup is the only supported export today. Use the
   backup script from the backup-and-restore runbook
@@ -607,7 +617,10 @@ counsel's direction:
   out a full-database dump.
 - **Deletion** — there is no product feature. A `DELETE` must be written by hand,
   scoped by `tenant_id`, inside a transaction, **after taking a backup**. Some
-  rows are append-only audit records; deleting them may break audit guarantees.
+  rows are append-only audit records and reject `DELETE` at the database level;
+  the purge command is the only supported way to remove them, and it should not
+  be pointed at a live tenant by hand. Prefer setting `deleted_at` and letting a
+  future OD-05d job do the rest.
 
 Treat both as manual, risky operations, not as an onboarding step. The decided
 periods are what the system *will* enforce once the mechanism exists; they are
@@ -646,8 +659,10 @@ runbook.
    **Impact:** no outbound email can leave the system, and the email connection
    test cannot turn green.
 4. **There is no data export or deletion API.** Only a full `pg_dump` or manual
-   SQL is possible, and the formal procedure waits on OD-05. **Impact:** privacy
-   requests need an operator with database access; no self-service exists.
+   SQL is possible; the soft-delete columns and the purge command exist, but no
+   job sets `deleted_at` and there is no request workflow (OD-05c/OD-05d).
+   **Impact:** privacy requests need an operator with database access; no
+   self-service exists.
 5. **There is no tenant or member management API.** Provisioning, invitations
    and removal are direct SQL (section 2). **Impact:** onboarding a second
    person is a database change, not a product action.

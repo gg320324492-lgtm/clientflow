@@ -108,6 +108,16 @@ class HumanReviewConfig(NodeConfig):
 
 
 class HumanReviewOutput(NodeOutput):
+    """Output of a step that stopped for a human decision.
+
+    There is no separate review-task table. The parked step *is* the review
+    task: it holds the ``needs_review`` state and every decision is appended
+    to ``workflow_step_review`` for that step. ``review_task_id`` therefore
+    carries the step's id, and ``disposition`` starts as ``pending`` and is
+    rewritten to ``approved``/``rejected`` when the review is resolved
+    (CF-136).
+    """
+
     review_task_id: UUID
     disposition: Literal["pending", "approved", "rejected"] = "pending"
 

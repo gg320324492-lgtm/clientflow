@@ -1,19 +1,19 @@
 """Node executor protocol and the registry of implemented nodes (CF-128).
 
 The typed node registry (CF-043) declares *what* a node is; this module
-declares *how* a node runs once a ``workflow_step.execute`` job fires.  Only
-the four side-effect-free nodes are implemented in this card:
+declares *how* a node runs once a ``workflow_step.execute`` job fires.  Five
+side-effect-free nodes are implemented:
 
 * ``Validate`` -- checks required fields in the assembled input;
 * ``Normalize`` -- canonicalises email/phone values;
 * ``StopCondition`` -- emits a terminal output and names the run state;
-* ``WaitUntil`` -- computes a durable due time (never sleeps in-process).
+* ``WaitUntil`` -- computes a durable due time (never sleeps in-process);
+* ``HumanReview`` -- parks the step for a human instead of guessing (CF-136).
 
-Every other approved node (``ResolveContact``, ``Qualify``, ``HumanReview``,
-``CRMUpsert``, ``SendEmail``) deliberately has **no** executor here.  The
-worker must fail such a step permanently with
-``node_executor_not_implemented``; it must never record a success for work
-that did not happen.
+Every other approved node (``ResolveContact``, ``Qualify``, ``CRMUpsert``,
+``SendEmail``) deliberately has **no** executor here.  The worker must fail
+such a step permanently with ``node_executor_not_implemented``; it must never
+record a success for work that did not happen.
 
 Nothing in this module calls a provider, sends email, invokes AI, reads a
 credential or performs an external side effect.
@@ -33,6 +33,8 @@ from pydantic import BaseModel
 
 from backend.workflows.nodes.registry import NodeKind
 from backend.workflows.nodes.schemas import (
+    HumanReviewConfig,
+    HumanReviewOutput,
     NormalizeConfig,
     NormalizeOutput,
     StopConditionConfig,
@@ -127,6 +129,22 @@ class NodeExecutionResult:
     def permanent(cls, error_code: str, output: BaseModel | None = None) -> NodeExecutionResult:
         return cls(NodeExecutionOutcome.PERMANENTLY_FAILED, output=output, error_code=error_code)
 
+    @classmethod
+    def needs_review(
+        cls,
+        output: BaseModel,
+        *,
+        error_code: str | None = None,
+    ) -> NodeExecutionResult:
+        """Park the step for a human; the worker closes it as ``needs_review``.
+
+        Waiting for a person is not an error, so ``error_code`` defaults to
+        ``None``. This is not a failure the runtime may retry: no automatic
+        attempt follows. A review decision resolves the step into
+        ``succeeded`` or ``permanently_failed`` (CF-134, CF-136).
+        """
+        return cls(NodeExecutionOutcome.NEEDS_REVIEW, output=output, error_code=error_code)
+
 
 class NodeExecutor(Protocol):
     """One implementation per node type."""
@@ -214,6 +232,25 @@ class StopConditionExecutor:
         )
 
 
+class HumanReviewExecutor:
+    """Stop the run and wait for a person; never guess a decision.
+
+    The parked step *is* the review task: it holds the ``needs_review`` state
+    and every decision lands in ``workflow_step_review``. ``review_task_id``
+    therefore carries the step id (see ``HumanReviewOutput``).
+    """
+
+    node_type = NodeKind.HUMAN_REVIEW.value
+
+    async def execute(self, context: NodeExecutionContext) -> NodeExecutionResult:
+        # Validate the published config so a malformed graph cannot park a
+        # step with a reason nobody wrote. The reason/priority are advisory
+        # metadata; the step itself is the durable review task.
+        _as_config(context.config, HumanReviewConfig)
+        output = HumanReviewOutput(review_task_id=context.step.id, disposition="pending")
+        return NodeExecutionResult.needs_review(output)
+
+
 class WaitUntilExecutor:
     """Compute a durable due time; never sleep in-process."""
 
@@ -233,13 +270,14 @@ class WaitUntilExecutor:
 
 
 def build_default_registry(*, clock: Clock | None = None) -> ExecutorRegistry:
-    """Register exactly the four side-effect-free nodes implemented by CF-128."""
+    """Register every side-effect-free node the runtime implements."""
     return (
         ExecutorRegistry()
         .register(ValidateExecutor())
         .register(NormalizeExecutor())
         .register(StopConditionExecutor())
         .register(WaitUntilExecutor(clock))
+        .register(HumanReviewExecutor())
     )
 
 

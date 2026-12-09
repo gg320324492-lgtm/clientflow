@@ -1,0 +1,453 @@
+"""Retention scheduler integration tests (OD-05e).
+
+These tests run against the throw-away schema from ``auth_session_factory`` and
+use ``TenantDataFactory`` for tenant rows. The clock is injected; nothing
+sleeps.
+
+They prove the four properties the card asks for:
+
+* a due schedule really runs ``soft-delete --apply`` / ``purge --apply`` and
+  advances its next due instant;
+* a failure is recorded as ``failed`` with its partial row count and never
+  overwrites the previous successful run;
+* two scheduler instances cannot run the same task at the same time (the
+  PostgreSQL advisory lock makes the second tick a no-op);
+* a dry run still writes neither batch audit rows nor run-level records.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+import backend.communication.models  # noqa: F401  (registers evidence tables)
+import backend.identity.models  # noqa: F401  (registers tenant, membership)
+import backend.leads.contacts.models  # noqa: F401  (registers contact)
+import backend.leads.domain.models  # noqa: F401  (registers lead, activity)
+import backend.leads.intake.models  # noqa: F401  (registers webhook_endpoint)
+import backend.leads.intake.outbox  # noqa: F401  (registers outbox_event)
+import backend.leads.qualification.models  # noqa: F401  (registers extraction)
+import backend.maintenance.models  # noqa: F401  (registers retention tables)
+from apps.scheduler import main as scheduler_main
+from apps.scheduler.maintenance import MaintenanceScheduler, failed_outcomes
+from apps.worker.purge import run_purge
+from apps.worker.soft_delete import run_soft_delete
+from backend.communication.models import APPEND_ONLY_TRIGGER_SQL
+from backend.leads.contacts.models import Contact
+from backend.leads.domain.models import Lead
+from backend.maintenance.models import (
+    RetentionMaintenanceRun,
+    RetentionMaintenanceSchedule,
+    RetentionPurgeAudit,
+    RetentionSoftDeleteAudit,
+)
+from tests.fixtures.tenants import TenantDataFactory
+
+pytestmark = pytest.mark.integration
+
+NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+AGED = NOW - timedelta(days=800)
+RECENT = NOW - timedelta(days=100)
+DAY = 86400
+
+
+async def _install_append_only_triggers(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Install the communication triggers the purge command expects.
+
+    ``auth_session_factory`` creates tables from metadata, which does not run
+    the trigger migration. The purge disables these exact triggers, so without
+    them every purge would fail (as it should in a real deployment missing the
+    migration). The dedicated purge suite installs them the same way.
+    """
+    engine = session_factory.kw["bind"]
+    async with engine.begin() as connection:  # type: ignore[union-attr]
+        for statement in APPEND_ONLY_TRIGGER_SQL:
+            await connection.execute(text(statement))
+
+
+async def _seed_schedule(
+    session_factory: async_sessionmaker[AsyncSession],
+    task: str,
+    *,
+    next_run_at: datetime,
+    interval_seconds: int = DAY,
+    enabled: bool = True,
+) -> None:
+    async with session_factory() as session:
+        session.add(
+            RetentionMaintenanceSchedule(
+                task=task,
+                interval_seconds=interval_seconds,
+                enabled=enabled,
+                next_run_at=next_run_at,
+                updated_at=NOW,
+            )
+        )
+        await session.commit()
+
+
+async def _seed_contact(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    *,
+    created_at: datetime,
+    deleted_at: datetime | None = None,
+) -> UUID:
+    contact = Contact(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        display_name="Synthetic Contact",
+        created_at=created_at,
+        deleted_at=deleted_at,
+    )
+    async with session_factory() as session:
+        session.add(contact)
+        await session.commit()
+    return contact.id
+
+
+async def _seed_lead(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    contact_id: UUID,
+    *,
+    created_at: datetime,
+    deleted_at: datetime | None = None,
+) -> UUID:
+    lead = Lead(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        contact_id=contact_id,
+        source="synthetic",
+        created_at=created_at,
+        deleted_at=deleted_at,
+    )
+    async with session_factory() as session:
+        session.add(lead)
+        await session.commit()
+    return lead.id
+
+
+async def _schedule(
+    session_factory: async_sessionmaker[AsyncSession], task: str
+) -> RetentionMaintenanceSchedule:
+    async with session_factory() as session:
+        schedule = await session.get(RetentionMaintenanceSchedule, task)
+        assert schedule is not None
+        return schedule
+
+
+async def _runs(
+    session_factory: async_sessionmaker[AsyncSession], task: str
+) -> list[RetentionMaintenanceRun]:
+    async with session_factory() as session:
+        return list(
+            (
+                await session.scalars(
+                    select(RetentionMaintenanceRun)
+                    .where(RetentionMaintenanceRun.task == task)
+                    .order_by(RetentionMaintenanceRun.started_at)
+                )
+            ).all()
+        )
+
+
+async def _count(session_factory: async_sessionmaker[AsyncSession], model: type[Any]) -> int:
+    async with session_factory() as session:
+        value = await session.scalar(select(func.count()).select_from(model))
+    return int(value or 0)
+
+
+async def test_due_soft_delete_runs_and_advances_schedule(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    aged_contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=AGED)
+    recent_contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=RECENT)
+    aged_lead = await _seed_lead(auth_session_factory, tenant.id, aged_contact_id, created_at=AGED)
+    recent_lead = await _seed_lead(
+        auth_session_factory, tenant.id, recent_contact_id, created_at=RECENT
+    )
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    assert [outcome.status for outcome in outcomes] == ["succeeded"], [
+        o.to_dict() for o in outcomes
+    ]
+    assert outcomes[0].task == "soft_delete"
+    assert outcomes[0].rows_processed == 2  # lead + contact
+
+    async with auth_session_factory() as session:
+        aged = await session.get(Lead, aged_lead)
+        recent = await session.get(Lead, recent_lead)
+        contact = await session.get(Contact, aged_contact_id)
+    assert aged is not None and aged.deleted_at is not None
+    assert recent is not None and recent.deleted_at is None
+    assert contact is not None and contact.deleted_at is not None
+
+    schedule = await _schedule(auth_session_factory, "soft_delete")
+    assert schedule.next_run_at == NOW + timedelta(seconds=DAY)
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert len(runs) == 1
+    assert runs[0].status == "succeeded"
+    assert runs[0].finished_at is not None
+    assert runs[0].triggered_by == "schedule"
+
+    # The same clock is no longer due, so a second tick does nothing.
+    assert await MaintenanceScheduler(auth_session_factory).run_due(now=NOW) == []
+
+
+async def test_not_due_and_disabled_tasks_do_not_run(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW + timedelta(hours=1))
+    await _seed_schedule(auth_session_factory, "purge", next_run_at=NOW, enabled=False)
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    assert outcomes == []
+    assert await _count(auth_session_factory, RetentionMaintenanceRun) == 0
+
+
+async def test_due_purge_removes_rows_past_grace(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=AGED)
+    eligible = await _seed_lead(
+        auth_session_factory,
+        tenant.id,
+        contact_id,
+        created_at=AGED,
+        deleted_at=NOW - timedelta(days=31),
+    )
+    inside_grace = await _seed_lead(
+        auth_session_factory,
+        tenant.id,
+        contact_id,
+        created_at=AGED,
+        deleted_at=NOW - timedelta(days=10),
+    )
+    await _seed_schedule(auth_session_factory, "purge", next_run_at=NOW)
+    await _install_append_only_triggers(auth_session_factory)
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    assert [outcome.status for outcome in outcomes] == ["succeeded"], [
+        o.to_dict() for o in outcomes
+    ]
+    assert outcomes[0].rows_processed == 1
+    async with auth_session_factory() as session:
+        assert await session.get(Lead, eligible) is None
+        assert await session.get(Lead, inside_grace) is not None
+    runs = await _runs(auth_session_factory, "purge")
+    assert len(runs) == 1
+    assert runs[0].status == "succeeded"
+
+
+async def test_failure_is_recorded_with_partial_rows(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+
+    async def failing_run(
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        apply: bool,
+        policy: Any,
+        now: datetime,
+        run_id: UUID,
+    ) -> Any:
+        # Simulate one committed batch before the failure. The scheduler must
+        # report that partial progress, not zero and not the previous run.
+        async with session_factory() as session:
+            session.add(
+                RetentionSoftDeleteAudit(
+                    soft_delete_run_id=run_id,
+                    tenant_id=tenant.id,
+                    table_name="lead",
+                    batch_index=0,
+                    rows_marked=7,
+                    cutoff=now - timedelta(days=730),
+                    run_at=now,
+                )
+            )
+            await session.commit()
+        raise RuntimeError("synthetic retention failure")
+
+    monkeypatch.setattr("apps.scheduler.maintenance.run_soft_delete", failing_run)
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    assert [outcome.status for outcome in outcomes] == ["failed"]
+    assert outcomes[0].rows_processed == 7
+    assert "synthetic retention failure" in (outcomes[0].error or "")
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert len(runs) == 1
+    assert runs[0].status == "failed"
+    assert runs[0].rows_processed == 7
+    assert runs[0].finished_at is not None
+    assert "synthetic retention failure" in (runs[0].error or "")
+
+    # A failed attempt still advances the clock, so the scheduler does not
+    # retry every tick and hammer the database.
+    schedule = await _schedule(auth_session_factory, "soft_delete")
+    assert schedule.next_run_at == NOW + timedelta(seconds=DAY)
+
+
+async def test_failure_does_not_borrow_previous_success(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=AGED)
+    await _seed_lead(auth_session_factory, tenant.id, contact_id, created_at=AGED)
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+
+    first = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+    assert [outcome.status for outcome in first] == ["succeeded"]
+
+    async def failing_run(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("second run failed")
+
+    monkeypatch.setattr("apps.scheduler.maintenance.run_soft_delete", failing_run)
+    second = await MaintenanceScheduler(auth_session_factory).run_due(
+        now=NOW + timedelta(seconds=DAY)
+    )
+    assert [outcome.status for outcome in second] == ["failed"]
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert [(run.status, run.error is None) for run in runs] == [
+        ("succeeded", True),
+        ("failed", False),
+    ]
+
+
+async def test_concurrent_scheduler_skips_locked_task(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two schedulers racing for one task: exactly one executes it."""
+
+    class FakeReport:
+        total_rows = 0
+
+        def to_dict(self) -> dict[str, Any]:
+            return {}
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def slow_run(*args: Any, **kwargs: Any) -> FakeReport:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return FakeReport()
+
+    monkeypatch.setattr("apps.scheduler.maintenance.run_soft_delete", slow_run)
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+
+    first_task = asyncio.create_task(MaintenanceScheduler(auth_session_factory).run_due(now=NOW))
+    await asyncio.wait_for(started.wait(), timeout=5)
+
+    # ``release`` must be set even when the assertion fails or the second
+    # scheduler never returns: without the lock, the second tick enters
+    # ``slow_run`` and would otherwise hang the whole test session.
+    try:
+        second = await asyncio.wait_for(
+            MaintenanceScheduler(auth_session_factory).run_due(now=NOW), timeout=5
+        )
+        assert [outcome.status for outcome in second] == ["skipped_locked"]
+    finally:
+        release.set()
+
+    first = await asyncio.wait_for(first_task, timeout=5)
+    assert [outcome.status for outcome in first] == ["succeeded"]
+    assert calls == 1
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert len(runs) == 1
+    assert runs[0].status == "succeeded"
+
+
+async def test_dry_run_writes_no_run_or_audit_rows(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=AGED)
+    await _seed_lead(auth_session_factory, tenant.id, contact_id, created_at=AGED)
+
+    await run_soft_delete(auth_session_factory, apply=False, now=NOW)
+    await run_purge(auth_session_factory, apply=False, now=NOW)
+
+    assert await _count(auth_session_factory, RetentionSoftDeleteAudit) == 0
+    assert await _count(auth_session_factory, RetentionPurgeAudit) == 0
+    assert await _count(auth_session_factory, RetentionMaintenanceRun) == 0
+    async with auth_session_factory() as session:
+        lead = await session.scalar(select(Lead))
+    assert lead is not None and lead.deleted_at is None
+
+
+async def test_failed_outcomes_are_the_exit_signal() -> None:
+    outcomes = [
+        SimpleNamespace(status="succeeded"),
+        SimpleNamespace(status="failed"),
+        SimpleNamespace(status="skipped_locked"),
+    ]
+    # ``failed_outcomes`` takes MaintenanceOutcome instances; the status is the
+    # only field it reads, so a lightweight stand-in keeps this unit-level.
+    assert [outcome.status for outcome in failed_outcomes(outcomes)] == ["failed"]  # type: ignore[arg-type]
+
+
+async def test_run_once_exit_code_reflects_maintenance_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeEngine:
+        async def dispose(self) -> None:
+            return None
+
+    class FakeScheduler:
+        pass
+
+    monkeypatch.setattr(scheduler_main, "Settings", lambda: SimpleNamespace(database_url="x"))
+    monkeypatch.setattr(scheduler_main, "create_database_engine", lambda url: FakeEngine())
+    monkeypatch.setattr(scheduler_main, "create_session_factory", lambda engine: object())
+    monkeypatch.setattr(
+        scheduler_main,
+        "build_scheduler",
+        lambda session_factory: (FakeScheduler(), FakeScheduler(), FakeScheduler()),
+    )
+
+    async def failed_tick(*args: Any) -> tuple[dict[str, object], list[Any]]:
+        return {}, [SimpleNamespace(status="failed")]
+
+    monkeypatch.setattr(scheduler_main, "_tick", failed_tick)
+    args = SimpleNamespace(forever=False, interval_seconds=0)
+    assert await scheduler_main._run(args) == 1
+
+    async def healthy_tick(*args: Any) -> tuple[dict[str, object], list[Any]]:
+        return {}, [SimpleNamespace(status="succeeded")]
+
+    monkeypatch.setattr(scheduler_main, "_tick", healthy_tick)
+    assert await scheduler_main._run(args) == 0

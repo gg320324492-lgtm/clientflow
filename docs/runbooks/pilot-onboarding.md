@@ -611,14 +611,64 @@ All three of its layers now exist:
   `--outbox-days` (default 30). It writes an audit row per batch
   (OD-05b).
 
-**But nothing runs either command on a schedule.** The staging Compose worker
-runs `apps.worker.main --forever`, which only materialises workflow work; both
-retention commands are operator-invoked CLIs. There is no cron, systemd timer or
-scheduled job that calls them, so on a fresh deployment retention removes
-nothing until an operator runs `soft-delete --apply` and then, at least a grace
-period later, `purge --apply`. There is also no request workflow (OD-05c), so a
-subject-access or erasure request must still be handled by an operator with
-database access, under counsel's direction:
+OD-05e makes both commands run automatically. The staging Compose `scheduler`
+service (`python -m apps.scheduler.main --forever --interval-seconds 30`) now
+dispatches them on every tick alongside workflow scheduling:
+
+- `retention_maintenance_schedule` holds one row per task
+  (`soft_delete`, `purge`) with `interval_seconds`, `enabled` and
+  `next_run_at`. The migration seeds both at **daily** (`86400` seconds) with
+  `next_run_at = now()`, so the first tick after a fresh deployment runs them.
+  This row is the cadence configuration: change `interval_seconds`, set
+  `enabled = false` to pause, or push `next_run_at` forward. No redeploy needed.
+- Each attempt writes a `retention_maintenance_run` row before work starts:
+  `status` (`running` → `succeeded` / `failed`), `started_at`,
+  `finished_at`, `rows_processed`, `error`, and a JSON `detail` with per-table
+  counts. The run id is the same id used by the batch audit tables, so one
+  query joins the run-level outcome to the row-level audit trail.
+- The scheduler takes a PostgreSQL session advisory lock per task. Two
+  scheduler instances can never mark or purge the same data at once; the loser
+  records no run and returns `skipped_locked`. If a process is killed mid-run,
+  the connection closes and the lock releases, but the row stays `running` —
+  that is the signal to investigate (see below).
+- A failed attempt is **not** retried every tick: `next_run_at` advances by the
+  configured interval on failure too, so one broken command cannot hammer the
+  database. The failure is visible in the run row and in the scheduler output.
+
+**How to detect a failed run.** Do not rely on the scheduler still being alive.
+Check the run table (the daily cadence means a row should appear at least once
+per interval):
+
+```sql
+SELECT task, status, started_at, finished_at, rows_processed, error
+FROM retention_maintenance_run
+ORDER BY started_at DESC
+LIMIT 10;
+
+-- Failed runs in the last 7 days:
+SELECT task, started_at, error
+FROM retention_maintenance_run
+WHERE status = 'failed' AND started_at > now() - interval '7 days'
+ORDER BY started_at DESC;
+
+-- Stuck runs (process killed mid-run): status 'running' for too long.
+SELECT task, started_at
+FROM retention_maintenance_run
+WHERE status = 'running' AND started_at < now() - interval '6 hours';
+```
+
+Also probe the one-shot path, which exits non-zero when a due task failed:
+
+```
+python -m apps.scheduler.main run-once
+```
+
+and watch the `scheduler` container log: each tick prints one JSON line
+containing `"maintenance"` with the same status and error string.
+
+There is still no request workflow (OD-05c), so a subject-access or erasure
+request must be handled by an operator with database access, under counsel's
+direction:
 
 - **Export** — a full logical backup is the only supported export today. Use the
   backup script from the backup-and-restore runbook
@@ -632,11 +682,10 @@ database access, under counsel's direction:
   be pointed at a live tenant by hand. Prefer setting `deleted_at` and letting
   `soft-delete --apply` and `purge --apply` do the rest.
 
-Treat both as manual, risky operations, not as an onboarding step. The decided
-periods are what the mechanism enforces when an operator runs the two commands;
-nothing schedules them, so they are not a promise you can make today, and the
-periods themselves still await counsel review. Do not promise a customer a
-deletion SLA.
+Automatic retention is now scheduled, but the DSR paths above remain manual,
+risky operations — not an onboarding step. The decided periods are what the
+mechanism enforces on its cadence, and the periods themselves still await
+counsel review. Do not promise a customer a deletion SLA.
 
 ## 10. Known limitations
 
@@ -670,8 +719,9 @@ runbook.
    **Impact:** no outbound email can leave the system, and the email connection
    test cannot turn green.
 4. **There is no data export or deletion API.** Only a full `pg_dump` or manual
-   SQL is possible; the retention mechanism (`soft-delete` then `purge`) exists
-   but nothing schedules it, and there is no request workflow (OD-05c).
+   SQL is possible for an export; the retention mechanism (`soft-delete` then
+   `purge`) runs on its schedule (OD-05e), but there is no request workflow
+   (OD-05c).
    **Impact:** privacy requests need an operator with database access; no
    self-service exists.
 5. **There is no tenant or member management API.** Provisioning, invitations

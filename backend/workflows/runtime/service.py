@@ -23,6 +23,7 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -43,12 +44,13 @@ from backend.workflows.runtime.errors import (
     WorkflowStepRunNotFoundError,
     WorkflowVersionNotRunnableError,
 )
-from backend.workflows.runtime.materialise import materialise_graph
+from backend.workflows.runtime.materialise import MaterialisedGraph, materialise_graph
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
+    WorkflowStepDependency,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -88,6 +90,35 @@ _FINISHABLE_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
         WorkflowStepRunState.CANCELLED,
     }
 )
+
+#: A predecessor in either state satisfies a dependency (CF-133).
+SATISFIED_PREDECESSOR_STATES: frozenset[WorkflowStepRunState] = frozenset(
+    {WorkflowStepRunState.SUCCEEDED, WorkflowStepRunState.SKIPPED}
+)
+
+#: Run states in which a step job may execute. ``queued`` is tolerated because
+#: the dispatch job and a step job can be claimed in either order; the step is
+#: still gated on its dependencies and the run never being terminal.
+EXECUTABLE_RUN_STATES: frozenset[WorkflowRunState] = frozenset(
+    {WorkflowRunState.QUEUED, WorkflowRunState.RUNNING}
+)
+
+#: Stable reason codes for a step closed because its graph branch stopped.
+SKIP_REASON_PREDECESSOR_FAILED = "predecessor_failed"
+SKIP_REASON_PREDECESSOR_CANCELLED = "predecessor_cancelled"
+#: Stable reason code for a pending step closed when its run became terminal.
+REASON_RUN_TERMINAL = "run_terminal"
+
+
+class StepStartState(StrEnum):
+    """Why a ``workflow_step.execute`` claim may or may not run (CF-133)."""
+
+    STARTABLE = "startable"
+    STEP_MISSING = "step_missing"
+    STEP_NOT_STARTABLE = "step_not_startable"
+    RUN_NOT_EXECUTABLE = "run_not_executable"
+    DEPENDENCIES_PENDING = "dependencies_pending"
+    SKIPPED = "skipped"
 
 
 def _utc_now() -> datetime:
@@ -330,7 +361,9 @@ class WorkflowRuntimeService:
 
         # Validate and order the graph before anything is persisted. A failure
         # here means no run and no step exists afterwards.
-        materialised = materialise_graph(version.graph_json) if materialise_steps else []
+        materialised: MaterialisedGraph | None = (
+            materialise_graph(version.graph_json) if materialise_steps else None
+        )
 
         normalized_correlation = _normalize_identifier(correlation_id, "correlation_id")
         if normalized_correlation is None:
@@ -357,10 +390,16 @@ class WorkflowRuntimeService:
         await self._repository.add_run(run)
         if materialised:
             now = self._clock()
-            for index, item in enumerate(materialised):
+            # Step ids are assigned here (not at flush) so the graph edges can
+            # be written as dependency rows in the same transaction (CF-133).
+            step_ids: dict[str, UUID] = {}
+            for index, item in enumerate(materialised.steps):
                 trigger_done = item.is_trigger
+                step_id = uuid4()
+                step_ids[item.node_id] = step_id
                 await self._repository.add_step(
                     WorkflowStepRun(
+                        id=step_id,
                         tenant_id=tenant_id,
                         run_id=run.id,
                         node_id=item.node_id,
@@ -376,6 +415,19 @@ class WorkflowRuntimeService:
                         # ``list_steps`` orders by ``created_at``; staggering by
                         # a microsecond preserves the topological order.
                         created_at=now + timedelta(microseconds=index),
+                    )
+                )
+            # The dependency rows reference step ids by foreign key; flush the
+            # step inserts first so the constraint sees them in this
+            # transaction (CF-133).
+            await self._repository.flush()
+            for step_node, depends_on_node in materialised.edges:
+                await self._repository.add_step_dependency(
+                    WorkflowStepDependency(
+                        tenant_id=tenant_id,
+                        run_id=run.id,
+                        step_id=step_ids[step_node],
+                        depends_on_step_id=step_ids[depends_on_node],
                     )
                 )
         if commit:
@@ -405,7 +457,10 @@ class WorkflowRuntimeService:
         run = await self._repository.get_run(tenant_id, run_id, for_update=True)
         if run is None:
             raise WorkflowRunNotFoundError(run_id)
-        self._apply_run_transition(run, target, self._clock())
+        now = self._clock()
+        self._apply_run_transition(run, target, now)
+        if target in TERMINAL_RUN_STATES:
+            await self._close_pending_steps_locked(tenant_id, run, now)
         if target is RUN_RUNNING and settle:
             await self._settle_locked_run(tenant_id, run)
         await self._repository.commit()
@@ -450,7 +505,157 @@ class WorkflowRuntimeService:
         target = _successor_run_state(step.state for step in steps)
         if target is None or target is run.state:
             return
-        self._apply_run_transition(run, target, self._clock())
+        now = self._clock()
+        self._apply_run_transition(run, target, now)
+        await self._close_pending_steps_locked(tenant_id, run, now)
+
+    async def _close_pending_steps_locked(
+        self,
+        tenant_id: UUID,
+        run: WorkflowRun,
+        now: datetime,
+    ) -> None:
+        """Close a terminal run's leftover ``pending`` steps (CF-133).
+
+        A run can only become terminal with pending steps left when a node
+        names the run's terminal state directly (a ``StopCondition``) or when
+        cancellation closes the run. Without this, those steps stayed pending
+        and the scheduler kept enqueuing them after the run had finished.
+        """
+        if run.state not in TERMINAL_RUN_STATES:  # pragma: no cover - caller-guarded
+            return
+        for step in await self._repository.list_steps(tenant_id, run.id):
+            if step.state is not WorkflowStepRunState.PENDING:
+                continue
+            step.state = WorkflowStepRunState.CANCELLED
+            step.finished_at = now
+            step.error_code = REASON_RUN_TERMINAL
+
+    async def _skip_descendants_locked(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        origin_node_id: str,
+        reason_code: str,
+        now: datetime,
+    ) -> None:
+        """Skip every pending descendant of a failed/cancelled step (CF-133).
+
+        The whole branch is cut, not only the direct successors: a skipped
+        step is a satisfied predecessor, so stopping at one level would let
+        the next node start on a branch that never really ran.
+        """
+        steps = await self._repository.list_steps(tenant_id, run_id)
+        by_id = {step.id: step for step in steps}
+        children: dict[UUID, list[UUID]] = {}
+        for dependency in await self._repository.list_step_dependencies(tenant_id, run_id):
+            children.setdefault(dependency.depends_on_step_id, []).append(dependency.step_id)
+
+        origin = [step.id for step in steps if step.node_id == origin_node_id]
+        queue = list(origin)
+        seen: set[UUID] = set()
+        while queue:
+            parent_id = queue.pop()
+            for child_id in children.get(parent_id, ()):
+                if child_id in seen:
+                    continue
+                seen.add(child_id)
+                child = by_id.get(child_id)
+                if child is None:  # pragma: no cover - FK-guarded
+                    continue
+                if child.state is WorkflowStepRunState.PENDING:
+                    child.state = WorkflowStepRunState.SKIPPED
+                    child.finished_at = now
+                    child.error_code = reason_code
+                    child.output_summary = {"blocked_by_node_id": origin_node_id}
+                queue.append(child_id)
+
+    async def _predecessor_steps(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+        step_id: UUID,
+    ) -> list[WorkflowStepRun]:
+        """Return every direct predecessor step of ``step_id``."""
+        dependencies = await self._repository.list_step_dependencies(tenant_id, run_id)
+        wanted = {
+            dependency.depends_on_step_id
+            for dependency in dependencies
+            if dependency.step_id == step_id
+        }
+        if not wanted:
+            return []
+        steps = await self._repository.list_steps(tenant_id, run_id)
+        return [step for step in steps if step.id in wanted]
+
+    async def step_start_state(self, tenant_id: UUID, step_run_id: UUID) -> StepStartState:
+        """Decide under lock whether a claimed step may execute (CF-133).
+
+        The scheduler already filters by run state and dependencies, but a job
+        can be claimed long after it was enqueued. This re-check runs in the
+        worker immediately before the attempt opens, so a step whose run has
+        settled or whose branch has failed is never executed.
+
+        Lock order is run -> step on every path (CF-132).
+        """
+        snapshot = await self._repository.get_step(tenant_id, step_run_id)
+        if snapshot is None:
+            return StepStartState.STEP_MISSING
+        run = await self._repository.get_run(tenant_id, snapshot.run_id, for_update=True)
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if run is None or step is None:
+            return StepStartState.STEP_MISSING
+        if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
+            return StepStartState.STEP_NOT_STARTABLE
+        if run.state not in EXECUTABLE_RUN_STATES:
+            return StepStartState.RUN_NOT_EXECUTABLE
+
+        predecessors = await self._predecessor_steps(tenant_id, run.id, step.id)
+        failed = [
+            predecessor
+            for predecessor in predecessors
+            if predecessor.state is WorkflowStepRunState.PERMANENTLY_FAILED
+        ]
+        cancelled = [
+            predecessor
+            for predecessor in predecessors
+            if predecessor.state is WorkflowStepRunState.CANCELLED
+        ]
+        blocker = failed[0] if failed else (cancelled[0] if cancelled else None)
+        if blocker is not None:
+            reason_code = (
+                SKIP_REASON_PREDECESSOR_FAILED if failed else SKIP_REASON_PREDECESSOR_CANCELLED
+            )
+            await self._skip_step_locked(step, blocker.node_id, reason_code, run.id, tenant_id)
+            # Cutting the last live branch can leave every step terminal while
+            # the run still says ``running``. No sweep ever picks such a run up
+            # again (dispatch only looks at ``queued``, step jobs at
+            # ``pending``), so it would leak forever. Settle here, inside the
+            # same transaction as the skip (CF-133 review finding).
+            await self._settle_locked_run(tenant_id, run)
+            await self._repository.commit()
+            return StepStartState.SKIPPED
+        if any(
+            predecessor.state not in SATISFIED_PREDECESSOR_STATES for predecessor in predecessors
+        ):
+            return StepStartState.DEPENDENCIES_PENDING
+        return StepStartState.STARTABLE
+
+    async def _skip_step_locked(
+        self,
+        step: WorkflowStepRun,
+        blocked_by_node_id: str,
+        reason_code: str,
+        run_id: UUID,
+        tenant_id: UUID,
+    ) -> None:
+        """Mark one still-pending step skipped and cut its branch (CF-133)."""
+        now = self._clock()
+        step.state = WorkflowStepRunState.SKIPPED
+        step.finished_at = now
+        step.error_code = reason_code
+        step.output_summary = {"blocked_by_node_id": blocked_by_node_id}
+        await self._skip_descendants_locked(tenant_id, run_id, blocked_by_node_id, reason_code, now)
 
     # -- step creation and transitions ---------------------------------
 
@@ -496,6 +701,7 @@ class WorkflowRuntimeService:
         *,
         error_code: str | None = None,
         output_summary: dict[str, Any] | None = None,
+        propagate_skip: bool = True,
     ) -> WorkflowStepRun:
         """Apply one legal V0.2.1 §6 transition that is not an attempt finish.
 
@@ -526,6 +732,21 @@ class WorkflowRuntimeService:
         normalized_summary = _normalize_summary(output_summary, "output_summary")
         if normalized_summary is not None:
             step.output_summary = normalized_summary
+        if propagate_skip and target in (
+            WorkflowStepRunState.PERMANENTLY_FAILED,
+            WorkflowStepRunState.CANCELLED,
+        ):
+            await self._skip_descendants_locked(
+                tenant_id,
+                step.run_id,
+                step.node_id,
+                (
+                    SKIP_REASON_PREDECESSOR_FAILED
+                    if target is WorkflowStepRunState.PERMANENTLY_FAILED
+                    else SKIP_REASON_PREDECESSOR_CANCELLED
+                ),
+                now,
+            )
         await self._repository.commit()
         return step
 
@@ -648,6 +869,7 @@ class WorkflowRuntimeService:
         external_operation_id: UUID | None = None,
         provider_request_id: str | None = None,
         settle: bool = True,
+        propagate_skip: bool = True,
     ) -> tuple[WorkflowStepAttempt, WorkflowStepRun]:
         """Close the active attempt and apply its step transition once.
 
@@ -665,6 +887,11 @@ class WorkflowRuntimeService:
         the run still claims work remains. ``settle=False`` is for a caller
         that will name the run's terminal state from a ``StopCondition``
         directive immediately after this call.
+
+        A ``permanently_failed`` or ``cancelled`` outcome also skips every
+        pending descendant in the same transaction (CF-133), unless
+        ``propagate_skip`` is false — cancellation closes the whole run, so it
+        must not turn its own steps into ``skipped``.
         """
         if outcome not in _FINISHABLE_STEP_STATES:
             raise InvalidRuntimeInputError(
@@ -725,6 +952,28 @@ class WorkflowRuntimeService:
         step.error_code = (
             normalized_error if outcome is not WorkflowStepRunState.SUCCEEDED else None
         )
+        if (
+            propagate_skip
+            and run is not None
+            and outcome
+            in (
+                WorkflowStepRunState.PERMANENTLY_FAILED,
+                WorkflowStepRunState.CANCELLED,
+            )
+        ):
+            # Cut the failed branch before settlement reads the steps, so its
+            # descendants are ``skipped`` rather than still pending (CF-133).
+            await self._skip_descendants_locked(
+                tenant_id,
+                run.id,
+                step.node_id,
+                (
+                    SKIP_REASON_PREDECESSOR_FAILED
+                    if outcome is WorkflowStepRunState.PERMANENTLY_FAILED
+                    else SKIP_REASON_PREDECESSOR_CANCELLED
+                ),
+                now,
+            )
         if settle and run is not None:
             # Settlement reads this run's steps through the same session; the
             # pending step/attempt updates are flushed before the read, and

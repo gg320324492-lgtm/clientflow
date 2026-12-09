@@ -70,7 +70,7 @@ from backend.workflows.runtime.models import (
     WorkflowStepRunState,
 )
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
-from backend.workflows.runtime.service import WorkflowRuntimeService
+from backend.workflows.runtime.service import StepStartState, WorkflowRuntimeService
 from backend.workflows.runtime.state_machine import (
     ATTEMPT_STARTABLE_STEP_STATES,
     TERMINAL_RUN_STATES,
@@ -218,6 +218,19 @@ class WorkflowStepExecuteHandler:
             # subset of "not startable", so a second terminal check would be
             # dead code that a mutation could delete without any test noticing.
             if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
+                return HandlerResult.succeeded()
+
+            # A job can be claimed long after it was enqueued. Re-check under
+            # lock that the run is still executable and every predecessor is
+            # satisfied; a step of a settled run or of a failed branch must not
+            # run (CF-133).
+            try:
+                start_state = await service.step_start_state(work.tenant_id, step_id)
+            except WorkflowRuntimeError:
+                return HandlerResult.failed("step_transition_rejected")
+            if start_state is not StepStartState.STARTABLE:
+                # Missing, terminal, already skipped or still waiting on an
+                # upstream step: nothing to run and nothing to record.
                 return HandlerResult.succeeded()
 
             try:

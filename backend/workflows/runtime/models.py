@@ -274,6 +274,14 @@ class WorkflowStepRun(Base):
         ),
         # Target for the composite FK from ``workflow_step_attempt``.
         UniqueConstraint("tenant_id", "id", name="uq_workflow_step_run_tenant_id"),
+        # Target for both composite FKs from ``workflow_step_dependency``
+        # (CF-133): a dependency can only join two steps of the same run.
+        UniqueConstraint(
+            "tenant_id",
+            "run_id",
+            "id",
+            name="uq_workflow_step_run_tenant_run_id",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "run_id"],
             ["workflow_run.tenant_id", "workflow_run.id"],
@@ -345,6 +353,57 @@ class WorkflowStepRun(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class WorkflowStepDependency(Base):
+    """One directed edge between two steps of the same run (CF-133).
+
+    The graph's edges are persisted here at materialisation time so the
+    scheduler can decide startability from the database alone. Both foreign
+    keys are composite ``(tenant_id, run_id, step_id)`` references, so a
+    dependency can only ever join two steps of one tenant and one run.
+
+    A row means: ``step_id`` may not start until ``depends_on_step_id`` has
+    reached ``succeeded`` or ``skipped``. The trigger node has no row, and a
+    step may never depend on itself.
+    """
+
+    __tablename__ = "workflow_step_dependency"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id", "step_id"],
+            [
+                "workflow_step_run.tenant_id",
+                "workflow_step_run.run_id",
+                "workflow_step_run.id",
+            ],
+            name="fk_workflow_step_dependency_step",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id", "depends_on_step_id"],
+            [
+                "workflow_step_run.tenant_id",
+                "workflow_step_run.run_id",
+                "workflow_step_run.id",
+            ],
+            name="fk_workflow_step_dependency_depends_on",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("step_id <> depends_on_step_id", name="no_self_dependency"),
+        Index(
+            "ix_workflow_step_dependency_tenant_run",
+            "tenant_id",
+            "run_id",
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), primary_key=True
+    )
+    run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    step_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    depends_on_step_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
 
 class WorkflowStepAttempt(Base):

@@ -195,6 +195,9 @@ class CancellationService:
                 # terminal state (for example permanently_failed) and make the
                 # explicit cancellation illegal (CF-132).
                 settle=False,
+                # Every step of this run is being cancelled individually; the
+                # skip cascade would relabel them ``skipped`` instead (CF-133).
+                propagate_skip=False,
             )
             locked.state = WorkflowStepRunState.CANCELLED
         else:
@@ -203,6 +206,7 @@ class CancellationService:
                 locked.id,
                 WorkflowStepRunState.CANCELLED,
                 error_code="cancelled_by_user",
+                propagate_skip=False,
             )
             locked.state = WorkflowStepRunState.CANCELLED
         return _step_result(locked, previous, cancelled=True, detail=reason)

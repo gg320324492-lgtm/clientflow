@@ -763,6 +763,15 @@ runbook.
    `WaitUntil`. `ResolveContact`, `Qualify`, `HumanReview`, `CRMUpsert` and
    `SendEmail` have no executor and fail permanently with
    `node_executor_not_implemented` rather than being recorded as successful.
+   CF-133 makes the run follow the graph: edges are persisted as
+   `workflow_step_dependency`, a `pending` step is enqueued only while its run
+   is `running` and every predecessor has reached `succeeded`/`skipped`, a
+   failed predecessor skips its whole downstream branch (reason code
+   `predecessor_failed`, with `blocked_by_node_id` in the step's output
+   summary), and a run that becomes terminal cancels whatever is still
+   pending. Previously every pending step of a run was enqueued in one sweep,
+   so a step could run before its predecessor and a finished run could still
+   execute leftover steps.
    CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
    (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
    delivery starts that automation in the *same* transaction as the lead. The

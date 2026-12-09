@@ -595,7 +595,7 @@ route uses it.
 
 OD-05 decided the retention periods and the deletion mechanism on 2026-12-09
 ([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)).
-All three of its layers now exist:
+All of its layers now exist:
 
 - `lead`, `contact` and `lead_extraction_result` have a `deleted_at` column, and
   the read paths filter on it (OD-05a).

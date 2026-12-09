@@ -70,6 +70,12 @@ class LeadExtractionResult(Base):
             "lead_id",
             "version",
         ),
+        # OD-05 soft deletes: only purged rows are indexed.
+        Index(
+            "ix_lead_extraction_result_deleted_at",
+            "deleted_at",
+            postgresql_where=text("deleted_at IS NOT NULL"),
+        ),
         CheckConstraint("version > 0", name="version_positive"),
         CheckConstraint("schema_version <> ''", name="schema_version_present"),
         CheckConstraint("prompt_version <> ''", name="prompt_version_present"),
@@ -105,3 +111,6 @@ class LeadExtractionResult(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # OD-05: ``NULL`` means the extraction trace is live. It shares the lead's
+    # retention clock and is hidden independently of the lead row.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

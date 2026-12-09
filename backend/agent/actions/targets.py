@@ -85,6 +85,7 @@ class SqlActionTargetRepository:
                 select(Lead.id, Lead.source, Lead.assigned_membership_id).where(
                     Lead.tenant_id == tenant_id,
                     Lead.id == lead_id,
+                    Lead.deleted_at.is_(None),
                 )
             )
         ).first()

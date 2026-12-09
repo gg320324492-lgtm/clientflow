@@ -51,6 +51,12 @@ class Contact(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_contact_tenant_id_id"),
         Index("ix_contact_tenant_created_at", "tenant_id", "created_at"),
+        # OD-05 soft deletes: only purged rows are indexed.
+        Index(
+            "ix_contact_deleted_at",
+            "deleted_at",
+            postgresql_where=text("deleted_at IS NOT NULL"),
+        ),
         CheckConstraint("display_name <> ''", name="display_name_present"),
     )
 
@@ -74,6 +80,9 @@ class Contact(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+    # OD-05: ``NULL`` means the contact is live. Deactivating a contact also
+    # hides every lead that belongs to it (see the inbox read path).
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ContactIdentifier(Base):

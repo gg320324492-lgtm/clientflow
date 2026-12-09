@@ -83,6 +83,7 @@ class SqlLeadExtractionResultRepository:
             .where(
                 LeadExtractionResult.tenant_id == tenant_id,
                 LeadExtractionResult.lead_id == lead_id,
+                LeadExtractionResult.deleted_at.is_(None),
             )
             .order_by(LeadExtractionResult.version.asc())
         )
@@ -94,6 +95,7 @@ class SqlLeadExtractionResultRepository:
             .where(
                 LeadExtractionResult.tenant_id == tenant_id,
                 LeadExtractionResult.lead_id == lead_id,
+                LeadExtractionResult.deleted_at.is_(None),
             )
             .order_by(LeadExtractionResult.version.desc())
             .limit(1)

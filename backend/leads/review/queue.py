@@ -164,7 +164,11 @@ class SqlReviewQueueRepository:
                     LeadExtractionResult.id == decision.extraction_result_id,
                 ),
             )
-            .where(*conditions)
+            .where(
+                *conditions,
+                Lead.deleted_at.is_(None),
+                LeadExtractionResult.deleted_at.is_(None),
+            )
         )
 
     async def fetch_page(

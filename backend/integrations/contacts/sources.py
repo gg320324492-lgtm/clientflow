@@ -61,6 +61,7 @@ class SqlContactSourceRepository:
             select(Contact).where(
                 Contact.tenant_id == tenant_id,
                 Contact.id == contact_id,
+                Contact.deleted_at.is_(None),
             )
         )
         if contact is None:

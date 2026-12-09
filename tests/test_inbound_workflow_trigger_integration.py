@@ -574,7 +574,18 @@ async def test_real_delivery_feeds_trigger_and_validate(
         assert body["input_summary"]["company"] == "Trigger Co"
         steps_response = await client.get(f"/api/v1/runs/{run_id}/steps/{validate.id}")
         assert steps_response.status_code == 200
-        assert steps_response.json()["input_summary"]["email"] == "[redacted]"
+        step_body = steps_response.json()
+        # The worker hands the assembled input to the executor in memory and
+        # never persists it on the step row, so there is nothing to redact
+        # here. Step-level redaction is proved where a step summary really
+        # carries PII: ``test_read_models_redact_pii_but_keep_stored_values``
+        # seeds a ``Normalize`` output and asserts the route masks it.
+        assert step_body["input_summary"] is None
+        assert step_body["output_summary"] == {
+            "accepted": True,
+            "issues": "",
+            "issues_count": 0,
+        }
 
     async with auth_session_factory() as session:
         stored_run = await session.get(WorkflowRun, run_id)

@@ -47,3 +47,42 @@ class RetentionPurgeAudit(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class RetentionSoftDeleteAudit(Base):
+    """One soft-deleted batch from one retention soft-delete run (OD-05d).
+
+    ``python -m apps.worker.main soft-delete`` sets ``deleted_at`` on rows whose
+    ``created_at`` has passed the retention period. This table answers "when did
+    we mark which rows, in which tenant, over what cutoff" without storing any
+    row content. It mirrors :class:`RetentionPurgeAudit` for the layer before
+    the physical purge.
+    """
+
+    __tablename__ = "retention_soft_delete_audit"
+    __table_args__ = (
+        Index("ix_retention_soft_delete_audit_run", "soft_delete_run_id"),
+        Index("ix_retention_soft_delete_audit_tenant", "tenant_id"),
+        CheckConstraint("batch_index >= 0", name="soft_delete_batch_index_non_negative"),
+        CheckConstraint("rows_marked >= 0", name="soft_delete_rows_marked_non_negative"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    soft_delete_run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    table_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    batch_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    rows_marked: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Rows with ``created_at < cutoff`` were eligible. The cutoff is derived
+    # from the run clock minus the retention period, so an investigator can
+    # recompute it from the row alone.
+    cutoff: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

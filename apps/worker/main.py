@@ -4,6 +4,8 @@ Usage::
 
     python -m apps.worker.main run-once --limit 10
     python -m apps.worker.main run-once --worker-id worker-a --limit 5
+    python -m apps.worker.main soft-delete --dry-run
+    python -m apps.worker.main soft-delete --apply
     python -m apps.worker.main purge --dry-run
     python -m apps.worker.main purge --apply
 
@@ -11,9 +13,11 @@ Usage::
 verification offline. ``--forever`` is an explicit opt-in and is intended for a
 deployment process supervisor; this card does not deploy anything.
 
-``purge`` is the OD-05b retention maintenance command. It is deliberately a
-separate CLI command rather than a ``DurableJobType``: the durable job runtime
-exists for workflow work, and maintenance must not be mixed into it.
+``soft-delete`` (OD-05d) marks rows past their retention period with
+``deleted_at``; ``purge`` (OD-05b) physically deletes rows whose grace period
+has passed. Both are deliberately separate CLI commands rather than
+``DurableJobType`` members: the durable job runtime exists for workflow work,
+and maintenance must not be mixed into it.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.api.settings import Settings
 from apps.worker.purge import build_purge_parser, purge_main
+from apps.worker.soft_delete import build_soft_delete_parser, soft_delete_main
 from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
@@ -81,6 +86,8 @@ async def _run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == "soft-delete":
+        return asyncio.run(soft_delete_main(build_soft_delete_parser().parse_args(arguments[1:])))
     if arguments and arguments[0] == "purge":
         return asyncio.run(purge_main(build_purge_parser().parse_args(arguments[1:])))
     parser = argparse.ArgumentParser(prog="clientflow-worker")

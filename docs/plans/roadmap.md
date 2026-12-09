@@ -90,6 +90,7 @@ Worker framework (OD-14) can wait until the M4 spike. Provider vendors (OD-01/OD
 ## 7. Tracking
 
 - Issue index: [`docs/engineering/issue-index.md`](../engineering/issue-index.md)
+- Unblocking checklist: [`docs/engineering/unblocking-checklist.md`](../engineering/unblocking-checklist.md) — what can be practised locally and what a real deployment would add
 - Milestone dependencies: [`docs/engineering/milestone-dependencies.md`](../engineering/milestone-dependencies.md)
 - GitHub milestones mirror M0–M9.
 - A milestone is closed only with evidence in `docs/reviews/` and a recorded owner decision.

@@ -148,7 +148,10 @@ async def test_run_and_step_attempt_history_are_tenant_scoped(
     async with auth_session_factory() as session:
         runtime = _runtime(session)
         stored_run = await runtime.get_run(tenant_a.id, run_id)
-        assert stored_run.state is WorkflowRunState.RUNNING
+        # CF-132: the first attempt's failure settled the run to
+        # ``retryable_failed``. A step-level retry does not re-queue the run
+        # (only the retry flow does), so the run stays there.
+        assert stored_run.state is WorkflowRunState.RETRYABLE_FAILED
         steps = await runtime.list_steps(tenant_a.id, run_id)
         assert [item.node_id for item in steps] == ["send"]
         assert steps[0].state is WorkflowStepRunState.SUCCEEDED
@@ -162,8 +165,10 @@ async def test_run_and_step_attempt_history_are_tenant_scoped(
         ]
         assert attempts[0].safe_error_code == "provider_timeout"
         assert attempts[1].output_summary_ref is None
-        # Run state and step state are separate dimensions.
-        assert stored_run.state is WorkflowRunState.RUNNING
+        # Run state and step state are separate dimensions: the step recovered
+        # to ``succeeded``, but the run still carries the retryable failure
+        # until its retry flow re-queues it.
+        assert stored_run.state is WorkflowRunState.RETRYABLE_FAILED
 
         with pytest.raises(WorkflowRunNotFoundError):
             await runtime.get_run(tenant_b.id, run_id)

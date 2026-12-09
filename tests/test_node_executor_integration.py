@@ -45,11 +45,12 @@ from backend.workflows.runtime.executor import (
 )
 from backend.workflows.runtime.jobs import DurableJobType
 from backend.workflows.runtime.leasing import ClaimedWork, WorkSource
-from backend.workflows.runtime.models import WorkflowStepRunState
+from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.worker import (
     HandlerOutcome,
+    WorkflowRunDispatchHandler,
     WorkflowStepExecuteHandler,
 )
 from tests.fixtures.tenants import TenantDataFactory
@@ -129,10 +130,31 @@ WAIT_GRAPH = _graph(
     [{"from": "trigger", "to": "wait"}],
 )
 
+#: The same wait with no delay: the due time is already past, so a resume is
+#: due immediately instead of needing a clock jump.
+WAIT_NOW_GRAPH = _graph(
+    [
+        {
+            "id": "wait",
+            "type": "WaitUntil",
+            "version": 1,
+            "config": {"due_field": "received_at", "offset_seconds": 0},
+        }
+    ],
+    [{"from": "trigger", "to": "wait"}],
+)
+
 STOP_GRAPH = _graph(
     [{"id": "stop", "type": "StopCondition", "version": 1, "config": {"reason": "done"}}],
     [{"from": "trigger", "to": "stop"}],
 )
+
+#: A trigger-only graph has no executable step at all.
+TRIGGER_ONLY_GRAPH: dict[str, object] = {
+    "schema_version": 1,
+    "nodes": [_trigger()],
+    "edges": [],
+}
 
 
 async def _publish(
@@ -235,6 +257,40 @@ async def _execute(
         job_type=str(DurableJobType.EXECUTE_WORKFLOW_STEP),
     )
     return await handler.handle(work)
+
+
+async def _dispatch(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    run_id: UUID,
+):
+    handler = WorkflowRunDispatchHandler(session_factory)
+    work = ClaimedWork(
+        source=WorkSource.JOB,
+        id=uuid4(),
+        tenant_id=tenant_id,
+        attempts=1,
+        lease_owner="test-worker",
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
+        aggregate_type="workflow_run",
+        aggregate_id=run_id,
+        job_type=str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+    )
+    return await handler.handle(work)
+
+
+async def _get_run(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    run_id: UUID,
+):
+    async with session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        run = await runtime.get_run(tenant_id, run_id)
+        # Detach a snapshot so later assertions do not need the session open.
+        await session.refresh(run)
+        session.expunge(run)
+        return run
 
 
 def _step_for(steps, node_id: str):
@@ -545,3 +601,207 @@ async def test_waiting_step_is_not_executed_again(
     step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, wait_id)
     assert step.state is WorkflowStepRunState.WAITING
     assert len(attempts) == 1
+
+
+# -- CF-132: a run settles when its steps settle ---------------------------
+
+
+async def test_run_settles_succeeded_after_its_last_step(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-132 regression: a dispatched run must finish, not stay running."""
+    version_id = await _publish(auth_session_factory, tenants, tenant, VALIDATE_GRAPH)
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "lead@example.com"},
+    )
+
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+    running = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert running.state is WorkflowRunState.RUNNING
+
+    result = await _execute(auth_session_factory, tenant.id, _step_for(steps, "validate").id)
+
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    settled = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert settled.state is WorkflowRunState.SUCCEEDED
+    assert settled.finished_at is not None
+
+
+async def test_run_settles_only_when_the_last_pending_step_finishes(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    version_id = await _publish(
+        auth_session_factory, tenants, tenant, VALIDATE_NORMALIZE_STOP_GRAPH
+    )
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "lead@example.com"},
+    )
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    first = await _execute(auth_session_factory, tenant.id, _step_for(steps, "validate").id)
+    assert first.outcome is HandlerOutcome.SUCCEEDED
+    after_first = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert after_first.state is WorkflowRunState.RUNNING
+
+    second = await _execute(auth_session_factory, tenant.id, _step_for(steps, "normalize").id)
+    assert second.outcome is HandlerOutcome.SUCCEEDED
+    after_second = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert after_second.state is WorkflowRunState.RUNNING
+
+    last = await _execute(auth_session_factory, tenant.id, _step_for(steps, "stop").id)
+    assert last.outcome is HandlerOutcome.SUCCEEDED
+    settled = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert settled.state is WorkflowRunState.SUCCEEDED
+    assert settled.finished_at is not None
+
+
+async def test_permanently_failed_step_settles_the_run(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    version_id = await _publish(auth_session_factory, tenants, tenant, VALIDATE_GRAPH)
+    run_id, steps = await _create_run(auth_session_factory, tenant.id, version_id, input_summary={})
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    result = await _execute(auth_session_factory, tenant.id, _step_for(steps, "validate").id)
+
+    assert result.outcome is HandlerOutcome.FAILED
+    settled = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert settled.state is WorkflowRunState.PERMANENTLY_FAILED
+    assert settled.finished_at is not None
+
+
+async def test_waiting_step_parks_and_resume_wakes_the_run(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    version_id = await _publish(auth_session_factory, tenants, tenant, WAIT_NOW_GRAPH)
+    received_at = datetime.now(UTC) - timedelta(seconds=5)
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"received_at": received_at.isoformat()},
+    )
+    wait_id = _step_for(steps, "wait").id
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    result = await _execute(auth_session_factory, tenant.id, wait_id)
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    parked_run = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert parked_run.state is WorkflowRunState.WAITING
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, wait_id)
+    assert step.state is WorkflowStepRunState.WAITING
+
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        woken = await runtime.resume_waiting_step(tenant.id, wait_id)
+        assert woken.state is WorkflowStepRunState.RUNNING
+
+    woken_run = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert woken_run.state is WorkflowRunState.RUNNING
+
+
+async def test_trigger_only_graph_settles_on_dispatch(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    version_id = await _publish(auth_session_factory, tenants, tenant, TRIGGER_ONLY_GRAPH)
+    run_id, steps = await _create_run(auth_session_factory, tenant.id, version_id)
+    assert [step.node_id for step in steps] == ["trigger"]
+    assert steps[0].state is WorkflowStepRunState.SUCCEEDED
+
+    result = await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    settled = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert settled.state is WorkflowRunState.SUCCEEDED
+    assert settled.finished_at is not None
+
+
+async def test_terminal_run_is_not_rewritten_by_later_step_settlement(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    version_id = await _publish(auth_session_factory, tenants, tenant, VALIDATE_GRAPH)
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "lead@example.com"},
+    )
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        await runtime.transition_run(tenant.id, run_id, WorkflowRunState.CANCELLED)
+
+    terminal = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert terminal.state is WorkflowRunState.CANCELLED
+    finished_at = terminal.finished_at
+    assert finished_at is not None
+
+    # The pending step still runs; its success derives ``succeeded``, which
+    # differs from the terminal ``cancelled`` and must not be applied.
+    later = await _execute(auth_session_factory, tenant.id, _step_for(steps, "validate").id)
+    assert later.outcome is HandlerOutcome.SUCCEEDED
+    still_terminal = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert still_terminal.state is WorkflowRunState.CANCELLED
+    assert still_terminal.finished_at == finished_at
+
+
+async def test_settlement_reads_only_the_tenant_run_steps(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    other_tenant = await tenants.create_tenant()
+    version_id = await _publish(auth_session_factory, tenants, tenant, VALIDATE_GRAPH)
+    other_version_id = await _publish(auth_session_factory, tenants, other_tenant, VALIDATE_GRAPH)
+
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "lead@example.com"},
+    )
+    other_run_id, other_steps = await _create_run(
+        auth_session_factory,
+        other_tenant.id,
+        other_version_id,
+        input_summary={"email": "other@example.com"},
+    )
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+    await _dispatch(auth_session_factory, other_tenant.id, other_run_id)
+
+    result = await _execute(auth_session_factory, tenant.id, _step_for(steps, "validate").id)
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    assert (await _get_run(auth_session_factory, tenant.id, run_id)).state is (
+        WorkflowRunState.SUCCEEDED
+    )
+    # The other tenant's run shares no step state with this settlement.
+    assert (await _get_run(auth_session_factory, other_tenant.id, other_run_id)).state is (
+        WorkflowRunState.RUNNING
+    )
+
+    other_result = await _execute(
+        auth_session_factory, other_tenant.id, _step_for(other_steps, "validate").id
+    )
+    assert other_result.outcome is HandlerOutcome.SUCCEEDED
+    assert (await _get_run(auth_session_factory, other_tenant.id, other_run_id)).state is (
+        WorkflowRunState.SUCCEEDED
+    )

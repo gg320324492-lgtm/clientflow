@@ -513,6 +513,39 @@ async def test_cancel_is_idempotent_and_terminal_success_is_rejected() -> None:
         await _cancellation(runtime3, operations3).cancel_run(OTHER_TENANT, uuid4(), reason="x")
 
 
+async def test_cancelling_a_step_does_not_settle_the_run_first() -> None:
+    """CF-132: cancellation owns the run's terminal state, not the step close.
+
+    With a permanently failed sibling step, settlement would pick
+    ``permanently_failed`` while cancellation then writes ``cancelled``. The
+    production guard rejects that second write. Closing the step must leave
+    the run untouched until cancellation decides.
+    """
+    run = _run()
+    failed = _step(run, state=WorkflowStepRunState.PERMANENTLY_FAILED)
+    failed.node_id = "failed"
+    running = _step(run, state=WorkflowStepRunState.RUNNING, attempt_count=1, error_code=None)
+    running.node_id = "running"
+    running.finished_at = None
+    attempt = WorkflowStepAttempt(
+        id=uuid4(),
+        tenant_id=TENANT,
+        workflow_step_run_id=running.id,
+        attempt_number=1,
+        state=WorkflowStepAttemptState.STARTED,
+        started_at=NOW,
+    )
+    runtime, operations = _repos(run, running, [attempt])
+    runtime.steps[failed.id] = failed
+    service = _cancellation(runtime, operations)
+
+    result = await service._cancel_step(TENANT, running, "stop")
+
+    assert result.state is WorkflowStepRunState.CANCELLED
+    assert running.state is WorkflowStepRunState.CANCELLED
+    assert run.state is WorkflowRunState.RUNNING
+
+
 # -- reconciliation orchestration --------------------------------------
 
 

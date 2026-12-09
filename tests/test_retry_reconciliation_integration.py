@@ -274,6 +274,75 @@ async def test_cancel_keeps_in_flight_operation_untouched(
         assert refreshed_step.state is WorkflowStepRunState.RUNNING
 
 
+async def test_cancel_settles_the_run_once_even_with_a_failed_step(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """CF-132: a cancelled run must not let a step close pick its state.
+
+    A permanently failed step would otherwise settle the run to
+    ``permanently_failed`` while cancellation writes ``cancelled``, which the
+    immutable-run guard rejects after the fact. The cancellation path closes
+    its steps with ``settle=False`` so the explicit terminal choice wins.
+    """
+    tenant = await tenants.create_tenant()
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        definitions = WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
+        user = await tenants.create_user()
+        membership = await tenants.create_membership(tenant=tenant, user=user)
+        definition, draft = await definitions.create_workflow(
+            tenant.id,
+            actor_membership_id=membership.id,
+            key=f"cf132-cancel-{uuid4().hex[:10]}",
+            name="CF-132 cancellation",
+            graph=_graph(),
+        )
+        published = await definitions.publish(
+            tenant.id, definition.id, draft.id, actor_membership_id=membership.id
+        )
+        run = await runtime.create_run(tenant.id, workflow_version_id=published.id)
+        await runtime.transition_run(tenant.id, run.id, WorkflowRunState.RUNNING)
+
+        failed_step = await runtime.create_step_run(
+            tenant.id, run.id, node_id="failed", node_type="SendEmail"
+        )
+        await runtime.begin_step_attempt(tenant.id, failed_step.id)
+        # settle=False keeps the run ``running`` so the cancellation scenario
+        # (a terminal step beside a running one) is reachable.
+        await runtime.finish_step_attempt(
+            tenant.id,
+            failed_step.id,
+            outcome=WorkflowStepRunState.PERMANENTLY_FAILED,
+            error_code="provider_rejected",
+            settle=False,
+        )
+        running_step = await runtime.create_step_run(
+            tenant.id, run.id, node_id="running", node_type="SendEmail"
+        )
+        await runtime.begin_step_attempt(tenant.id, running_step.id)
+        await session.commit()
+
+        result = await CancellationService(
+            SqlWorkflowRuntimeRepository(session),
+            SqlExternalOperationRepository(session),
+        ).cancel_run(tenant.id, run.id, reason="owner cancelled")
+
+        assert result.state is WorkflowRunState.CANCELLED
+        by_node = {item.node_id: item for item in result.steps}
+        assert by_node["running"].state is WorkflowStepRunState.CANCELLED
+        assert by_node["running"].cancelled is True
+
+        await session.refresh(run)
+        assert run.state is WorkflowRunState.CANCELLED
+        cancelled_step = await runtime.get_step(tenant.id, running_step.id)
+        assert cancelled_step is not None
+        assert cancelled_step.state is WorkflowStepRunState.CANCELLED
+        failed_after = await runtime.get_step(tenant.id, failed_step.id)
+        assert failed_after is not None
+        assert failed_after.state is WorkflowStepRunState.PERMANENTLY_FAILED
+
+
 async def test_retry_is_tenant_scoped(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,

@@ -376,9 +376,10 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
         stored_run = await session.get(WorkflowRun, run_id)
         stored_step = await session.get(WorkflowStepRun, step_id)
         outbox = await session.get(OutboxEvent, outbox_id)
-        assert stored_run is not None and stored_run.state is WorkflowRunState.RUNNING
         # CF-128: SendEmail has no executor, so the worker closes the step
-        # permanently instead of leaving an attempt started.
+        # permanently instead of leaving an attempt started. CF-132 then
+        # settles the run to the same terminal state.
+        assert stored_run is not None and (stored_run.state is WorkflowRunState.PERMANENTLY_FAILED)
         assert stored_step is not None
         assert stored_step.state is WorkflowStepRunState.PERMANENTLY_FAILED
         assert stored_step.error_code == "node_executor_not_implemented"
@@ -386,10 +387,11 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
         assert stored_run.source_event_id == event_id
 
         runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
-        # A separate step keeps the ledger linkage and the retry path under
-        # test even though the executor now closes SendEmail itself.
+        # The first run is terminal now, so the ledger/retry checks use their
+        # own run; they exercise the same append-only attempt path.
+        ledger_run = await runtime.create_run(tenant.id, workflow_version_id=version_id)
         retry_step = await runtime.create_step_run(
-            tenant.id, run_id, node_id="send-retry", node_type="SendEmail"
+            tenant.id, ledger_run.id, node_id="send-retry", node_type="SendEmail"
         )
         await runtime.begin_step_attempt(tenant.id, retry_step.id)
 
@@ -400,7 +402,7 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
             operation_type="send_email",
             idempotency_key=f"idem-{uuid4().hex}",
             request_fingerprint="b" * 64,
-            run_id=run_id,
+            run_id=ledger_run.id,
             step_run_id=retry_step.id,
         )
         operation_id = prepared.operation.id

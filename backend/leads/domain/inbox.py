@@ -299,7 +299,11 @@ class SqlLeadInboxRepository:
                     Contact.id == Lead.contact_id,
                 ),
             )
-            .where(Lead.tenant_id == tenant_id)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.deleted_at.is_(None),
+                Contact.deleted_at.is_(None),
+            )
         )
         statement = _apply_filters(statement, filters)
         if after is not None:

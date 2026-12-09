@@ -119,6 +119,13 @@ class Lead(Base):
             "tenant_id",
             "assigned_membership_id",
         ),
+        # OD-05 soft deletes: only purged rows are indexed so live-row reads
+        # carry no extra index maintenance.
+        Index(
+            "ix_lead_deleted_at",
+            "deleted_at",
+            postgresql_where=text("deleted_at IS NOT NULL"),
+        ),
         CheckConstraint("source <> ''", name="source_present"),
         CheckConstraint("lifecycle_state <> ''", name="lifecycle_state_present"),
         CheckConstraint(
@@ -169,6 +176,9 @@ class Lead(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+    # OD-05: ``NULL`` means the lead is live. Reads filter this column and a
+    # later purge job physically removes rows once the grace period passes.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class LeadSourceEvent(Base):

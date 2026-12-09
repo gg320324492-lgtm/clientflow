@@ -306,7 +306,15 @@ class SqlLeadDetailRepository:
         self._session = session
 
     async def lead_exists(self, *, tenant_id: UUID, lead_id: UUID) -> bool:
-        statement = select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.id == lead_id).limit(1)
+        statement = (
+            select(Lead.id)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.id == lead_id,
+                Lead.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
         return await self._session.scalar(statement) is not None
 
     async def fetch_detail(self, *, tenant_id: UUID, lead_id: UUID) -> LeadDetail | None:
@@ -320,7 +328,12 @@ class SqlLeadDetailRepository:
                         Contact.id == Lead.contact_id,
                     ),
                 )
-                .where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
+                .where(
+                    Lead.tenant_id == tenant_id,
+                    Lead.id == lead_id,
+                    Lead.deleted_at.is_(None),
+                    Contact.deleted_at.is_(None),
+                )
                 .limit(1),
             )
         ).first()
@@ -367,6 +380,7 @@ class SqlLeadDetailRepository:
             .where(
                 LeadExtractionResult.tenant_id == tenant_id,
                 LeadExtractionResult.lead_id == lead_id,
+                LeadExtractionResult.deleted_at.is_(None),
             )
             .order_by(
                 LeadExtractionResult.version.desc(),

@@ -143,6 +143,7 @@ class SqlReviewResolutionRepository:
         statement = select(Lead.id).where(
             Lead.tenant_id == tenant_id,
             Lead.id == lead_id,
+            Lead.deleted_at.is_(None),
         )
         return (await self._session.execute(statement)).scalar_one_or_none() is not None
 

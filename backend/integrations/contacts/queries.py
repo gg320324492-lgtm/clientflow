@@ -126,6 +126,7 @@ class SqlCrmMappingQueryRepository:
         statement = select(Contact.id).where(
             Contact.tenant_id == tenant_id,
             Contact.id == contact_id,
+            Contact.deleted_at.is_(None),
         )
         return await self._session.scalar(statement) is not None
 

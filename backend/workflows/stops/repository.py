@@ -34,7 +34,11 @@ class SqlFollowupStopRepository:
     async def lead_exists(self, tenant_id: UUID, lead_id: UUID) -> bool:
         """Return whether the lead belongs to this tenant."""
         result = await self._session.execute(
-            select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
+            select(Lead.id).where(
+                Lead.tenant_id == tenant_id,
+                Lead.id == lead_id,
+                Lead.deleted_at.is_(None),
+            )
         )
         return result.scalar_one_or_none() is not None
 

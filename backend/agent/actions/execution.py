@@ -70,7 +70,13 @@ class SqlActionExecutionAdapter:
             raise ActionTargetStateChangedError("lead.assign", "assignee_not_active")
 
         lead = await self._session.scalar(
-            select(Lead).where(Lead.tenant_id == tenant_id, Lead.id == lead_id).with_for_update()
+            select(Lead)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.id == lead_id,
+                Lead.deleted_at.is_(None),
+            )
+            .with_for_update()
         )
         if lead is None:
             raise ActionTargetNotFoundError("lead", lead_id)

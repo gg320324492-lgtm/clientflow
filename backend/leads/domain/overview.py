@@ -6,12 +6,14 @@ the schema has no source for one, so inventing it would be misleading.
 
 Metric definitions (all scoped to one tenant):
 
-* ``total_leads`` — rows in ``lead``.
-* ``qualification_counts`` — ``lead`` grouped by ``qualification_state``.
-  Every state is returned, including zeros, in the enum's declared order.
+* ``total_leads`` — live rows in ``lead`` (``deleted_at IS NULL``).
+* ``qualification_counts`` — live ``lead`` rows grouped by
+  ``qualification_state``. Every state is returned, including zeros, in the
+  enum's declared order.
 * ``pending_review_count`` — leads whose *latest* routing decision is
   ``needs_review`` and whose decision has not been resolved by a human. This
-  mirrors the review queue's "latest decision wins" rule.
+  mirrors the review queue's "latest decision wins" rule, and excludes
+  soft-deleted leads so a metric never counts hidden rows.
 * ``run_failures_last_24h`` — ``workflow_run`` rows in
   ``permanently_failed`` whose ``finished_at`` falls inside the window.
 
@@ -90,7 +92,12 @@ class SqlOverviewRepository:
     ) -> OverviewSummary:
         total_leads = int(
             await self._session.scalar(
-                select(func.count()).select_from(Lead).where(Lead.tenant_id == tenant_id),
+                select(func.count())
+                .select_from(Lead)
+                .where(
+                    Lead.tenant_id == tenant_id,
+                    Lead.deleted_at.is_(None),
+                ),
             )
             or 0,
         )
@@ -113,7 +120,10 @@ class SqlOverviewRepository:
     ) -> tuple[QualificationCount, ...]:
         result = await self._session.execute(
             select(Lead.qualification_state, func.count())
-            .where(Lead.tenant_id == tenant_id)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.deleted_at.is_(None),
+            )
             .group_by(Lead.qualification_state),
         )
         counts = {state: int(count) for state, count in result.all()}
@@ -126,6 +136,7 @@ class SqlOverviewRepository:
         ranked_decisions = (
             select(
                 LeadRoutingDecision.id.label("decision_id"),
+                LeadRoutingDecision.lead_id.label("lead_id"),
                 LeadRoutingDecision.outcome.label("outcome"),
                 func.row_number()
                 .over(
@@ -150,6 +161,14 @@ class SqlOverviewRepository:
                     select(LeadReviewResolution.id).where(
                         LeadReviewResolution.tenant_id == tenant_id,
                         LeadReviewResolution.routing_decision_id == ranked_decisions.c.decision_id,
+                    ),
+                ),
+                # A soft-deleted lead must not keep contributing to a metric.
+                ~exists(
+                    select(Lead.id).where(
+                        Lead.tenant_id == tenant_id,
+                        Lead.id == ranked_decisions.c.lead_id,
+                        Lead.deleted_at.is_not(None),
                     ),
                 ),
             ),

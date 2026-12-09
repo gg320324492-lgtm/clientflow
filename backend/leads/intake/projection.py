@@ -64,6 +64,13 @@ class ProjectedLead:
     contact_created: bool
 
 
+# Email is tried first, then phone; the first identifier that matches decides.
+# When a delivery carries neither, the candidate list is empty and the
+# projection always creates a fresh contact with no identifier attached. The
+# same sender arriving again therefore produces another contact: with nothing
+# to match on, that is the unavoidable outcome of the current schema and not a
+# defect. Openers who see repeated contacts should check whether the sender's
+# payload actually carries an email or phone.
 def _identifier_candidates(
     inbound: InboundLead,
 ) -> list[tuple[ContactIdentifierType, str]]:

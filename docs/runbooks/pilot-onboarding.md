@@ -775,6 +775,12 @@ runbook.
 8. **A deployed pilot has no real login yet.** OD-17 is open and the API rejects
    `AUTH_PROVIDER=mock` outside local/test/ci. **Impact:** a real host cannot be
    signed into until WorkOS is configured.
+9. **An inbound event with neither email nor phone creates a new contact every
+   time.** Contact matching in the ingest projection (CF-127) keys on email
+   first, then phone; a payload that carries neither has nothing to match on,
+   so each delivery creates another contact with no identifier. **Impact:** a
+   sender that omits both details appears as a fresh contact on every enquiry;
+   check the source's payload before treating the duplicates as a fault.
 
 ## Acceptance checklist
 

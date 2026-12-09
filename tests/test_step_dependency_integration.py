@@ -499,3 +499,9 @@ async def test_pending_step_with_a_failed_predecessor_is_not_executed(
     assert after["normalize"].error_code == SKIP_REASON_PREDECESSOR_FAILED
     assert after["normalize"].output_summary == {"blocked_by_node_id": "validate"}
     assert after["normalize"].attempt_count == 0
+    # The skip is the last thing that happened in this run, so the same
+    # transaction must also settle it: a run with every step terminal and no
+    # sweep able to pick it up again would leak as ``running`` forever.
+    assert await _run_state(auth_session_factory, tenant.id, run_id) is (
+        WorkflowRunState.PERMANENTLY_FAILED
+    )

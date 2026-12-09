@@ -627,6 +627,12 @@ class WorkflowRuntimeService:
                 SKIP_REASON_PREDECESSOR_FAILED if failed else SKIP_REASON_PREDECESSOR_CANCELLED
             )
             await self._skip_step_locked(step, blocker.node_id, reason_code, run.id, tenant_id)
+            # Cutting the last live branch can leave every step terminal while
+            # the run still says ``running``. No sweep ever picks such a run up
+            # again (dispatch only looks at ``queued``, step jobs at
+            # ``pending``), so it would leak forever. Settle here, inside the
+            # same transaction as the skip (CF-133 review finding).
+            await self._settle_locked_run(tenant_id, run)
             await self._repository.commit()
             return StepStartState.SKIPPED
         if any(

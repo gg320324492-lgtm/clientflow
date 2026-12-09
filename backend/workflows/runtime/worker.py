@@ -74,7 +74,6 @@ from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.state_machine import (
     ATTEMPT_STARTABLE_STEP_STATES,
     TERMINAL_RUN_STATES,
-    TERMINAL_STEP_STATES,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -211,10 +210,13 @@ class WorkflowStepExecuteHandler:
                 # and is never executed.
                 return HandlerResult.failed("step_missing")
 
-            # Idempotency: a terminal step is never executed twice. A step
-            # that is running/waiting is also not blindly retried.
-            if step.state in TERMINAL_STEP_STATES:
-                return HandlerResult.succeeded()
+            # Idempotency: only ``pending`` and ``retryable_failed`` may open a
+            # new attempt. A terminal step has already run and is never
+            # executed twice; a ``running`` or ``waiting`` step belongs to
+            # another worker or to a durable wait and must not be retried
+            # blindly. One guard covers both: ``TERMINAL_STEP_STATES`` is a
+            # subset of "not startable", so a second terminal check would be
+            # dead code that a mutation could delete without any test noticing.
             if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
                 return HandlerResult.succeeded()
 

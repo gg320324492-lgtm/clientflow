@@ -36,7 +36,7 @@ from backend.workflows.definitions.models import (
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.nodes.errors import NodeRegistryError
-from backend.workflows.nodes.schemas import ValidateOutput
+from backend.workflows.nodes.schemas import ValidateOutput, WaitUntilOutput
 from backend.workflows.runtime.executor import (
     NODE_EXECUTOR_ERROR,
     NODE_EXECUTOR_NOT_IMPLEMENTED,
@@ -428,13 +428,20 @@ class _ExplodingExecutor:
 
 
 class _CountingExecutor:
-    node_type = "Validate"
-
-    def __init__(self) -> None:
+    def __init__(self, node_type: str = "Validate") -> None:
+        self.node_type = node_type
         self.calls = 0
 
     async def execute(self, context):  # noqa: ANN001 - test double
         self.calls += 1
+        if self.node_type == "WaitUntil":
+            # Park the step the way the real executor does, so the second
+            # delivery meets a ``waiting`` step rather than a finished one.
+            due_at = datetime.now(UTC) + timedelta(hours=1)
+            return NodeExecutionResult.succeeded(
+                WaitUntilOutput(due_at=due_at),
+                wait_until=due_at,
+            )
         return NodeExecutionResult.succeeded(ValidateOutput(accepted=True))
 
 
@@ -503,4 +510,38 @@ async def test_duplicate_delivery_invokes_the_executor_once(
     assert counting.calls == 1
     step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, validate_id)
     assert step.attempt_count == 1
+    assert len(attempts) == 1
+
+
+async def test_waiting_step_is_not_executed_again(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A parked step belongs to the durable scheduler, not to a re-delivery.
+
+    ``waiting`` is not a terminal state, so only the "not startable" guard
+    stops a second delivery. Without it the executor would run again and the
+    attempt count would grow while the step sat in a wait it never left.
+    """
+    version_id = await _publish(auth_session_factory, tenants, tenant, WAIT_GRAPH)
+    received_at = datetime.now(UTC)
+    _, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"received_at": received_at.isoformat()},
+    )
+    wait_id = _step_for(steps, "wait").id
+    counting = _CountingExecutor(node_type="WaitUntil")
+    registry = ExecutorRegistry().register(counting)
+
+    first = await _execute(auth_session_factory, tenant.id, wait_id, executors=registry)
+    second = await _execute(auth_session_factory, tenant.id, wait_id, executors=registry)
+
+    assert first.outcome is HandlerOutcome.SUCCEEDED
+    assert second.outcome is HandlerOutcome.SUCCEEDED
+    assert counting.calls == 1
+    step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, wait_id)
+    assert step.state is WorkflowStepRunState.WAITING
     assert len(attempts) == 1

@@ -58,7 +58,7 @@ from backend.maintenance.models import (
 )
 from backend.shared.database.base import Base
 from backend.shared.database.engine import create_session_factory
-from tests.conftest import TEST_DATABASE_URL
+from backend.shared.database.urls import database_url_from_environment
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -516,12 +516,16 @@ async def test_advisory_lock_is_released_after_a_run() -> None:
     fixture, which cannot exhibit the bug.
     """
     lock_key = "clientflow:retention:soft_delete"
-    admin = create_async_engine(TEST_DATABASE_URL)
+    # The database URL comes from the environment, not a hard-coded local
+    # constant: CI runs the same suite against a database with a different
+    # password, and the fixture in conftest.py resolves it the same way.
+    database_url = database_url_from_environment()
+    admin = create_async_engine(database_url)
     engine = create_async_engine(
-        TEST_DATABASE_URL,
+        database_url,
         connect_args={"server_settings": {"search_path": LOCK_TEST_SCHEMA}},
     )
-    observer = create_async_engine(TEST_DATABASE_URL)
+    observer = create_async_engine(database_url)
     try:
         try:
             async with admin.begin() as connection:
@@ -551,7 +555,9 @@ async def test_advisory_lock_is_released_after_a_run() -> None:
                 text(
                     "SELECT count(*) FROM pg_locks "
                     "WHERE locktype = 'advisory' AND objsubid = 1 "
-                    "AND classid = 0 AND objid::bigint = :key"
+                    "AND classid = 0 AND objid::bigint = :key "
+                    "AND database = (SELECT oid FROM pg_database "
+                    "                WHERE datname = current_database())"
                 ),
                 {"key": key_hash},
             )

@@ -174,10 +174,15 @@ class SoftDeleteRunner:
         *,
         policy: SoftDeletePolicy | None = None,
         now: datetime | None = None,
+        run_id: UUID | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._policy = policy or SoftDeletePolicy()
         self._now = now
+        # The scheduler pre-allocates the run id so its run-level record and
+        # the per-batch audit rows share one identifier. The CLI leaves it
+        # unset and gets a fresh id.
+        self._run_id = run_id
 
     async def run(
         self,
@@ -187,7 +192,7 @@ class SoftDeleteRunner:
     ) -> SoftDeleteReport:
         run_at = await self._resolve_now()
         cutoff = months_before(run_at, self._policy.retention_months)
-        run_id = uuid4()
+        run_id = self._run_id or uuid4()
 
         scoped_tenants = set(tenant_ids) if tenant_ids is not None else None
         tenants = await self._tenant_ids(scoped_tenants)
@@ -209,7 +214,12 @@ class SoftDeleteRunner:
         tables = tuple(
             TableOutcome(
                 table=name,
-                rows=rows_by_table[name],
+                # A deployment with no leads and no contacts has no tenant to
+                # scope, so no spec runs and no key is populated. That is a
+                # legitimate empty result, not a failure: the scheduler seeds
+                # both tasks to run on a fresh deployment, and a ``KeyError``
+                # here would record the first tick as failed.
+                rows=rows_by_table.get(name, 0),
                 batches=batches_by_table.get(name, 0),
             )
             for name in ("lead", "lead_extraction_result", "contact")
@@ -380,6 +390,7 @@ async def run_soft_delete(
     policy: SoftDeletePolicy | None = None,
     now: datetime | None = None,
     tenant_ids: Iterable[UUID] | None = None,
+    run_id: UUID | None = None,
 ) -> SoftDeleteReport:
     """Run the soft-delete producer and return its report."""
     if now is not None and now.tzinfo is None:
@@ -388,6 +399,7 @@ async def run_soft_delete(
         session_factory,
         policy=policy,
         now=now,
+        run_id=run_id,
     ).run(apply=apply, tenant_ids=tenant_ids)
 
 

@@ -17,7 +17,9 @@ deployment process supervisor; this card does not deploy anything.
 ``deleted_at``; ``purge`` (OD-05b) physically deletes rows whose grace period
 has passed. Both are deliberately separate CLI commands rather than
 ``DurableJobType`` members: the durable job runtime exists for workflow work,
-and maintenance must not be mixed into it.
+and maintenance must not be mixed into it. The scheduler process invokes the
+same commands through :mod:`apps.scheduler.maintenance` on their configured
+cadence (OD-05e); these subcommands remain for dry runs and manual recovery.
 """
 
 from __future__ import annotations

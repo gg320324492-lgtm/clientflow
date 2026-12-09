@@ -179,10 +179,15 @@ class PurgeRunner:
         *,
         policy: PurgePolicy | None = None,
         now: datetime | None = None,
+        run_id: UUID | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._policy = policy or PurgePolicy()
         self._now = now
+        # The scheduler pre-allocates the run id so its run-level record and
+        # the per-batch audit rows share one identifier. The CLI leaves it
+        # unset and gets a fresh id.
+        self._run_id = run_id
 
     async def run(self, *, apply: bool) -> PurgeReport:
         run_at = await self._resolve_now()
@@ -195,7 +200,7 @@ class PurgeRunner:
             evidence_cutoff=evidence_cutoff,
             outbox_cutoff=outbox_cutoff,
         )
-        run_id = uuid4()
+        run_id = self._run_id or uuid4()
         outcomes: list[TableOutcome] = []
         for spec in specs:
             outcome = await self._purge_table(
@@ -418,6 +423,7 @@ async def run_purge(
     apply: bool,
     policy: PurgePolicy | None = None,
     now: datetime | None = None,
+    run_id: UUID | None = None,
 ) -> PurgeReport:
     """Run the purge and return its report (no printing, no process exit)."""
     if now is not None and now.tzinfo is None:
@@ -426,6 +432,7 @@ async def run_purge(
         session_factory,
         policy=policy,
         now=now,
+        run_id=run_id,
     ).run(apply=apply)
 
 

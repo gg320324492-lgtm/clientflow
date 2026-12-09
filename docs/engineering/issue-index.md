@@ -81,6 +81,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-126 | [#262](https://github.com/gg320324492-lgtm/clientflow/issues/262) | E10 | M9 | P0 | completed | — |
 | OD-05a | [#269](https://github.com/gg320324492-lgtm/clientflow/issues/269) | E10 | M9 | P0 | completed | — |
 | OD-05b | [#272](https://github.com/gg320324492-lgtm/clientflow/issues/272) | E10 | M9 | P0 | completed | — |
+| OD-05d | [#276](https://github.com/gg320324492-lgtm/clientflow/issues/276) | E10 | M9 | P0 | ready | — |
 | CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05c DSR workflow and OD-05d soft-delete producer (DECISION-20261209-03, OD-05_legal_review) |
 | CF-115 | [#68](https://github.com/gg320324492-lgtm/clientflow/issues/68) | E06 | M6 | P2 | blocked | P2 approval |
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
@@ -109,6 +110,6 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 
 ## Totals
 
-- Issues: **81**
-- Ready: **0** (—) · in progress: **0** (—) · completed: **76** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-117…126, OD-05a, OD-05b) · blocked: **4** (CF-104, CF-114…116) · superseded: **1** (CF-112)
+- Issues: **82**
+- Ready: **1** (OD-05d) · in progress: **0** (—) · completed: **76** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-117…126, OD-05a, OD-05b) · blocked: **4** (CF-104, CF-114…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **12**

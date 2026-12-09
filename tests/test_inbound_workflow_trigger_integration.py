@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -42,8 +42,20 @@ from backend.workflows.definitions.models import (
     WorkflowVersion,
     WorkflowVersionStatus,
 )
-from backend.workflows.runtime.models import WorkflowRun, WorkflowStepRun
+from backend.workflows.runtime.dispatcher import (
+    DurableDispatcher,
+    DurableJobQueue,
+    OutboxWorkQueue,
+)
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepRun,
+    WorkflowStepRunState,
+)
+from backend.workflows.runtime.scheduler import DueJobScheduler
 from backend.workflows.runtime.service import WorkflowRuntimeService
+from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
 from tests.conftest import StubReadinessProbe
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
@@ -452,3 +464,183 @@ async def test_replayed_delivery_does_not_create_a_second_run(
         assert replay.status_code == 200, replay.text
 
     assert await _count(auth_session_factory, WorkflowRun, tenant.id) == 1
+
+
+def _worker(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> tuple[WorkflowWorker, DueJobScheduler]:
+    jobs = DurableJobQueue(session_factory)
+    dispatcher = DurableDispatcher(
+        outbox=OutboxWorkQueue(session_factory),
+        jobs=jobs,
+    )
+    worker = WorkflowWorker(
+        dispatcher=dispatcher,
+        handlers=build_default_handlers(session_factory),
+        worker_id="cf-135-worker",
+    )
+    return worker, DueJobScheduler(session_factory, jobs=jobs)
+
+
+async def _advance_run_to_business_steps(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Drive the real outbox -> run -> step pipeline once."""
+    worker, scheduler = _worker(session_factory)
+    assert (await worker.run_once(limit=10)).completed == 1
+    assert (await scheduler.sweep()).run_jobs == 1
+    assert (await worker.run_once(limit=10)).completed == 1
+    assert (await scheduler.sweep()).step_jobs == 1
+    await worker.run_once(limit=10)
+
+
+async def test_real_delivery_feeds_trigger_and_validate(
+    trigger_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-135: a real delivery produces the trigger output and passes Validate."""
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(trigger_app) as client:
+        tenant = await _login_owner(client, factory)
+        definition_id = await _create_definition(auth_session_factory, tenant_id=tenant.id)
+        endpoint_key, bearer = await _create_endpoint(client, workflow_definition_id=definition_id)
+
+        response = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_body(event_id="evt-cf135-1"),
+            headers=_headers(bearer, "delivery-cf135-1"),
+        )
+        assert response.status_code == 202, response.text
+
+        async with auth_session_factory() as session:
+            run = await session.scalar(
+                select(WorkflowRun).where(WorkflowRun.tenant_id == tenant.id)
+            )
+            assert run is not None
+            event = await session.scalar(
+                select(LeadSourceEvent).where(LeadSourceEvent.tenant_id == tenant.id)
+            )
+            assert event is not None
+            lead = await session.scalar(select(Lead).where(Lead.id == run.lead_id))
+            assert lead is not None
+            trigger = await session.scalar(
+                select(WorkflowStepRun).where(
+                    WorkflowStepRun.run_id == run.id,
+                    WorkflowStepRun.node_id == "trigger",
+                )
+            )
+            assert trigger is not None
+            assert trigger.output_summary == {
+                "event_id": str(event.id),
+                "source": LEAD_SOURCE,
+                "received_at": event.received_at.isoformat(),
+            }
+            # The real contact fields are merged into the run's input.
+            assert run.input_summary is not None
+            assert run.input_summary["lead_id"] == str(lead.id)
+            assert run.input_summary["contact_id"] == str(lead.contact_id)
+            assert run.input_summary["name"] == "Trigger Lead"
+            assert run.input_summary["company"] == "Trigger Co"
+            assert run.input_summary["email"] == LEAD_EMAIL
+            run_id = run.id
+
+        await _advance_run_to_business_steps(auth_session_factory)
+
+        async with auth_session_factory() as session:
+            validate = await session.scalar(
+                select(WorkflowStepRun).where(
+                    WorkflowStepRun.run_id == run_id,
+                    WorkflowStepRun.node_id == "validate",
+                )
+            )
+            assert validate is not None
+            assert validate.state is WorkflowStepRunState.SUCCEEDED
+            assert validate.output_summary is not None
+            assert validate.output_summary["accepted"] is True
+            stored_run = await session.get(WorkflowRun, run_id)
+            assert stored_run is not None
+            assert stored_run.state is WorkflowRunState.SUCCEEDED
+
+        # The read boundary masks the contact fields; storage stays exact.
+        detail = await client.get(f"/api/v1/runs/{run_id}")
+        assert detail.status_code == 200
+        body = detail.json()
+        assert body["input_summary"]["email"] == "[redacted]"
+        assert body["input_summary"]["name"] == "[redacted]"
+        # ``company`` names an organisation, not a person: it is not in
+        # ``_SENSITIVE_KEY_TOKENS`` and stays visible. Pinning it here records
+        # the boundary instead of letting a later reader assume every contact
+        # field is masked.
+        assert body["input_summary"]["company"] == "Trigger Co"
+        steps_response = await client.get(f"/api/v1/runs/{run_id}/steps/{validate.id}")
+        assert steps_response.status_code == 200
+        step_body = steps_response.json()
+        # The worker hands the assembled input to the executor in memory and
+        # never persists it on the step row, so there is nothing to redact
+        # here. Step-level redaction is proved where a step summary really
+        # carries PII: ``test_read_models_redact_pii_but_keep_stored_values``
+        # seeds a ``Normalize`` output and asserts the route masks it.
+        assert step_body["input_summary"] is None
+        assert step_body["output_summary"] == {
+            "accepted": True,
+            "issues": "",
+            "issues_count": 0,
+        }
+
+    async with auth_session_factory() as session:
+        stored_run = await session.get(WorkflowRun, run_id)
+        assert stored_run is not None and stored_run.input_summary is not None
+        assert stored_run.input_summary["email"] == LEAD_EMAIL
+
+
+async def test_real_delivery_anchors_wait_until_to_the_event(
+    trigger_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-135: ``received_at`` reaches WaitUntil and sets ``due_at`` exactly."""
+    wait_graph: dict[str, Any] = {
+        "schema_version": 1,
+        "nodes": [
+            {"id": "trigger", "type": "InboundWebhookTrigger", "version": 1},
+            {
+                "id": "wait",
+                "type": "WaitUntil",
+                "version": 1,
+                "config": {"due_field": "received_at", "offset_seconds": 300},
+            },
+        ],
+        "edges": [{"from": "trigger", "to": "wait"}],
+    }
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(trigger_app) as client:
+        tenant = await _login_owner(client, factory)
+        definition_id = await _create_definition(
+            auth_session_factory, tenant_id=tenant.id, graph=wait_graph
+        )
+        endpoint_key, bearer = await _create_endpoint(client, workflow_definition_id=definition_id)
+        response = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_body(event_id="evt-cf135-wait"),
+            headers=_headers(bearer, "delivery-cf135-wait"),
+        )
+        assert response.status_code == 202, response.text
+
+    await _advance_run_to_business_steps(auth_session_factory)
+
+    async with auth_session_factory() as session:
+        event = await session.scalar(
+            select(LeadSourceEvent).where(LeadSourceEvent.tenant_id == tenant.id)
+        )
+        step = await session.scalar(
+            select(WorkflowStepRun).where(
+                WorkflowStepRun.tenant_id == tenant.id,
+                WorkflowStepRun.node_id == "wait",
+            )
+        )
+        assert event is not None and step is not None
+        assert step.state is WorkflowStepRunState.WAITING
+        assert step.due_at is not None
+        assert step.output_summary is not None
+        stored_due = datetime.fromisoformat(str(step.output_summary["due_at"]))
+    assert step.due_at == event.received_at + timedelta(seconds=300)
+    assert stored_due == step.due_at

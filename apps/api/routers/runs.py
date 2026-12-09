@@ -7,6 +7,9 @@ runtime and worker land in later M4 cards.
 
 Read models contain only ids, states, bounded reference summaries and
 timestamps. They never contain raw payloads, credentials or provider data.
+Execution input and output summaries carry the contact's real email, phone and
+name for the runtime's use, so this read boundary redacts them last (CF-135):
+the stored value stays exact, the API response never echoes PII.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from apps.api.dependencies import get_db_session, require_permission
 from apps.api.problems import problem_response
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
+from backend.workflows.observability.redaction import redact_mapping
 from backend.workflows.runtime.errors import WorkflowRuntimeError, WorkflowStepRunNotFoundError
 from backend.workflows.runtime.models import (
     WorkflowRun,
@@ -133,7 +137,7 @@ def _run_summary(run: WorkflowRun) -> WorkflowRunSummary:
         state=run.state,
         correlation_id=run.correlation_id,
         request_id=run.request_id,
-        input_summary=run.input_summary,
+        input_summary=redact_mapping(run.input_summary),
         started_at=run.started_at,
         finished_at=run.finished_at,
         created_at=run.created_at,
@@ -149,8 +153,8 @@ def _step_summary(step: WorkflowStepRun) -> WorkflowStepRunSummary:
         node_type=step.node_type,
         state=step.state,
         attempt_count=step.attempt_count,
-        input_summary=step.input_summary,
-        output_summary=step.output_summary,
+        input_summary=redact_mapping(step.input_summary),
+        output_summary=redact_mapping(step.output_summary),
         error_code=step.error_code,
         started_at=step.started_at,
         finished_at=step.finished_at,

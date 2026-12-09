@@ -358,6 +358,7 @@ class WorkflowRuntimeService:
         correlation_id: str | None = None,
         request_id: str | None = None,
         input_summary: dict[str, Any] | None = None,
+        trigger_output: dict[str, Any] | None = None,
         materialise_steps: bool = False,
         commit: bool = True,
     ) -> WorkflowRun:
@@ -372,7 +373,10 @@ class WorkflowRuntimeService:
         validated *before* the run is written, so an invalid graph creates no
         run. The trigger is recorded as an already-``succeeded`` step because
         the accepted inbound event is the run's origin, not executable work;
-        every other node starts ``pending``.
+        every other node starts ``pending``. ``trigger_output`` (CF-135) is the
+        triggering event's identity (``event_id``, ``source``, ``received_at``)
+        stored on that step, so ancestors can read ``received_at`` like any
+        other node's output.
 
         ``commit=False`` (CF-130) leaves the new run and its steps staged on the
         caller's session without ending the transaction. The inbound ingress
@@ -391,6 +395,11 @@ class WorkflowRuntimeService:
         materialised: MaterialisedGraph | None = (
             materialise_graph(version.graph_json) if materialise_steps else None
         )
+
+        # The trigger's own output is written once and shared by every trigger
+        # node (a publishable graph has exactly one). It is normalised through
+        # the same flat-scalar boundary as every other summary (CF-135).
+        normalized_trigger_output = _normalize_summary(trigger_output, "trigger_output")
 
         normalized_correlation = _normalize_identifier(correlation_id, "correlation_id")
         if normalized_correlation is None:
@@ -439,6 +448,10 @@ class WorkflowRuntimeService:
                         attempt_count=0,
                         started_at=now if trigger_done else None,
                         finished_at=now if trigger_done else None,
+                        # The accepted event is the trigger's result. Without
+                        # it every ancestor feed is empty and ``received_at``
+                        # is lost (CF-135).
+                        output_summary=(normalized_trigger_output if trigger_done else None),
                         # ``list_steps`` orders by ``created_at``; staggering by
                         # a microsecond preserves the topological order.
                         created_at=now + timedelta(microseconds=index),

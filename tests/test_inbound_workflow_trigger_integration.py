@@ -50,6 +50,7 @@ from backend.workflows.runtime.dispatcher import (
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
+    WorkflowStepReview,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -644,3 +645,189 @@ async def test_real_delivery_anchors_wait_until_to_the_event(
         stored_due = datetime.fromisoformat(str(step.output_summary["due_at"]))
     assert step.due_at == event.received_at + timedelta(seconds=300)
     assert stored_due == step.due_at
+
+
+#: trigger -> HumanReview -> Validate: the review step has a real successor,
+#: so terminating it must visibly cut the branch.
+REVIEW_GRAPH: dict[str, Any] = {
+    "schema_version": 1,
+    "nodes": [
+        {"id": "trigger", "type": "InboundWebhookTrigger", "version": 1},
+        {
+            "id": "review",
+            "type": "HumanReview",
+            "version": 1,
+            "config": {"reason": "Contact is ambiguous", "priority": "high"},
+        },
+        {
+            "id": "validate",
+            "type": "Validate",
+            "version": 1,
+            "config": {"required_fields": ["email"]},
+        },
+    ],
+    "edges": [
+        {"from": "trigger", "to": "review"},
+        {"from": "review", "to": "validate"},
+    ],
+}
+
+
+async def _start_review_run(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    delivery: str,
+) -> tuple[UUID, UUID]:
+    """Deliver once through the real ingress and park the HumanReview step."""
+    factory = TenantDataFactory(session_factory)
+    tenant = await _login_owner(client, factory)
+    definition_id = await _create_definition(
+        session_factory, tenant_id=tenant.id, graph=REVIEW_GRAPH
+    )
+    endpoint_key, bearer = await _create_endpoint(client, workflow_definition_id=definition_id)
+    response = await client.post(
+        f"/api/v1/webhooks/inbound/{endpoint_key}",
+        json=_body(event_id=f"evt-{delivery}"),
+        headers=_headers(bearer, delivery),
+    )
+    assert response.status_code == 202, response.text
+
+    await _advance_run_to_business_steps(session_factory)
+
+    async with session_factory() as session:
+        run = await session.scalar(select(WorkflowRun).where(WorkflowRun.tenant_id == tenant.id))
+        assert run is not None
+        review = await session.scalar(
+            select(WorkflowStepRun).where(
+                WorkflowStepRun.run_id == run.id,
+                WorkflowStepRun.node_id == "review",
+            )
+        )
+        assert review is not None
+        return run.id, review.id
+
+
+async def test_real_delivery_parks_human_review_for_a_person(
+    trigger_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-136 acceptance 1: the run really waits for a human."""
+    async with _client(trigger_app) as client:
+        run_id, review_id = await _start_review_run(
+            client, auth_session_factory, delivery="delivery-cf136-park"
+        )
+
+    async with auth_session_factory() as session:
+        review = await session.get(WorkflowStepRun, review_id)
+        run = await session.get(WorkflowRun, run_id)
+        assert review is not None and run is not None
+        assert review.state is WorkflowStepRunState.NEEDS_REVIEW
+        assert review.output_summary == {
+            "review_task_id": str(review_id),
+            "disposition": "pending",
+        }
+        assert run.state is WorkflowRunState.WAITING_FOR_REVIEW
+
+
+async def test_review_continue_approves_and_resumes_the_run(
+    trigger_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-136 acceptance 2 and 4: continue approves, resumes and is append-only."""
+    async with _client(trigger_app) as client:
+        run_id, review_id = await _start_review_run(
+            client, auth_session_factory, delivery="delivery-cf136-continue"
+        )
+        response = await client.post(
+            f"/api/v1/runs/{run_id}/review",
+            json={
+                "step_run_id": str(review_id),
+                "decision": "continue",
+                "reason": "Checked the original enquiry",
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["step_state"] == "succeeded"
+        assert body["run_state"] == "running"
+
+        # A second decision is rejected and appends nothing.
+        duplicate = await client.post(
+            f"/api/v1/runs/{run_id}/review",
+            json={
+                "step_run_id": str(review_id),
+                "decision": "terminate",
+                "reason": "Second thoughts",
+            },
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
+    async with auth_session_factory() as session:
+        review = await session.get(WorkflowStepRun, review_id)
+        assert review is not None
+        assert review.output_summary == {
+            "review_task_id": str(review_id),
+            "disposition": "approved",
+        }
+        decisions = list(
+            await session.scalars(
+                select(WorkflowStepReview).where(WorkflowStepReview.step_id == review_id)
+            )
+        )
+        assert [row.decision for row in decisions] == ["continue"]
+
+    # The successor really executes after the approval.
+    worker, scheduler = _worker(auth_session_factory)
+    assert (await scheduler.sweep()).step_jobs == 1
+    await worker.run_once(limit=10)
+
+    async with auth_session_factory() as session:
+        validate = await session.scalar(
+            select(WorkflowStepRun).where(
+                WorkflowStepRun.run_id == run_id,
+                WorkflowStepRun.node_id == "validate",
+            )
+        )
+        run = await session.get(WorkflowRun, run_id)
+        assert validate is not None and run is not None
+        assert validate.state is WorkflowStepRunState.SUCCEEDED
+        assert run.state is WorkflowRunState.SUCCEEDED
+
+
+async def test_review_terminate_rejects_and_skips_the_successor(
+    trigger_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-136 acceptance 3: terminate rejects and cuts the downstream branch."""
+    async with _client(trigger_app) as client:
+        run_id, review_id = await _start_review_run(
+            client, auth_session_factory, delivery="delivery-cf136-terminate"
+        )
+        response = await client.post(
+            f"/api/v1/runs/{run_id}/review",
+            json={
+                "step_run_id": str(review_id),
+                "decision": "terminate",
+                "reason": "Not a real lead",
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["step_state"] == "permanently_failed"
+        assert body["run_state"] == "permanently_failed"
+
+    async with auth_session_factory() as session:
+        review = await session.get(WorkflowStepRun, review_id)
+        validate = await session.scalar(
+            select(WorkflowStepRun).where(
+                WorkflowStepRun.run_id == run_id,
+                WorkflowStepRun.node_id == "validate",
+            )
+        )
+        assert review is not None and validate is not None
+        assert review.output_summary == {
+            "review_task_id": str(review_id),
+            "disposition": "rejected",
+        }
+        assert validate.state is WorkflowStepRunState.SKIPPED

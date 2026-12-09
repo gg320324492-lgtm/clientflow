@@ -224,6 +224,7 @@ async def _park_for_review(
     step_id: UUID,
     *,
     error_code: str = "node_needs_review",
+    output_summary: dict[str, object] | None = None,
 ) -> None:
     """Drive one step to ``needs_review`` the way the worker now can."""
     async with session_factory() as session:
@@ -234,6 +235,7 @@ async def _park_for_review(
             step_id,
             outcome=WorkflowStepRunState.NEEDS_REVIEW,
             error_code=error_code,
+            output_summary=output_summary,
         )
 
 
@@ -473,7 +475,12 @@ async def test_continue_resumes_the_run_and_lets_the_next_step_run(
         auth_session_factory, tenant.id, version_id, input_summary={"email": "a@example.test"}
     )
     validate_id = steps["validate"].id
-    await _park_for_review(auth_session_factory, tenant.id, validate_id)
+    await _park_for_review(
+        auth_session_factory,
+        tenant.id,
+        validate_id,
+        output_summary={"review_task_id": str(validate_id), "disposition": "pending"},
+    )
 
     async with auth_session_factory() as session:
         runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
@@ -485,6 +492,10 @@ async def test_continue_resumes_the_run_and_lets_the_next_step_run(
             actor_membership_id=membership_id,
         )
     assert resolved.state is WorkflowStepRunState.SUCCEEDED
+    assert resolved.output_summary == {
+        "review_task_id": str(validate_id),
+        "disposition": "approved",
+    }
     assert await _run_state(auth_session_factory, tenant.id, run_id) is WorkflowRunState.RUNNING
 
     await _run_loop(auth_session_factory)
@@ -504,7 +515,12 @@ async def test_terminate_closes_the_run_and_its_pending_steps(
         auth_session_factory, tenant.id, version_id, input_summary={"email": "a@example.test"}
     )
     validate_id = steps["validate"].id
-    await _park_for_review(auth_session_factory, tenant.id, validate_id)
+    await _park_for_review(
+        auth_session_factory,
+        tenant.id,
+        validate_id,
+        output_summary={"review_task_id": str(validate_id), "disposition": "pending"},
+    )
 
     async with auth_session_factory() as session:
         runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
@@ -517,6 +533,10 @@ async def test_terminate_closes_the_run_and_its_pending_steps(
         )
     assert resolved.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert resolved.error_code == REVIEW_REJECTED_ERROR_CODE
+    assert resolved.output_summary == {
+        "review_task_id": str(validate_id),
+        "disposition": "rejected",
+    }
 
     after = await _steps(auth_session_factory, tenant.id, run_id)
     assert after["normalize"].state is WorkflowStepRunState.SKIPPED

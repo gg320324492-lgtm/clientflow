@@ -118,6 +118,18 @@ QUALIFY_GRAPH = _graph(
     [{"from": "trigger", "to": "qualify"}],
 )
 
+HUMAN_REVIEW_GRAPH = _graph(
+    [
+        {
+            "id": "review",
+            "type": "HumanReview",
+            "version": 1,
+            "config": {"reason": "Contact is ambiguous", "priority": "high"},
+        }
+    ],
+    [{"from": "trigger", "to": "review"}],
+)
+
 WAIT_GRAPH = _graph(
     [
         {
@@ -406,6 +418,60 @@ async def test_validate_rejection_closes_attempt_permanently(
     assert step.output_summary["issues_count"] == 1
     assert attempts[0].state.value == "failed"
     assert attempts[0].finished_at is not None
+
+
+async def test_human_review_executor_parks_the_step_for_a_person(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-136: ``HumanReview`` really stops the run instead of failing."""
+    version_id = await _publish(auth_session_factory, tenants, tenant, HUMAN_REVIEW_GRAPH)
+    run_id, steps = await _create_run(auth_session_factory, tenant.id, version_id)
+    review_id = _step_for(steps, "review").id
+    # Settlement only moves a ``running`` run; dispatch first, exactly as the
+    # scheduler does before it enqueues a step job.
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+
+    result = await _execute(auth_session_factory, tenant.id, review_id)
+
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, review_id)
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    # Waiting for a person is not an error.
+    assert step.error_code is None
+    assert step.output_summary == {
+        "review_task_id": str(review_id),
+        "disposition": "pending",
+    }
+    # The job succeeded (parked), but the attempt closes as failed: nothing
+    # here claims the human decision happened.
+    assert attempts[0].state.value == "failed"
+    run = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert run.state is WorkflowRunState.WAITING_FOR_REVIEW
+
+
+async def test_human_review_without_its_executor_still_fails_permanently(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A registry missing ``HumanReviewExecutor`` must not fake success."""
+    version_id = await _publish(auth_session_factory, tenants, tenant, HUMAN_REVIEW_GRAPH)
+    _, steps = await _create_run(auth_session_factory, tenant.id, version_id)
+    review_id = _step_for(steps, "review").id
+
+    result = await _execute(
+        auth_session_factory,
+        tenant.id,
+        review_id,
+        executors=ExecutorRegistry(),
+    )
+
+    assert result.outcome is HandlerOutcome.FAILED
+    assert result.error_code == NODE_EXECUTOR_NOT_IMPLEMENTED
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, review_id)
+    assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
 
 
 async def test_unimplemented_node_fails_permanently_and_never_succeeds(

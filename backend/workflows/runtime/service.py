@@ -873,8 +873,10 @@ class WorkflowRuntimeService:
         ``continue`` accepts the node's outcome and moves the step to
         ``succeeded``; ``terminate`` rejects it and moves the step to
         ``permanently_failed``, which cuts its downstream branch. Both append
-        an immutable review row and return the run to ``running`` so the
-        scheduler can carry on from the resolved branch.
+        an immutable review row, record the disposition on the step output
+        (``approved``/``rejected``, so ``HumanReviewOutput`` stops claiming
+        ``pending``) and return the run to ``running`` so the scheduler can
+        carry on from the resolved branch.
 
         Lock order is run -> step, matching every other path (CF-132).
         """
@@ -904,6 +906,15 @@ class WorkflowRuntimeService:
             None
             if decision is WorkflowStepReviewDecision.CONTINUE
             else (REVIEW_REJECTED_ERROR_CODE)
+        )
+        # CF-136: the output summary must not keep claiming ``pending`` after a
+        # human decided. Only a HumanReview step can be ``needs_review``, so
+        # the summary already carries ``review_task_id``; merge rather than
+        # replace so that (and any other node output) survives.
+        disposition = "approved" if decision is WorkflowStepReviewDecision.CONTINUE else "rejected"
+        step.output_summary = _normalize_summary(
+            {**(step.output_summary or {}), "disposition": disposition},
+            "output_summary",
         )
         if decision is WorkflowStepReviewDecision.TERMINATE:
             await self._skip_descendants_locked(

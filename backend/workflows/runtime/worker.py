@@ -359,7 +359,9 @@ async def _apply_result(
             tenant_id,
             step_id,
             outcome=WorkflowStepRunState.NEEDS_REVIEW,
-            error_code=error_code,
+            # Parked is not failed: keep the executor's optional code as-is
+            # instead of substituting the generic executor error.
+            error_code=result.error_code,
             output_summary=summary,
         )
         return HandlerResult.succeeded()

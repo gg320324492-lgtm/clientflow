@@ -309,6 +309,10 @@ async def _apply_result(
     step_id = step.id
 
     if result.outcome is NodeExecutionOutcome.SUCCEEDED:
+        # A terminal directive names the run's real state below. Settling the
+        # run from its steps first could pick ``succeeded`` and make that
+        # terminal edge illegal (CF-132).
+        settle = result.terminal_run_state is None
         if result.wait_until is not None:
             await service.finish_step_attempt(
                 tenant_id,
@@ -316,6 +320,7 @@ async def _apply_result(
                 outcome=WorkflowStepRunState.WAITING,
                 output_summary=summary,
                 due_at=result.wait_until,
+                settle=settle,
             )
         else:
             await service.finish_step_attempt(
@@ -323,6 +328,7 @@ async def _apply_result(
                 step_id,
                 outcome=WorkflowStepRunState.SUCCEEDED,
                 output_summary=summary,
+                settle=settle,
             )
         if result.terminal_run_state is not None:
             try:
@@ -362,7 +368,9 @@ async def _move_run_to_terminal(
     if current.state in TERMINAL_RUN_STATES:
         return
     if current.state is WorkflowRunState.QUEUED:
-        await service.transition_run(tenant_id, run.id, WorkflowRunState.RUNNING)
+        # The queued -> running hop is only a precondition; the directive
+        # names the terminal state, so do not let that hop settle the run.
+        await service.transition_run(tenant_id, run.id, WorkflowRunState.RUNNING, settle=False)
     await service.transition_run(tenant_id, run.id, target)
 
 

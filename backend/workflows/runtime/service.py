@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -57,6 +57,7 @@ from backend.workflows.runtime.state_machine import (
     ATTEMPT_STARTABLE_STEP_STATES,
     RUN_QUEUED,
     RUN_RUNNING,
+    RUN_WAITING,
     STEP_RUNNING,
     TERMINAL_RUN_STATES,
     TERMINAL_STEP_STATES,
@@ -95,6 +96,45 @@ def _utc_now() -> datetime:
 
 def _new_correlation_id() -> str:
     return uuid4().hex
+
+
+def _successor_run_state(
+    step_states: Iterable[WorkflowStepRunState],
+) -> WorkflowRunState | None:
+    """Derive the run state a completed settlement implies (CF-132).
+
+    The first matching rule wins:
+
+    * any ``permanently_failed`` step -> ``permanently_failed``;
+    * any ``cancelled`` step -> ``cancelled``;
+    * any ``needs_review`` step -> ``waiting_for_review``;
+    * any ``waiting`` step -> ``waiting``;
+    * any ``retryable_failed`` step -> ``retryable_failed``;
+    * any ``pending``/``running`` step -> no change (work remains);
+    * every step ``succeeded``/``skipped`` -> ``succeeded``.
+
+    An empty set is "no steps to settle" and also yields ``None``: a run
+    created without materialised steps must not be swept to success by a
+    transition of its own run row alone.
+    """
+    states = list(step_states)
+    if not states:
+        return None
+    if WorkflowStepRunState.PERMANENTLY_FAILED in states:
+        return WorkflowRunState.PERMANENTLY_FAILED
+    if WorkflowStepRunState.CANCELLED in states:
+        return WorkflowRunState.CANCELLED
+    if WorkflowStepRunState.NEEDS_REVIEW in states:
+        return WorkflowRunState.WAITING_FOR_REVIEW
+    if WorkflowStepRunState.WAITING in states:
+        return WorkflowRunState.WAITING
+    if WorkflowStepRunState.RETRYABLE_FAILED in states:
+        return WorkflowRunState.RETRYABLE_FAILED
+    if any(
+        state in (WorkflowStepRunState.PENDING, WorkflowStepRunState.RUNNING) for state in states
+    ):
+        return None
+    return WorkflowRunState.SUCCEEDED
 
 
 def _normalize_identifier(value: str | None, field: str) -> str | None:
@@ -347,14 +387,44 @@ class WorkflowRuntimeService:
         tenant_id: UUID,
         run_id: UUID,
         target: WorkflowRunState,
+        *,
+        settle: bool = True,
     ) -> WorkflowRun:
-        """Apply one legal V0.2.1 §5 transition, with timestamps."""
+        """Apply one legal V0.2.1 §5 transition, with timestamps.
+
+        When the transition enters ``running`` and ``settle`` is true, the
+        run's steps are read in the same transaction (CF-132): a graph whose
+        only steps already finished (for example a trigger-only graph) settles
+        immediately instead of staying ``running`` with no work left.
+
+        ``settle=False`` exists for a caller that will name the run's real
+        terminal state in the very next statement (a ``StopCondition``
+        directive): settling to ``succeeded`` first would make the requested
+        terminal edge illegal.
+        """
         run = await self._repository.get_run(tenant_id, run_id, for_update=True)
         if run is None:
             raise WorkflowRunNotFoundError(run_id)
-        ensure_run_transition(run.state, target)
+        self._apply_run_transition(run, target, self._clock())
+        if target is RUN_RUNNING and settle:
+            await self._settle_locked_run(tenant_id, run)
+        await self._repository.commit()
+        return run
 
-        now = self._clock()
+    def _apply_run_transition(
+        self,
+        run: WorkflowRun,
+        target: WorkflowRunState,
+        now: datetime,
+    ) -> None:
+        """Apply one legal run transition without committing (CF-132).
+
+        The run row is already locked by the caller. Keeping the write
+        uncommitted lets a step close and the run settlement share one
+        transaction, so no window exists where the step is final and the run
+        is not.
+        """
+        ensure_run_transition(run.state, target)
         if target is RUN_RUNNING:
             if run.started_at is None:
                 run.started_at = now
@@ -365,8 +435,22 @@ class WorkflowRuntimeService:
             # A retry re-queues the same run; prior attempt history remains.
             run.finished_at = None
         run.state = target
-        await self._repository.commit()
-        return run
+
+    async def _settle_locked_run(self, tenant_id: UUID, run: WorkflowRun) -> None:
+        """Settle a row-locked ``running`` run from its steps (CF-132).
+
+        Only a ``running`` run is settled: every edge out of it is legal, so
+        the decision can never be rejected by the transition table. A run in
+        ``waiting``/``waiting_for_review`` is woken explicitly (see
+        :meth:`resume_waiting_step`), and a terminal run is immutable.
+        """
+        if run.state is not RUN_RUNNING:
+            return
+        steps = await self._repository.list_steps(tenant_id, run.id)
+        target = _successor_run_state(step.state for step in steps)
+        if target is None or target is run.state:
+            return
+        self._apply_run_transition(run, target, self._clock())
 
     # -- step creation and transitions ---------------------------------
 
@@ -487,6 +571,13 @@ class WorkflowRuntimeService:
         due is an idempotent no-op, so a duplicate or stale job is harmless.
         No node is executed here; the step merely becomes schedulable again.
         """
+        # Lock order is run -> step on every path (CF-132): cancellation locks
+        # the run first, so reading the step under a row lock first would
+        # invert that order and risk a deadlock.
+        snapshot = await self._repository.get_step(tenant_id, step_run_id)
+        if snapshot is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        run = await self._repository.get_run(tenant_id, snapshot.run_id, for_update=True)
         step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
         if step is None:
             raise WorkflowStepRunNotFoundError(step_run_id)
@@ -500,6 +591,10 @@ class WorkflowRuntimeService:
         if step.started_at is None:
             step.started_at = self._clock()
         step.finished_at = None
+        if run is not None and run.state is RUN_WAITING:
+            # The run parked because this step was waiting; the wake-up and
+            # the run's return to ``running`` share this transaction (CF-132).
+            self._apply_run_transition(run, RUN_RUNNING, self._clock())
         await self._repository.commit()
         return step
 
@@ -552,6 +647,7 @@ class WorkflowRuntimeService:
         due_at: datetime | None = None,
         external_operation_id: UUID | None = None,
         provider_request_id: str | None = None,
+        settle: bool = True,
     ) -> tuple[WorkflowStepAttempt, WorkflowStepRun]:
         """Close the active attempt and apply its step transition once.
 
@@ -562,6 +658,13 @@ class WorkflowRuntimeService:
 
         ``waiting`` closes the attempt successfully while leaving the step
         alive; it requires ``due_at`` so the durable scheduler can wake it.
+
+        Unless ``settle`` is false, the run is re-derived from its steps in
+        the same transaction (CF-132). The step close and the run settlement
+        commit together, so there is no window where the step is final and
+        the run still claims work remains. ``settle=False`` is for a caller
+        that will name the run's terminal state from a ``StopCondition``
+        directive immediately after this call.
         """
         if outcome not in _FINISHABLE_STEP_STATES:
             raise InvalidRuntimeInputError(
@@ -575,6 +678,15 @@ class WorkflowRuntimeService:
         normalized_output_ref = _normalize_ref(output_summary_ref, "output_summary_ref")
         normalized_provider_id = _normalize_provider_request_id(provider_request_id)
 
+        # Lock order is run -> step on every path (CF-132). Cancellation locks
+        # the run first, so a step-first order here could deadlock against it.
+        # The unlocked read only supplies ``run_id``; the step is re-read under
+        # its row lock below, so a concurrent change still yields the same
+        # rejected/absent-attempt behaviour as before.
+        snapshot = await self._repository.get_step(tenant_id, step_run_id)
+        if snapshot is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        run = await self._repository.get_run(tenant_id, snapshot.run_id, for_update=True)
         step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
         if step is None:
             raise WorkflowStepRunNotFoundError(step_run_id)
@@ -613,5 +725,10 @@ class WorkflowRuntimeService:
         step.error_code = (
             normalized_error if outcome is not WorkflowStepRunState.SUCCEEDED else None
         )
+        if settle and run is not None:
+            # Settlement reads this run's steps through the same session; the
+            # pending step/attempt updates are flushed before the read, and
+            # the single commit below persists both halves atomically.
+            await self._settle_locked_run(tenant_id, run)
         await self._repository.commit()
         return attempt, step

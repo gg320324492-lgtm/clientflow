@@ -138,7 +138,7 @@ async def test_viewer_reads_run_steps_and_attempt_history() -> None:
 
     async with _client(app) as client:
         listed = await client.get("/api/v1/runs")
-        filtered = await client.get("/api/v1/runs", params={"state": "running"})
+        filtered = await client.get("/api/v1/runs", params={"state": "retryable_failed"})
         detail = await client.get(f"/api/v1/runs/{run_id}")
         step = await client.get(f"/api/v1/runs/{run_id}/steps/{step_id}")
 
@@ -149,7 +149,9 @@ async def test_viewer_reads_run_steps_and_attempt_history() -> None:
 
     assert detail.status_code == 200
     body = detail.json()
-    assert body["state"] == "running"
+    # CF-132: the retryable step failure settled the run before the retry
+    # succeeded; only the run-level retry flow re-queues it.
+    assert body["state"] == "retryable_failed"
     assert body["correlation_id"] == "corr-1"
     assert body["request_id"] == "req-1"
     assert body["workflow_version_id"]

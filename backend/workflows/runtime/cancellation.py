@@ -190,6 +190,11 @@ class CancellationService:
                 locked.id,
                 outcome=WorkflowStepRunState.CANCELLED,
                 error_code="cancelled_by_user",
+                # Cancellation already decides the run's terminal state below.
+                # Letting the step close settle the run could pick another
+                # terminal state (for example permanently_failed) and make the
+                # explicit cancellation illegal (CF-132).
+                settle=False,
             )
             locked.state = WorkflowStepRunState.CANCELLED
         else:

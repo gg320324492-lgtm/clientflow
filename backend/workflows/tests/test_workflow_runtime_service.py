@@ -177,6 +177,9 @@ async def test_run_and_step_state_are_separate_dimensions() -> None:
     run = await _run(service, version)
     await service.transition_run(TENANT, run.id, WorkflowRunState.RUNNING)
     step = await service.create_step_run(TENANT, run.id, node_id="send", node_type="SendEmail")
+    # A second, still-pending step keeps the run open: settlement (CF-132)
+    # must not end a run while executable work remains.
+    await service.create_step_run(TENANT, run.id, node_id="follow-up", node_type="Noop")
 
     attempt = await service.begin_step_attempt(TENANT, step.id)
     await service.finish_step_attempt(

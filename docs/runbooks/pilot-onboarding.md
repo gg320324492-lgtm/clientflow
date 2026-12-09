@@ -772,15 +772,14 @@ runbook.
    pending. Previously every pending step of a run was enqueued in one sweep,
    so a step could run before its predecessor and a finished run could still
    execute leftover steps.
-   **Manual retry and human review do not yet resume a run.** A retried step
-   is set to `running` by the retry service while the worker only executes
-   `pending`/`retryable_failed` steps, so the retry job is claimed and
-   discarded without the node running; no production path can put a step into
-   `needs_review`; and nothing moves a `waiting_for_review` run back to
-   `running`. Treat a retry as recorded intent, not as work that happened, and
-   do not promise a customer that a stuck step will recover by itself.
-   CF-134 ([#315](https://github.com/gg320324492-lgtm/clientflow/issues/315))
-   is the card that closes this.
+   **Manual retry and human review now resume a run (CF-134).** A retried step
+   is startable again and reuses its open attempt, so the node really runs; an
+   executor can park a step as `needs_review`, which turns the run into
+   `waiting_for_review`; and `POST /api/v1/runs/{run_id}/review` resolves it —
+   `continue` resumes the run from that branch, `terminate` fails the step and
+   skips its downstream branch. Every decision is an append-only
+   `workflow_step_review` row naming the deciding membership. A parked run is
+   never woken by a timer, so a pilot still needs a person to review it.
    CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
    (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
    delivery starts that automation in the *same* transaction as the lead. The

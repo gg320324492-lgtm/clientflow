@@ -302,13 +302,23 @@ async def test_scheduler_materialises_due_run_and_step_jobs_once(
     )
     scheduler = DueJobScheduler(auth_session_factory, jobs=jobs)
 
+    # CF-133: a step is only startable inside a running run, so the queued run
+    # gets its dispatch job first and the step waits.
     first = await scheduler.sweep(now=NOW)
     assert first.run_jobs == 1
-    assert first.step_jobs == 1
+    assert first.step_jobs == 0
+
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        await runtime.transition_run(tenant.id, run_id, WorkflowRunState.RUNNING)
+
+    second = await scheduler.sweep(now=NOW)
+    assert second.run_jobs == 0
+    assert second.step_jobs == 1
 
     # Pending jobs block a duplicate materialisation.
-    second = await scheduler.sweep(now=NOW)
-    assert second.total == 0
+    third = await scheduler.sweep(now=NOW)
+    assert third.total == 0
 
     async with auth_session_factory() as session:
         rows = list(
@@ -365,11 +375,17 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
     # both use the database clock (CF-123).
     swept = await scheduler.sweep()
     assert swept.run_jobs == 1
+    # CF-133: the step only becomes startable once the run is running.
+    assert swept.step_jobs == 0
+    dispatch_tick = await worker.run_once(limit=10)
+    assert dispatch_tick.completed == 1
+
+    swept = await scheduler.sweep()
+    assert swept.run_jobs == 0
     assert swept.step_jobs == 1
-    # One tick claims both the run job and the step job. The run dispatch
-    # completes; the executor-less SendEmail step is closed as a failure.
+    # The executor-less SendEmail step is then closed as a failure.
     job_tick = await worker.run_once(limit=10)
-    assert job_tick.completed == 1
+    assert job_tick.completed == 0
     assert job_tick.failed == 1
 
     async with auth_session_factory() as session:
@@ -683,6 +699,8 @@ async def test_scheduler_writes_due_time_on_the_database_clock(
     async with auth_session_factory() as session:
         runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
         run = await runtime.create_run(tenant.id, workflow_version_id=version_id)
+        # CF-133: a step is only startable inside a running run.
+        await runtime.transition_run(tenant.id, run.id, WorkflowRunState.RUNNING)
         await runtime.create_step_run(tenant.id, run.id, node_id="send", node_type="SendEmail")
 
     jobs = DurableJobQueue(auth_session_factory)
@@ -692,12 +710,12 @@ async def test_scheduler_writes_due_time_on_the_database_clock(
         clock=lambda: datetime.now(UTC) + timedelta(seconds=5),
     )
     swept = await scheduler.sweep()
-    assert swept.run_jobs == 1
+    assert swept.run_jobs == 0
     assert swept.step_jobs == 1
 
     # The claim follows the same production path (no explicit now).
     claimed = await jobs.claim_due("worker-a", limit=10)
-    assert len(claimed) == 2
+    assert len(claimed) == 1
 
 
 async def test_enqueue_reactivation_uses_the_database_clock(

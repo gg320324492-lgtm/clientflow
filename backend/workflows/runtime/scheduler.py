@@ -24,8 +24,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import and_, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from backend.shared.database.clock import Timestamp, due_reference
 from backend.workflows.runtime.dispatcher import DurableJobQueue
@@ -34,6 +35,7 @@ from backend.workflows.runtime.leasing import utc_now
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
+    WorkflowStepDependency,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -41,6 +43,9 @@ from backend.workflows.runtime.models import (
 SessionFactory = async_sessionmaker[AsyncSession]
 
 PENDING_STEP_STATES = (WorkflowStepRunState.PENDING,)
+
+#: Predecessor states that satisfy a graph dependency (CF-133).
+SATISFIED_STEP_STATES = (WorkflowStepRunState.SUCCEEDED, WorkflowStepRunState.SKIPPED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,11 +174,45 @@ class DueJobScheduler:
                     DurableJob.status.in_(_BLOCKING_JOB_STATUSES),
                 )
             )
+            # A step may start only inside a running run (CF-133). Without the
+            # run-state condition a settled or cancelled run's leftover pending
+            # steps kept being enqueued and executed.
+            run_is_running = exists(
+                select(WorkflowRun.id).where(
+                    WorkflowRun.tenant_id == WorkflowStepRun.tenant_id,
+                    WorkflowRun.id == WorkflowStepRun.run_id,
+                    WorkflowRun.state == WorkflowRunState.RUNNING,
+                )
+            )
+            # ...and only when every graph predecessor already succeeded or was
+            # skipped. A pending or retryable_failed predecessor keeps the
+            # successor waiting; a failed one turns it into ``skipped`` through
+            # the service, so it leaves this query.
+            predecessor_state = aliased(WorkflowStepRun)
+            has_unsatisfied_predecessor = exists(
+                select(WorkflowStepDependency.step_id)
+                .join(
+                    predecessor_state,
+                    and_(
+                        predecessor_state.tenant_id == WorkflowStepDependency.tenant_id,
+                        predecessor_state.run_id == WorkflowStepDependency.run_id,
+                        predecessor_state.id == WorkflowStepDependency.depends_on_step_id,
+                    ),
+                )
+                .where(
+                    WorkflowStepDependency.tenant_id == WorkflowStepRun.tenant_id,
+                    WorkflowStepDependency.run_id == WorkflowStepRun.run_id,
+                    WorkflowStepDependency.step_id == WorkflowStepRun.id,
+                    predecessor_state.state.notin_(SATISFIED_STEP_STATES),
+                )
+            )
             stmt = (
                 select(WorkflowStepRun)
                 .where(
                     WorkflowStepRun.state.in_(PENDING_STEP_STATES),
                     ~job_exists,
+                    run_is_running,
+                    ~has_unsatisfied_predecessor,
                 )
                 .order_by(WorkflowStepRun.created_at, WorkflowStepRun.id)
                 .limit(self._batch_size)

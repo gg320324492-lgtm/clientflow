@@ -27,6 +27,7 @@ from backend.workflows.runtime.models import (
     WorkflowRunState,
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
+    WorkflowStepDependency,
     WorkflowStepRun,
 )
 
@@ -163,6 +164,18 @@ class WorkflowRuntimeRepository(Protocol):
         """Insert one append-only attempt row."""
         ...
 
+    async def add_step_dependency(self, dependency: WorkflowStepDependency) -> None:
+        """Insert one graph edge between two steps of the same run (CF-133)."""
+        ...
+
+    async def list_step_dependencies(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepDependency]:
+        """Return the run's dependency rows, oldest first (CF-133)."""
+        ...
+
     async def enqueue_retry_job(
         self,
         tenant_id: UUID,
@@ -174,6 +187,10 @@ class WorkflowRuntimeRepository(Protocol):
         request_id: str | None = None,
     ) -> None:
         """(Re)schedule the due worker job for a manual step retry."""
+        ...
+
+    async def flush(self) -> None:
+        """Flush pending inserts without ending the transaction (CF-133)."""
         ...
 
     async def commit(self) -> None:
@@ -395,6 +412,28 @@ class SqlWorkflowRuntimeRepository:
     async def add_attempt(self, attempt: WorkflowStepAttempt) -> None:
         self._session.add(attempt)
 
+    async def add_step_dependency(self, dependency: WorkflowStepDependency) -> None:
+        self._session.add(dependency)
+
+    async def list_step_dependencies(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepDependency]:
+        statement = (
+            select(WorkflowStepDependency)
+            .where(
+                WorkflowStepDependency.tenant_id == tenant_id,
+                WorkflowStepDependency.run_id == run_id,
+            )
+            .order_by(
+                WorkflowStepDependency.step_id.asc(),
+                WorkflowStepDependency.depends_on_step_id.asc(),
+            )
+        )
+        result = await self._session.scalars(statement)
+        return list(result.all())
+
     async def enqueue_retry_job(
         self,
         tenant_id: UUID,
@@ -449,6 +488,9 @@ class SqlWorkflowRuntimeRepository:
             job.lease_expires_at = None
             job.correlation_id = correlation_id
             job.request_id = request_id
+        await self._session.flush()
+
+    async def flush(self) -> None:
         await self._session.flush()
 
     async def commit(self) -> None:

@@ -28,6 +28,7 @@ from backend.workflows.runtime.models import (
     WorkflowRunState,
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
+    WorkflowStepDependency,
     WorkflowStepRun,
 )
 
@@ -250,6 +251,7 @@ class FakeRuntimeRepository:
         self.runs: dict[UUID, WorkflowRun] = {}
         self.steps: dict[UUID, WorkflowStepRun] = {}
         self.attempts: dict[UUID, WorkflowStepAttempt] = {}
+        self.dependencies: list[WorkflowStepDependency] = []
         self.versions = {version.id: version for version in (versions or ())}
         self.definitions = {definition.id: definition for definition in (definitions or ())}
         self.retry_jobs: list[dict[str, object]] = []
@@ -458,6 +460,20 @@ class FakeRuntimeRepository:
         _ensure_identity(attempt)
         self.attempts[attempt.id] = attempt
 
+    async def add_step_dependency(self, dependency: WorkflowStepDependency) -> None:
+        self.dependencies.append(dependency)
+
+    async def list_step_dependencies(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[WorkflowStepDependency]:
+        return [
+            dependency
+            for dependency in self.dependencies
+            if dependency.tenant_id == tenant_id and dependency.run_id == run_id
+        ]
+
     async def enqueue_retry_job(
         self,
         tenant_id: UUID,
@@ -478,6 +494,9 @@ class FakeRuntimeRepository:
                 "request_id": request_id,
             }
         )
+
+    async def flush(self) -> None:
+        return None
 
     async def commit(self) -> None:
         self.commits += 1

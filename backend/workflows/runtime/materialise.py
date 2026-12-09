@@ -39,7 +39,20 @@ class MaterialisedStep:
     is_trigger: bool
 
 
-def materialise_graph(graph: Any) -> list[MaterialisedStep]:
+@dataclass(frozen=True, slots=True)
+class MaterialisedGraph:
+    """Steps in topological order, plus the graph's edges (CF-133).
+
+    ``edges`` are ``(step_node_id, depends_on_node_id)`` pairs. The service
+    persists them as ``workflow_step_dependency`` rows so the scheduler can
+    decide startability from the database alone.
+    """
+
+    steps: tuple[MaterialisedStep, ...]
+    edges: tuple[tuple[str, str], ...]
+
+
+def materialise_graph(graph: Any) -> MaterialisedGraph:
     """Validate ``graph`` and return its nodes in topological order.
 
     Raises :class:`~backend.workflows.definitions.graph.InvalidGraphError` (or a
@@ -71,7 +84,12 @@ def materialise_graph(graph: Any) -> list[MaterialisedStep]:
                 is_trigger=node_type == TRIGGER_NODE_TYPE.value,
             )
         )
-    return steps
+    # ``(step_node_id, depends_on_node_id)``: the edge's target depends on its
+    # source, which is the direction the runtime gates on.
+    return MaterialisedGraph(
+        steps=tuple(steps),
+        edges=tuple((str(edge["to"]), str(edge["from"])) for edge in edges),
+    )
 
 
 def _topological_order(

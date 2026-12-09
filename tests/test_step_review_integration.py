@@ -42,6 +42,11 @@ from backend.workflows.runtime.dispatcher import (
     OutboxWorkQueue,
 )
 from backend.workflows.runtime.errors import WorkflowRuntimeError
+from backend.workflows.runtime.executor import (
+    ExecutorRegistry,
+    NodeExecutionOutcome,
+    NodeExecutionResult,
+)
 from backend.workflows.runtime.invariants import find_stuck_runs
 from backend.workflows.runtime.jobs import DurableJob, DurableJobType
 from backend.workflows.runtime.models import (
@@ -59,7 +64,13 @@ from backend.workflows.runtime.service import (
     REVIEW_REJECTED_ERROR_CODE,
     WorkflowRuntimeService,
 )
-from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
+from backend.workflows.runtime.worker import (
+    HandlerRegistry,
+    WorkflowRunDispatchHandler,
+    WorkflowStepExecuteHandler,
+    WorkflowWorker,
+    build_default_handlers,
+)
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -224,6 +235,68 @@ async def _park_for_review(
             outcome=WorkflowStepRunState.NEEDS_REVIEW,
             error_code=error_code,
         )
+
+
+async def test_executor_can_park_a_step_for_review(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A node reports ``needs_review`` and the worker parks it.
+
+    This is the only path that produces the state in production, so it must
+    be exercised through the worker rather than by calling
+    ``finish_step_attempt`` directly.
+    """
+    version_id, _ = await _publish(auth_session_factory, tenants, tenant, CHAIN_GRAPH)
+    run_id, steps = await _create_running_run(
+        auth_session_factory, tenant.id, version_id, input_summary={"email": "a@example.test"}
+    )
+
+    class ReviewingExecutor:
+        """Stand-in for a node that refuses to guess."""
+
+        node_type = "Validate"
+
+        async def execute(self, context):
+            return NodeExecutionResult(
+                outcome=NodeExecutionOutcome.NEEDS_REVIEW,
+                error_code="node_needs_review",
+            )
+
+    # The registry lives on the handler, so the loop is assembled by hand here.
+    executors = ExecutorRegistry().register(ReviewingExecutor())
+    jobs = DurableJobQueue(auth_session_factory)
+    worker = WorkflowWorker(
+        dispatcher=DurableDispatcher(
+            outbox=OutboxWorkQueue(auth_session_factory),
+            jobs=jobs,
+        ),
+        handlers=(
+            HandlerRegistry()
+            .register_job(
+                str(DurableJobType.DISPATCH_WORKFLOW_RUN),
+                WorkflowRunDispatchHandler(auth_session_factory),
+            )
+            .register_job(
+                str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+                WorkflowStepExecuteHandler(auth_session_factory, executors=executors),
+            )
+        ),
+        worker_id="cf134-review-worker",
+    )
+    scheduler = DueJobScheduler(auth_session_factory, jobs=jobs)
+
+    await scheduler.sweep()
+    await worker.run_once(limit=10)
+
+    after = await _steps(auth_session_factory, tenant.id, run_id)
+    assert after["validate"].state is WorkflowStepRunState.NEEDS_REVIEW
+    assert after["validate"].error_code == "node_needs_review"
+    assert after["validate"].attempt_count == 1
+    assert await _run_state(auth_session_factory, tenant.id, run_id) is (
+        WorkflowRunState.WAITING_FOR_REVIEW
+    )
 
 
 async def test_manual_retry_really_executes_through_the_loop(

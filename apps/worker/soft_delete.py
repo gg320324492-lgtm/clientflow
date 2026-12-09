@@ -214,7 +214,12 @@ class SoftDeleteRunner:
         tables = tuple(
             TableOutcome(
                 table=name,
-                rows=rows_by_table[name],
+                # A deployment with no leads and no contacts has no tenant to
+                # scope, so no spec runs and no key is populated. That is a
+                # legitimate empty result, not a failure: the scheduler seeds
+                # both tasks to run on a fresh deployment, and a ``KeyError``
+                # here would record the first tick as failed.
+                rows=rows_by_table.get(name, 0),
                 batches=batches_by_table.get(name, 0),
             )
             for name in ("lead", "lead_extraction_result", "contact")

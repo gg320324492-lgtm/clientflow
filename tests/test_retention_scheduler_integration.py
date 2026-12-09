@@ -13,6 +13,14 @@ They prove the four properties the card asks for:
 * two scheduler instances cannot run the same task at the same time (the
   PostgreSQL advisory lock makes the second tick a no-op);
 * a dry run still writes neither batch audit rows nor run-level records.
+
+Two further properties are easy to get wrong and invisible to the four above:
+
+* the schedule is re-read after the lock is taken, so an operator edit that
+  lands in the race window wins over the stale due row;
+* the advisory lock is released, not merely abandoned when the connection goes
+  back to the pool — production pools connections, so an unreleased lock would
+  leave the task permanently ``skipped_locked``.
 """
 
 from __future__ import annotations
@@ -25,7 +33,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import backend.communication.models  # noqa: F401  (registers evidence tables)
 import backend.identity.models  # noqa: F401  (registers tenant, membership)
@@ -48,6 +56,9 @@ from backend.maintenance.models import (
     RetentionPurgeAudit,
     RetentionSoftDeleteAudit,
 )
+from backend.shared.database.base import Base
+from backend.shared.database.engine import create_session_factory
+from tests.conftest import TEST_DATABASE_URL
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -451,3 +462,128 @@ async def test_run_once_exit_code_reflects_maintenance_failure(
 
     monkeypatch.setattr(scheduler_main, "_tick", healthy_tick)
     assert await scheduler_main._run(args) == 0
+
+
+async def test_schedule_advanced_before_lock_is_not_due(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The post-lock re-read wins over the stale due row.
+
+    ``run_due`` selects due rows first and only then takes the advisory lock.
+    An operator can disable or reschedule a task in that window, and a second
+    scheduler instance that has just released the lock leaves the same state.
+    ``_run_locked`` is called directly here because that is exactly the state it
+    must handle: the schedule was due when the query ran and is not due when the
+    lock is held.
+    """
+    factory = TenantDataFactory(auth_session_factory)
+    tenant = await factory.create_tenant()
+    contact_id = await _seed_contact(auth_session_factory, tenant.id, created_at=AGED)
+    await _seed_lead(auth_session_factory, tenant.id, contact_id, created_at=AGED)
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+
+    async with auth_session_factory() as session, session.begin():
+        schedule = await session.get(RetentionMaintenanceSchedule, "soft_delete")
+        assert schedule is not None
+        schedule.next_run_at = NOW + timedelta(seconds=DAY)
+
+    outcome = await MaintenanceScheduler(auth_session_factory)._run_locked("soft_delete", NOW)
+
+    assert outcome.status == "not_due"
+    assert await _count(auth_session_factory, RetentionMaintenanceRun) == 0
+    assert await _count(auth_session_factory, RetentionSoftDeleteAudit) == 0
+    async with auth_session_factory() as session:
+        lead = await session.scalar(select(Lead))
+    assert lead is not None and lead.deleted_at is None
+
+
+LOCK_TEST_SCHEMA = "retention_lock_test"
+
+
+async def test_advisory_lock_is_released_after_a_run() -> None:
+    """A finished task must not leave its lock held on a pooled connection.
+
+    Production uses a pooled engine, so ``async with engine.connect()`` returns
+    the physical connection to the pool instead of closing it. A session-level
+    advisory lock survives that, and every later tick would report
+    ``skipped_locked`` forever. The test therefore runs against a *pooled*
+    engine and inspects ``pg_locks`` from a separate connection: re-acquiring
+    the lock in the test would prove nothing, because PostgreSQL advisory locks
+    are re-entrant within a session and the pool may hand back the same
+    connection.
+
+    A dedicated schema keeps the pooled engine away from the ``NullPool``
+    fixture, which cannot exhibit the bug.
+    """
+    lock_key = "clientflow:retention:soft_delete"
+    admin = create_async_engine(TEST_DATABASE_URL)
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        connect_args={"server_settings": {"search_path": LOCK_TEST_SCHEMA}},
+    )
+    observer = create_async_engine(TEST_DATABASE_URL)
+    try:
+        try:
+            async with admin.begin() as connection:
+                await connection.execute(text(f"DROP SCHEMA IF EXISTS {LOCK_TEST_SCHEMA} CASCADE"))
+                await connection.execute(text(f"CREATE SCHEMA {LOCK_TEST_SCHEMA}"))
+        except Exception:
+            pytest.skip("PostgreSQL is not reachable; start Compose to run this test.")
+
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+        factory = create_session_factory(engine)
+        await _seed_schedule(factory, "soft_delete", next_run_at=NOW)
+
+        outcomes = await MaintenanceScheduler(factory).run_due(now=NOW)
+        assert [outcome.status for outcome in outcomes] == ["succeeded"], [
+            outcome.to_dict() for outcome in outcomes
+        ]
+
+        async with observer.connect() as connection:
+            key_hash = await connection.scalar(text("SELECT hashtext(:key)"), {"key": lock_key})
+            assert isinstance(key_hash, int) and key_hash > 0, (
+                "hashtext returned a non-positive key; the pg_locks predicate below "
+                "assumes a non-negative hash for this constant"
+            )
+            held = await connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks "
+                    "WHERE locktype = 'advisory' AND objsubid = 1 "
+                    "AND classid = 0 AND objid::bigint = :key"
+                ),
+                {"key": key_hash},
+            )
+        assert held == 0
+    finally:
+        # Disposing the pooled engine closes the physical connection, which
+        # releases any lock a broken implementation left behind.
+        await observer.dispose()
+        await engine.dispose()
+        async with admin.begin() as connection:
+            await connection.execute(text(f"DROP SCHEMA IF EXISTS {LOCK_TEST_SCHEMA} CASCADE"))
+        await admin.dispose()
+
+
+async def test_empty_deployment_succeeds_with_zero_rows(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A fresh deployment has no tenants, and that is not a failure.
+
+    The migration seeds both schedule rows with ``next_run_at = now()``, so the
+    very first tick on a new database runs both commands before any tenant
+    exists. The soft-delete command scopes itself by tenant, so it finds no
+    tenant and marks nothing — it must report zero rows, not raise. A
+    ``KeyError`` here would make every fresh deployment's first tick ``failed``.
+    """
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+    await _seed_schedule(auth_session_factory, "purge", next_run_at=NOW)
+    await _install_append_only_triggers(auth_session_factory)
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    assert [outcome.status for outcome in outcomes] == ["succeeded", "succeeded"], [
+        outcome.to_dict() for outcome in outcomes
+    ]
+    assert [outcome.rows_processed for outcome in outcomes] == [0, 0]

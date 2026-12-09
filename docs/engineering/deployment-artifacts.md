@@ -128,6 +128,30 @@ curl -fsS http://127.0.0.1:${WEB_PORT:-3000}/health/ready
 `/health/ready` is reached through the web proxy and returns `200` only when
 the API can query PostgreSQL.
 
+### 4.1 Local rehearsal without weakening staging
+
+A laptop cannot sign into the stack with `AUTH_PROVIDER=mock`: `Settings`
+rejects it while `ENVIRONMENT=staging`. Do **not** edit the staging file to
+relax that. Instead layer a local-only override that sets `ENVIRONMENT: local`
+on `migrate`, `api`, `worker` and `scheduler`, and use the matching env
+template:
+
+```bash
+cp infra/compose/.env.local-rehearsal.example infra/compose/.env.local-rehearsal
+# fill in generated values, then:
+docker compose -p clientflow-rehearsal \
+  --env-file infra/compose/.env.local-rehearsal \
+  -f infra/compose/docker-compose.staging.yml \
+  -f infra/compose/docker-compose.local-rehearsal.yml \
+  up -d --build
+```
+
+Everything else — images, services, the migration gate, health checks and the
+web-only host port — still comes from `docker-compose.staging.yml`. The model
+sign-in returns to `WORKOS_REDIRECT_URI`; use the same hostname for the login
+request and the callback. See
+[the local staging rehearsal report](../reviews/local-staging-rehearsal.md).
+
 ## 5. Logging
 
 For the pilot, logs are collected with Docker Compose; no log stack is added.
@@ -167,6 +191,12 @@ infra/scripts/backup-postgres.sh --env-file infra/compose/.env.staging
 Suggested schedule: a daily cron/systemd timer on the VM invoking the script,
 with the output directory on a volume that is backed up off-host. The off-host
 copy and its retention are host-specific and left to OD-07.
+
+`--env-file` is not optional on a fresh checkout: both scripts default to
+`infra/compose/.env.staging`, which is git-ignored and therefore absent until
+the operator creates it. Without the flag the script exits with
+`error: env file not found` before touching the database. This is the CF-102
+K-1 gap; the drill is unaffected because it generates its own env file.
 
 Restore (destructive):
 

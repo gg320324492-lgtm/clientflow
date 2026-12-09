@@ -65,3 +65,5 @@ backups/
 .drill/
 infra/compose/.env.staging
 !infra/compose/.env.staging.example
+infra/compose/.env.local-rehearsal
+!infra/compose/.env.local-rehearsal.example

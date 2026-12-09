@@ -103,9 +103,10 @@ not settle" item 5). The model's answer is the conventional one: keep a
 minimal identifier (a salted hash, or the address only if a hash cannot be
 matched reliably), rely on Art. 17(3)(b) — processing necessary for compliance
 with a legal obligation — to refuse deletion of that minimal record, and delete
-everything else. **The choice is not made.** It needs to be made before the
-first DSR, because retrofitting it means re-keying a table whose whole purpose
-is to be immutable.
+everything else. **The owner chose the salted hash on 2026-12-09** (OD-29), so
+the remaining work is the schema change: add a hash column, backfill it, and
+stop writing the raw address. That is a one-way re-key of a table whose whole
+purpose is to be immutable, so it must land before the first DSR, not after.
 
 ## 3. Legal assessment, and what was checked
 
@@ -116,7 +117,7 @@ is to be immutable.
 | 24 months is below CNIL's 3-year B2B benchmark, so the duration is defensible | **Yes** — CNIL Q&A, `Délibération 2021-131` | The benchmark is a ceiling, not a target; shorter is fine if the purpose ends. |
 | 5 years for communication evidence corresponds to the French civil limitation period (Code civil art. 2224) | **Partly** — the 5-year limitation period is real; that it justifies *this* evidence set is the model's argument, not a citation | This is the kind of point real counsel should confirm or reject. |
 | 90-day raw payload and 14-day backups are reasonable | **Yes**, by inspection | `lead_source_event` currently stores only a digest; `BACKUP_RETENTION_DAYS` is 14. |
-| Erasure does not mean emptying the suppression list; keep a minimal record and rely on Art. 17(3)(b) | **Yes** — Art. 17(3)(b) text confirmed on EUR-Lex | See §2.4 for the unresolved choice. |
+| Erasure does not mean emptying the suppression list; keep a minimal record and rely on Art. 17(3)(b) | **Yes** — Art. 17(3)(b) text confirmed on EUR-Lex | Owner chose the salted hash (OD-29); §2.4 records the remaining schema work. |
 | DSR: respond within one month, extendable by two, tell the requester within the first month | **Yes** — Art. 12(3) | — |
 | DSR: identity verification must be proportionate and must not become a pretext to collect more data | **Yes** — Art. 12(6) | — |
 | DSR export must be in a structured, commonly used, machine-readable format | **Yes** — Art. 20(1) | — |
@@ -150,12 +151,14 @@ settle, which is a useful cross-check: the model was not inventing gaps.
    do. Proposed as **OD-05d**.
 2. **The last-activity definition must change before that card uses it.** The
    clock has to be anchored on prospect-initiated events, with collection time
-   as the floor and internal events excluded. That means either recording
-   prospect activity (new enquiry, inbound reply, form submission) or, until
-   those exist, using `created_at` alone — which is what the model recommends
-   as the interim, because it is the conservative direction.
-3. **The suppression/erasure choice must be made.** Recorded as an open
-   decision; it blocks OD-05c.
+   as the floor and internal events excluded. **The owner decided on
+   2026-12-09 that OD-05d uses `created_at` alone** until prospect-initiated
+   events exist. That is the conservative direction: a lead is never kept
+   longer because of an internal write. It does mean an active prospect whose
+   activity is not recorded can be purged at 24 months, so recording inbound
+   prospect activity is the next improvement, not a reason to delay OD-05d.
+3. **The suppression/erasure choice is made** (OD-29: salted hash). The schema
+   change it requires is part of OD-05c, not a separate decision.
 4. **The missing artefacts are a launch checklist, not a card.** They belong
    with the public-launch gate, not with the pilot. The pilot has one tenant
    and a manual audited runbook; the artefacts above become mandatory when the

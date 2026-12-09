@@ -133,14 +133,16 @@ None yet: this record changes no code. It does define the shape of the work:
 |---|---|---|
 | OD-05a | `deleted_at` migration, read-path filters, last-activity derivation, tests | None — can start now |
 | OD-05b | Purge job with injected clock and the controlled trigger bypass | OD-05a complete |
-| OD-05c | DSR export and deletion workflow, including the backup caveat | OD-05a; OD-29 (suppression/erasure); counsel review of the periods |
-| OD-05d | Soft-delete producer: compute last activity on a prospect-anchored clock and set `deleted_at` past the period | OD-05a; the clock must exclude internal activity first (see [review](../reviews/OD-05_legal_review.md) §2.3) |
+| OD-05c | DSR export and deletion workflow, including the backup caveat, and the salted-hash re-key of suppression (OD-29) | OD-05a; counsel review of the periods |
+| OD-05d | Soft-delete producer: set `deleted_at` once a row is past its period, with the clock anchored on `created_at` alone until prospect-initiated events exist (owner decision 2026-12-09) | OD-05a |
 
 OD-05a and OD-05b are complete. OD-05d is the missing middle layer: without
 it, nothing sets `deleted_at`, so the purge has nothing to delete (see
-[OD-05_legal_review](../reviews/OD-05_legal_review.md) §2.1). OD-05c needs
-counsel and OD-29. The periods may change after legal review, but the
-mechanism does not.
+[OD-05_legal_review](../reviews/OD-05_legal_review.md) §2.1). The owner
+settled its clock on 2026-12-09 — `created_at` alone, so internal activity
+never extends retention — and settled OD-29 (a salted hash), which moves the
+suppression re-key into OD-05c. OD-05c still needs counsel. The periods may
+change after legal review, but the mechanism does not.
 
 ## References
 

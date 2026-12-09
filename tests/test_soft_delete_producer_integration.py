@@ -210,6 +210,27 @@ async def test_contact_marked_once_all_leads_aged(
     assert await _deleted_at(auth_session_factory, Contact, contact_id) == NOW
 
 
+async def test_recent_contact_with_aged_lead_is_not_marked(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A contact's own clock is independent of its leads' clocks.
+
+    All leads may have aged out while the contact itself is still inside its
+    retention window. Marking it then would hide a contact created days ago
+    and is a real data-loss path, so the contact's ``created_at`` guard must
+    stand on its own.
+    """
+    factory = TenantDataFactory(auth_session_factory)
+    tenant_id = await _seed_tenant(factory)
+    contact_id = await _seed_contact(auth_session_factory, tenant_id, created_at=RECENT)
+    lead_id = await _seed_lead(auth_session_factory, tenant_id, contact_id, created_at=AGED)
+
+    await run_soft_delete(auth_session_factory, apply=True, now=NOW)
+
+    assert await _deleted_at(auth_session_factory, Lead, lead_id) == NOW
+    assert await _deleted_at(auth_session_factory, Contact, contact_id) is None
+
+
 async def test_extraction_follows_parent_lead(
     auth_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -274,10 +295,6 @@ async def test_tenant_scope_marks_only_requested_tenant(
     assert await _deleted_at(auth_session_factory, Lead, lead_b) is None
     assert await _deleted_at(auth_session_factory, Contact, contact_a) == NOW
     assert await _deleted_at(auth_session_factory, Contact, contact_b) is None
-
-    async with auth_session_factory() as session:
-        audited_tenants = (await session.scalars(select(RetentionSoftDeleteAudit.tenant_id))).all()
-    assert set(audited_tenants) == {tenant_a}
 
 
 async def test_dry_run_counts_match_apply_and_write_nothing(

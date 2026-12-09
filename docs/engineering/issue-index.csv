@@ -84,6 +84,7 @@ CF-129,296,https://github.com/gg320324492-lgtm/clientflow/issues/296,Rehearse th
 CF-130,299,https://github.com/gg320324492-lgtm/clientflow/issues/299,Start a published workflow from an accepted inbound event,E04,M9,P0,completed,
 CF-131,303,https://github.com/gg320324492-lgtm/clientflow/issues/303,Retain workflow runs with their lead and purge orphans,E04,M9,P0,completed,
 CF-132,307,https://github.com/gg320324492-lgtm/clientflow/issues/307,Settle a workflow run when its steps settle,E04,M9,P0,completed,
+CF-133,311,https://github.com/gg320324492-lgtm/clientflow/issues/311,Execute workflow steps in graph order,E04,M9,P0,ready,
 OD-05a,269,https://github.com/gg320324492-lgtm/clientflow/issues/269,Soft delete for lead contact and extraction results,E10,M9,P0,completed,
 OD-05b,272,https://github.com/gg320324492-lgtm/clientflow/issues/272,Retention purge job with controlled trigger bypass,E10,M9,P0,completed,
 OD-05d,276,https://github.com/gg320324492-lgtm/clientflow/issues/276,Soft-delete producer: mark rows past their retention period,E10,M9,P0,completed,

@@ -41,14 +41,16 @@ duration where possible.
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Table,
+    and_,
     delete,
     func,
     or_,
@@ -74,6 +76,8 @@ from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
 )
+from backend.workflows.runtime.jobs import DurableJob
+from backend.workflows.runtime.models import WorkflowRun, WorkflowStepRun
 
 # Never purged; keep this visible next to the purge scope so a future reader
 # does not "helpfully" add them.
@@ -81,6 +85,34 @@ RETAINED_TABLES: tuple[str, ...] = (
     "lead_source_event",
     "communication_suppression",
 )
+
+#: A run without a lead is execution metadata, so it shares the lead's clock
+#: rather than the five-year evidence clock (DECISION-20261209-04).
+RUN_RETENTION_MONTHS = 24
+
+#: Jobs whose ``aggregate_id`` is a workflow run id.
+RUN_BOUND_JOB_TYPES: tuple[str, ...] = ("workflow_run.dispatch",)
+
+#: Jobs whose ``aggregate_id`` is a step-run id, not a run id. Production
+#: writes both kinds in ``backend/workflows/runtime`` (scheduler and
+#: repository), so they must be deleted through the run's steps.
+STEP_BOUND_JOB_TYPES: tuple[str, ...] = (
+    "workflow_step.execute",
+    "workflow.step.wait_until",
+)
+
+
+def _months_before(value: datetime, months: int) -> datetime:
+    """Return ``value`` shifted back by whole calendar months.
+
+    A month is not a fixed number of days, so ``timedelta`` cannot express the
+    24-month retention window exactly. Clamp the day for short months.
+    """
+    month_index = value.year * 12 + (value.month - 1) - months
+    year, month = divmod(month_index, 12)
+    month += 1
+    day = min(value.day, calendar.monthrange(year, month)[1])
+    return value.replace(year=year, month=month, day=day)
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +195,11 @@ class _TableSpec:
     condition: ColumnElement[bool]
     cutoff: datetime
     trigger: str | None = None
+    #: How to find the runs whose jobs must be deleted with this batch:
+    #: ``"run"`` means the batch ids *are* run ids, ``"lead"`` means they are
+    #: lead ids that own runs. Jobs have no foreign key to their aggregate, so
+    #: they are removed in the same transaction as the row delete.
+    job_scope: Literal["run", "lead"] | None = None
 
 
 class PurgeRunner:
@@ -194,11 +231,13 @@ class PurgeRunner:
         soft_cutoff = run_at - timedelta(days=self._policy.grace_days)
         evidence_cutoff = run_at - timedelta(days=365 * self._policy.evidence_years)
         outbox_cutoff = run_at - timedelta(days=self._policy.outbox_days)
+        run_cutoff = _months_before(run_at, RUN_RETENTION_MONTHS)
 
         specs = self._build_specs(
             soft_cutoff=soft_cutoff,
             evidence_cutoff=evidence_cutoff,
             outbox_cutoff=outbox_cutoff,
+            run_cutoff=run_cutoff,
         )
         run_id = self._run_id or uuid4()
         outcomes: list[TableOutcome] = []
@@ -238,6 +277,7 @@ class PurgeRunner:
         soft_cutoff: datetime,
         evidence_cutoff: datetime,
         outbox_cutoff: datetime,
+        run_cutoff: datetime,
     ) -> tuple[_TableSpec, ...]:
         # A lead that was already physically purged is gone; an extraction row
         # belonging to such a lead is eligible through its parent even if the
@@ -287,18 +327,37 @@ class PurgeRunner:
         )
         policy_condition = (CommunicationPolicyVersion.created_at < evidence_cutoff) & ~newer_rule
 
+        # A run follows its lead: the composite foreign key cascades it away
+        # when the lead row is deleted. Only a run with no lead gets its own
+        # 24-month window (DECISION-20261209-04).
+        orphan_run_condition = and_(
+            WorkflowRun.lead_id.is_(None),
+            WorkflowRun.created_at < run_cutoff,
+        )
+
         return (
+            _TableSpec(
+                name="workflow_run",
+                table=_table(WorkflowRun),
+                condition=orphan_run_condition,
+                cutoff=run_cutoff,
+                job_scope="run",
+            ),
             _TableSpec(
                 name="lead_extraction_result",
                 table=_table(LeadExtractionResult),
                 condition=extraction_condition,
                 cutoff=soft_cutoff,
             ),
+            # Lead-bound runs are deleted by the lead's cascade. Their jobs
+            # have no foreign key to follow, so they are removed in this same
+            # transaction, before the lead delete.
             _TableSpec(
                 name="lead",
                 table=_table(Lead),
                 condition=Lead.deleted_at < soft_cutoff,
                 cutoff=soft_cutoff,
+                job_scope="lead",
             ),
             _TableSpec(
                 name="contact",
@@ -395,6 +454,27 @@ class PurgeRunner:
                 .order_by(spec.table.c.id)
                 .limit(self._policy.batch_size)
             )
+            if spec.job_scope is not None:
+                # Same transaction as the row delete: a job must never outlive
+                # the aggregate it refers to, and no FK enforces that today.
+                run_ids = (
+                    batch_ids
+                    if spec.job_scope == "run"
+                    else select(WorkflowRun.id).where(WorkflowRun.lead_id.in_(batch_ids))
+                )
+                step_ids = select(WorkflowStepRun.id).where(WorkflowStepRun.run_id.in_(run_ids))
+                await session.execute(
+                    delete(DurableJob).where(
+                        DurableJob.job_type.in_(RUN_BOUND_JOB_TYPES),
+                        DurableJob.aggregate_id.in_(run_ids),
+                    )
+                )
+                await session.execute(
+                    delete(DurableJob).where(
+                        DurableJob.job_type.in_(STEP_BOUND_JOB_TYPES),
+                        DurableJob.aggregate_id.in_(step_ids),
+                    )
+                )
             result = cast(
                 CursorResult[Any],
                 await session.execute(delete(spec.table).where(spec.table.c.id.in_(batch_ids))),

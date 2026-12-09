@@ -12,8 +12,9 @@
 **Read section 10 before you promise anything to a pilot customer.** The
 readiness page reports the CRM connection state truthfully, but email delivery
 and AI qualification remain blocked in this build, so a workspace cannot reach
-`production_ready`. Inbound leads do not become inbox leads, and real email
-cannot be sent. Those are deliberate gaps, not configuration mistakes.
+`production_ready`. Inbound deliveries do become inbox leads (CF-127), but
+real email cannot be sent. Those are deliberate gaps, not configuration
+mistakes.
 
 ## How to use this runbook
 
@@ -473,16 +474,18 @@ header.
 
 - **Can verify:** the `202`/`200`/`409` behaviour above, and the endpoint
   self-test in section 4.3.
-- **Cannot verify in the inbox:** `GET /api/v1/leads?source=website_form`
-  returns an empty list. The inbound event is stored as a source event plus a
-  **pending** outbox row; there is no runtime projection from `lead.source.received`
-  to a contact or lead. CF-101 recorded this gap.
+- **Can verify in the inbox:** `GET /api/v1/leads?source=website_form` lists
+  the lead. Since CF-127 an accepted delivery projects a contact (reused or
+  created), one **new** lead per enquiry and a `created` activity inside the
+  same database transaction; the response also carries `lead_id`, and a replay
+  points at the same lead. If the projection fails the delivery returns `503`
+  and nothing is stored.
 - **Cannot verify in the review queue:** `GET /api/v1/reviews/queue` stays
   empty. Qualification does not run in the runtime.
 - **Cannot verify in activity:** `GET /api/v1/activity/runs` stays empty. No
   workflow run is started by an inbound delivery.
 
-This step therefore verifies **receipt only**. Say exactly that in the pilot
+This step verifies **receipt and projection**. Say exactly that in the pilot
 log. The support consequence is section 8.2.
 
 ## 7. Emergency pause
@@ -546,12 +549,27 @@ new state; every write appends an immutable audit event.
 
 ### 8.2 "The lead did not appear in the inbox"
 
-This is expected in the current build. Confirm the delivery was accepted
-(`202`, or `200 duplicate`) and that `GET /api/v1/leads?source=<source>` is
-empty. There is no runtime projection or node executor, so the event never
-becomes a lead (CF-101, CF-102 K-4). Do not retry the delivery hoping for a
-different result; the same identity will return `200 duplicate`. Log it as an
-accepted event and escalate the missing projection as a product gap.
+First confirm the response. A `202` or `200 duplicate` means the acceptance
+transaction committed, and since CF-127 that transaction includes the projected
+contact, lead and `created` activity — so the lead must be in
+`GET /api/v1/leads?source=<source>`. Check three things before escalating:
+
+1. **Wrong tenant or `source` filter.** The inbox is tenant-scoped; verify the
+   session and the exact `source` value.
+2. **A `503 event_persistence_failed`.** The projection and the source event
+   are one transaction: on any failure the API returns `503` and stores
+   nothing, so a lead is not missing — the delivery was not accepted. Retry the
+   delivery with the **same** identity only if the sender did not already
+   receive a `202`.
+3. **Replay.** A repeated delivery returns `200 duplicate` with the same
+   `lead_id` and never creates a second lead for that event. A genuinely new
+   enquiry from the same email reuses the contact and creates a new lead by
+   design (CF-023).
+
+If the lead is still absent after those checks, capture the `event_id`, the
+response status and the `lead_id` (when present) and escalate. There is still
+no runtime node executor, so qualification and workflows do not follow
+automatically (CF-102 K-4).
 
 ### 8.3 "The review queue is empty"
 
@@ -727,11 +745,13 @@ runbook.
    connection plus a green synthetic test as the CRM evidence; treat email and
    qualification as not enabled and do not tell a customer the workspace is
    production ready.
-2. **There is no runtime node executor or inbound projection.** An accepted
-   webhook creates a source event and a pending outbox row only. No contact or
-   lead is created, qualification does not run, the review queue stays empty and
-   no workflow run starts (CF-101; CF-102 K-4). **Impact:** a pilot cannot see
-   an inbound lead in the product; only the HTTP acceptance is verifiable.
+2. **There is no runtime node executor.** An accepted webhook now projects a
+   contact, lead and `created` activity in the ingest transaction (CF-127), so
+   the lead is visible in the inbox. Qualification still does not run after
+   that, the review queue stays empty until a workflow starts, and no workflow
+   run is triggered by an inbound delivery (CF-102 K-4). **Impact:** a pilot
+   can see the inbound lead and its source event, but nothing downstream of
+   the inbox happens automatically.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

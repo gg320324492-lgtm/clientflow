@@ -1,12 +1,14 @@
 # CF-101 — Synthetic inbound lead pilot scenario
 
-**Status:** module chain passes; HTTP segment passes; **there is no runtime
-wiring between them.**
+**Status:** HTTP and module segments both pass; since CF-127 the HTTP segment
+produces the lead itself, so the two halves share one real enquiry with no
+test-only seam.
 
 This card originally asked for one synthetic inbound lead to run through
-qualification, CRM sync, the policy gate and the activity trace. The product
-build cannot do that as a single runtime-driven path today, and this document
-records the gap instead of hiding it.
+qualification, CRM sync, the policy gate and the activity trace. CF-127 closes
+the ingress half (webhook → contact → lead → activity); the module segment
+still calls the domain services directly because there is no runtime node
+executor. The remaining gap is recorded rather than hidden.
 
 ## Why this is not a runtime-driven end-to-end test
 
@@ -21,22 +23,20 @@ The workflow runtime is still the state-machine skeleton delivered by CF-042:
   executes a node.
 - `grep -rn "Qualify\|CRMUpsert\|SendEmail" backend/workflows/runtime/`
   returns nothing — the runtime does not know these node types.
-- The inbound webhook route commits a `lead_source_event` and an outbox row.
-  Nothing consumes that row to project a contact or lead, so a lead does not
-  exist after ingress.
+- The inbound webhook route commits a `lead_source_event`, an outbox row and —
+  since CF-127 — the projected contact, lead and `created` activity in the same
+  transaction. The outbox row is still not consumed by the runtime.
 
-Consequently the scenario is split into two honest layers:
+Consequently the scenario is split into two layers:
 
 1. **HTTP segment (real end-to-end across HTTP):** the real FastAPI app, real
-   session authentication, real tenant scoping, real routes.
+   session authentication, real tenant scoping, real routes. Ingress itself
+   creates the lead the module segment then uses.
 2. **Module segment (direct service calls):** extraction, CRM upsert, send
    gate and the fake email adapter are driven in-process, without the runtime.
 
-The accepted source event and the lead used by the module segment represent the
-same synthetic enquiry, but the step that would turn one into the other is
-performed by the test through the persistence layer. That step is named
-`_seed_contact_and_lead` in the suite and is explicitly the stand-in for the
-missing projection.
+The former `_seed_contact_and_lead` helper is gone: the suite reads the lead id
+from the accepted delivery's response and from `lead_source_event.lead_id`.
 
 **Follow-up (separate card):** build a runtime node executor that connects
 domain modules to `workflow_step.execute`. Do not bolt it onto this scenario
@@ -49,8 +49,8 @@ card.
 | 1 | Inbound webhook accepted with `202` and a durable source event | `test_pilot_scenario_http_then_modules` |
 | 2 | Replaying the same delivery returns `200` and the same event reference | `test_pilot_scenario_http_then_modules` |
 | 3 | Exactly one source event and one pending outbox row exist | `test_pilot_scenario_http_then_modules` |
-| 4 | No lead exists after ingress (the projection gap is real) | `test_pilot_scenario_http_then_modules` |
-| 5 | `GET /api/v1/leads` returns the seeded lead through real auth | `test_pilot_scenario_http_then_modules` |
+| 4 | Ingress projects exactly one contact, lead and `created` activity and backfills `lead_source_event` | `test_pilot_scenario_http_then_modules` |
+| 5 | `GET /api/v1/leads` returns the projected lead through real auth | `test_pilot_scenario_http_then_modules` |
 | 6 | `GET /api/v1/reviews/queue` is empty before routing | `test_pilot_scenario_http_then_modules` |
 | 7 | `GET /api/v1/activity/runs` returns the run created by the runtime service | `test_pilot_scenario_http_then_modules` |
 | 8 | Extraction appends result version 1 using `MockAiGateway` | `test_pilot_scenario_http_then_modules` |
@@ -125,5 +125,9 @@ uv run mypy
   The TIA condition 5 gate from CF-100 remains in force.
 - `backend/workflows/runtime/` is unchanged. Adding a node executor is a
   separate card, as described above.
-- The lead projection from an accepted source event does not exist and is not
-  implemented here.
+- The inbound projection was implemented by CF-127 in
+  `backend/leads/intake/projection.py` and is called from the ingest writer;
+  this scenario consumes it rather than redefining it.
+- The projection does not resolve duplicate `contact_identifier` rows: the
+  lookup index is not unique, so the earliest matching contact by
+  `(created_at, id)` wins. That ambiguity is a known schema limitation.

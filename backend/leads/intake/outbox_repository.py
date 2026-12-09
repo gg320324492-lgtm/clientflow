@@ -2,8 +2,11 @@
 
 ``SqlSourceEventWriter`` is the only place ingest persistence happens. It adds
 the immutable ``lead_source_event`` row and the matching ``outbox_event`` row to
-one session and commits once. If the commit (or flush) fails, it rolls both back
-and raises a generic ``EventPersistenceError``; the API must not acknowledge.
+one session and commits once. Since CF-127 the same transaction also projects
+the accepted enquiry into a contact (reused or created), one lead and a
+``created`` activity, then backfills the event. If any step fails, every row is
+rolled back and a generic ``EventPersistenceError`` is raised; the API must not
+acknowledge.
 
 Since CF-023 the writer is also the deduplication boundary. A delivery is
 identified by ``(tenant_id, endpoint_id, idempotency_key)``. Existing rows are
@@ -44,6 +47,8 @@ from backend.leads.intake.outbox import (
     OutboxEventType,
     OutboxStatus,
 )
+from backend.leads.intake.payload import InboundEvent
+from backend.leads.intake.projection import project_inbound_event
 from backend.shared.database.clock import due_reference, lease_deadline
 
 
@@ -56,8 +61,10 @@ def fingerprint_payload(raw_body: bytes) -> str:
 class AcceptedSourceEvent:
     """Validated delivery metadata handed to the durable writer.
 
-    It intentionally carries no lead/contact fields: only routing metadata, the
-    payload digest and correlation identifiers reach the database.
+    ``inbound`` is the parsed enquiry the writer projects synchronously inside
+    the ingest transaction (CF-127). It is optional so non-HTTP callers that
+    only exercise the outbox boundary keep the CF-022/CF-023 contract; every
+    delivery that reaches the router supplies it and therefore creates a lead.
     """
 
     tenant_id: UUID
@@ -69,6 +76,7 @@ class AcceptedSourceEvent:
     identity_mode: str | None = None
     request_id: str | None = None
     correlation_id: str | None = None
+    inbound: InboundEvent | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,9 +87,10 @@ class RecordedSourceEvent:
     identity and fingerprint; no second event, outbox row or lead was created
     and ``outbox_id`` is therefore ``None``. ``source_event_id`` echoes the
     stable identity the caller supplied (header value or configured payload
-    field), never a personal identifier. ``lead_id`` is the existing enquiry
-    reference when the event has already been processed, which is always
-    ``None`` at ingest time today (lead creation is CF-024/CF-119).
+    field), never a personal identifier. ``lead_id`` is the projected enquiry
+    reference: on an insertion it is the lead created in the same transaction
+    (CF-127), and on a replay it is the already-linked lead so the duplicate
+    response can point at it.
     """
 
     event_id: UUID
@@ -146,6 +155,18 @@ class SqlSourceEventWriter:
         )
         self._session.add_all([event, outbox])
         try:
+            projected_lead_id: UUID | None = None
+            if accepted.inbound is not None:
+                # CF-127: the contact, lead and activity join the same
+                # transaction as the event and its outbox row. A failure here
+                # rolls all four back, so the API can never acknowledge an
+                # event whose lead was not persisted.
+                projected = await project_inbound_event(
+                    self._session,
+                    event=event,
+                    inbound=accepted.inbound.lead,
+                )
+                projected_lead_id = projected.lead_id
             await self._session.commit()
         except IntegrityError as exc:
             # A concurrent delivery won the unique-constraint race. Converge on
@@ -158,10 +179,14 @@ class SqlSourceEventWriter:
         except SQLAlchemyError as exc:
             await self._session.rollback()
             raise EventPersistenceError() from exc
+        except Exception as exc:  # noqa: BLE001 - projection must never half-land
+            await self._session.rollback()
+            raise EventPersistenceError() from exc
         return RecordedSourceEvent(
             event_id=event_id,
             outbox_id=outbox_id,
             source_event_id=identity,
+            lead_id=projected_lead_id,
         )
 
     async def _find_existing(

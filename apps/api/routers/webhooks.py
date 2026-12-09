@@ -187,6 +187,7 @@ async def receive_inbound_webhook(
                 identity_mode=endpoint.idempotency_mode.value,
                 request_id=request_id,
                 correlation_id=correlation_id,
+                inbound=event,
             )
         )
     except WebhookIntakeError as exc:

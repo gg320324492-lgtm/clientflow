@@ -1,7 +1,9 @@
-"""CF-101 pilot scenario: one synthetic inbound lead, two honest layers.
+"""CF-101 pilot scenario: one synthetic inbound lead, end to end.
 
-This suite has two deliberately separated halves, because the product build
-does not yet contain the piece that would join them:
+The scenario is one continuous thread: the real FastAPI application accepts an
+inbound webhook and *projects* it into a contact, lead and ``created`` activity
+inside the ingest transaction (CF-127), then the same lead flows through the
+inbox, review queue and activity reads.
 
 * the **HTTP segment** drives the real FastAPI application (real routing, real
   session authentication, real tenant scoping) from inbound webhook acceptance
@@ -16,10 +18,9 @@ is no runtime path to a provider yet, not merely a gate decision in this test.
 
 What is *not* covered anywhere: the workflow runtime has no node executor, so
 no handler in :mod:`backend.workflows.runtime` calls qualification, CRM,
-delivery or email. The accepted source event therefore never becomes a lead by
-itself. The scenario creates that lead explicitly through the persistence layer
-and labels the step as the missing projection instead of pretending the
-runtime did it. See ``docs/reviews/CF-101_e2e_pilot_scenario.md``.
+delivery or email. The inbound projection is synchronous and lives in the
+ingest transaction; it no longer needs a test-only seam. See
+``docs/reviews/CF-101_e2e_pilot_scenario.md``.
 
 Everything here is synthetic: no provider SDK, no network call, no real email
 and no deployment is involved.
@@ -82,10 +83,12 @@ from backend.integrations.contacts.sources import SqlContactSourceRepository
 from backend.integrations.mock.adapter import MockCrmAdapter
 from backend.leads.contacts.models import (
     Contact,
-    ContactIdentifier,
-    ContactIdentifierType,
 )
-from backend.leads.domain.models import Lead, LeadSourceEvent
+from backend.leads.domain.models import (
+    Lead,
+    LeadSourceEvent,
+    SourceEventProcessingState,
+)
 from backend.leads.intake.models import WebhookAuthMode, WebhookIdempotencyMode
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
 from backend.leads.qualification.audit import InMemoryAiAuditLog
@@ -207,43 +210,6 @@ async def _create_endpoint(client: AsyncClient) -> tuple[str, str]:
     assert response.status_code == 201, response.text
     payload = response.json()
     return payload["endpoint_key"], payload["secret"]
-
-
-async def _seed_contact_and_lead(
-    session: AsyncSession,
-    *,
-    tenant_id: UUID,
-    email: str = LEAD_EMAIL,
-) -> Lead:
-    """Persist the contact and lead the runtime projection is supposed to build.
-
-    This is the explicit substitute for the missing ``lead.source.received``
-    projection; the accepted source event cannot create these rows itself.
-    """
-    contact = Contact(
-        tenant_id=tenant_id,
-        display_name=LEAD_NAME,
-        company="Synthetic Pilot Co",
-    )
-    session.add(contact)
-    await session.flush()
-    session.add(
-        ContactIdentifier(
-            tenant_id=tenant_id,
-            contact_id=contact.id,
-            identifier_type=ContactIdentifierType.EMAIL,
-            normalized_value=email,
-        )
-    )
-    lead = Lead(
-        tenant_id=tenant_id,
-        contact_id=contact.id,
-        source=LEAD_SOURCE,
-        source_external_id=EVENT_ID,
-    )
-    session.add(lead)
-    await session.flush()
-    return lead
 
 
 def _graph() -> dict[str, object]:
@@ -440,7 +406,8 @@ async def test_pilot_scenario_http_then_modules(
     Assertion map (see the evidence document for the full list):
 
     * webhook accepted and persisted exactly once (``_inbound_body`` replay);
-    * no lead exists after ingress — the runtime has no projection;
+    * ingress itself projects exactly one contact, lead and ``created``
+      activity and backfills ``lead_source_event``;
     * inbox, review queue and activity respond through real auth;
     * review queue stays empty until the module segment routes the lead;
     * extraction appends a version, CRM upsert confirms against the mock;
@@ -472,7 +439,9 @@ async def test_pilot_scenario_http_then_modules(
         )
         assert replay.status_code == 200, replay.text
         assert replay.json()["source_event_id"] == accepted.json()["source_event_id"]
+        assert replay.json()["lead_id"] == accepted.json()["lead_id"]
 
+        # -- Ingress already projected the lead: no test-only seam ----------
         async with auth_session_factory() as session:
             event_count = await session.scalar(
                 select(func.count())
@@ -484,17 +453,17 @@ async def test_pilot_scenario_http_then_modules(
                 select(OutboxEvent.status).where(OutboxEvent.tenant_id == tenant.id)
             )
             assert outbox_status is OutboxStatus.PENDING
-            # The gap this card must not paper over.
-            lead_count = await session.scalar(
-                select(func.count()).select_from(Lead).where(Lead.tenant_id == tenant.id)
+            projected = await session.scalar(select(Lead).where(Lead.tenant_id == tenant.id))
+            assert projected is not None
+            assert str(projected.id) == accepted.json()["lead_id"]
+            event = await session.scalar(
+                select(LeadSourceEvent).where(LeadSourceEvent.tenant_id == tenant.id)
             )
-            assert lead_count == 0
-
-        # -- Explicit projection step (missing from the runtime) -----------
-        async with auth_session_factory() as session:
-            lead = await _seed_contact_and_lead(session, tenant_id=tenant.id)
-            lead_id = lead.id
-            lead_contact_id = lead.contact_id
+            assert event is not None
+            assert event.lead_id == projected.id
+            assert event.processing_state is SourceEventProcessingState.PROCESSED
+            lead_id = projected.id
+            lead_contact_id = projected.contact_id
             run_id, step_id = await _create_run(
                 session,
                 tenant_id=tenant.id,
@@ -639,11 +608,21 @@ async def test_cross_tenant_reads_appear_missing(
                 user=other_user,
                 role=MembershipRole.OWNER,
             )
-            foreign_lead = await _seed_contact_and_lead(
-                session,
+            # Cross-tenant isolation is about reads, not ingress, so this lead
+            # is seeded directly rather than delivered through a webhook.
+            foreign_contact = Contact(
                 tenant_id=other_tenant.id,
-                email=f"other-{uuid4().hex}@example.test",
+                display_name="Foreign Contact",
             )
+            session.add(foreign_contact)
+            await session.flush()
+            foreign_lead = Lead(
+                tenant_id=other_tenant.id,
+                contact_id=foreign_contact.id,
+                source=LEAD_SOURCE,
+            )
+            session.add(foreign_lead)
+            await session.flush()
             foreign_run_id, _ = await _create_run(
                 session,
                 tenant_id=other_tenant.id,

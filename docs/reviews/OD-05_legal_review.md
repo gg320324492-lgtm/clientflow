@@ -16,6 +16,14 @@
   primary source (CNIL, EUR-Lex). Claims that could not be checked are marked
   as such.
 
+> **Status as of 2026-12-09 (added after this review was written).** Defects
+> §2.1–§2.3 are closed by OD-05d (PR #278), which adds the missing producer
+> with a `created_at`-only clock, a contact guard, and audit rows. The
+> mechanism now removes data end to end **when an operator runs it**; nothing
+> schedules `soft-delete` or `purge` yet, and the DSR workflow (OD-05c) is still
+> missing. The body below is left as written, because it is a record of what was
+> true when the review was done.
+
 ## 1. Verdict
 
 The **periods** are defensible. The **mechanism is not yet doing what the

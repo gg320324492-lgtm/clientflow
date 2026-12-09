@@ -9,6 +9,8 @@
   2. "联系人/线索（及同期 AI 抽取轨迹）保留多久？" — "24 个月"
   3. "四张 append-only 表怎么处理？" — "抑制永久 + 证据 5 年"
 - **Related:** OD-06 (EU-only residency), OD-07 (Alibaba Frankfurt), OD-16;
+  [OD-05_legal_review](../reviews/OD-05_legal_review.md) (2026-12-09) — a
+  domain-model review that found the mechanism incomplete;
   ADR-108 (observability/audit retention); CF-061 (suppression), CF-114,
   CF-126; [OPEN_DECISIONS](OPEN_DECISIONS.md)
 
@@ -131,10 +133,16 @@ None yet: this record changes no code. It does define the shape of the work:
 |---|---|---|
 | OD-05a | `deleted_at` migration, read-path filters, last-activity derivation, tests | None — can start now |
 | OD-05b | Purge job with injected clock and the controlled trigger bypass | OD-05a complete |
-| OD-05c | DSR export and deletion workflow, including the backup caveat | OD-05a; counsel review of the periods |
+| OD-05c | DSR export and deletion workflow, including the backup caveat, and the salted-hash re-key of suppression (OD-29) | OD-05a; counsel review of the periods |
+| OD-05d | Soft-delete producer: set `deleted_at` once a row is past its period, with the clock anchored on `created_at` alone until prospect-initiated events exist (owner decision 2026-12-09) | OD-05a |
 
-OD-05a is the one that can start immediately and does not depend on counsel.
-The periods may change after legal review, but the mechanism does not.
+OD-05a and OD-05b are complete. OD-05d is the missing middle layer: without
+it, nothing sets `deleted_at`, so the purge has nothing to delete (see
+[OD-05_legal_review](../reviews/OD-05_legal_review.md) §2.1). The owner
+settled its clock on 2026-12-09 — `created_at` alone, so internal activity
+never extends retention — and settled OD-29 (a salted hash), which moves the
+suppression re-key into OD-05c. OD-05c still needs counsel. The periods may
+change after legal review, but the mechanism does not.
 
 ## References
 

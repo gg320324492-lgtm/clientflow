@@ -77,6 +77,21 @@ from backend.leads.qualification.models import LeadExtractionResult
 from backend.maintenance.models import RetentionPurgeAudit
 from backend.shared.database.base import Base
 from backend.shared.database.urls import database_url_from_environment
+from backend.workflows.definitions.models import (
+    WorkflowDefinition,
+    WorkflowDefinitionStatus,
+    WorkflowVersion,
+    WorkflowVersionStatus,
+)
+from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepAttempt,
+    WorkflowStepAttemptState,
+    WorkflowStepRun,
+    WorkflowStepRunState,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -89,6 +104,10 @@ OLD_EVIDENCE = datetime(2020, 1, 1, 9, 0, tzinfo=UTC)  # ~6 years before NOW
 RECENT_EVIDENCE = NOW - timedelta(days=365)
 OLD_OUTBOX = NOW - timedelta(days=31)
 RECENT_OUTBOX = NOW - timedelta(days=10)
+
+#: The orphan-run window is 24 months; 800 days is comfortably past it.
+OLD_RUN = NOW - timedelta(days=800)
+RECENT_RUN = NOW - timedelta(days=100)
 
 POLICY_OLD = "2020.1"
 POLICY_RECENT = "2026.1"
@@ -266,6 +285,152 @@ def _evidence(
     )
 
 
+def _workflow_definition(tenant_id: UUID) -> WorkflowDefinition:
+    return WorkflowDefinition(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        key=f"workflow-{uuid4().hex[:12]}",
+        name="Synthetic Workflow",
+        status=WorkflowDefinitionStatus.DRAFT,
+    )
+
+
+def _workflow_version(tenant_id: UUID, workflow_id: UUID) -> WorkflowVersion:
+    return WorkflowVersion(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        workflow_id=workflow_id,
+        version_number=1,
+        graph_json={},
+        checksum="a" * 64,
+        status=WorkflowVersionStatus.DRAFT,
+    )
+
+
+def _run(
+    tenant_id: UUID,
+    workflow_id: UUID,
+    version_id: UUID,
+    *,
+    lead_id: UUID | None,
+    created_at: datetime,
+) -> WorkflowRun:
+    return WorkflowRun(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        workflow_id=workflow_id,
+        workflow_version_id=version_id,
+        lead_id=lead_id,
+        state=WorkflowRunState.QUEUED,
+        correlation_id=f"correlation-{uuid4().hex[:12]}",
+        created_at=created_at,
+    )
+
+
+def _step(tenant_id: UUID, run_id: UUID) -> WorkflowStepRun:
+    return WorkflowStepRun(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        run_id=run_id,
+        node_id="send",
+        node_type="SendEmail",
+        state=WorkflowStepRunState.PENDING,
+        attempt_count=1,
+    )
+
+
+def _attempt(tenant_id: UUID, step_run_id: UUID) -> WorkflowStepAttempt:
+    return WorkflowStepAttempt(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        workflow_step_run_id=step_run_id,
+        attempt_number=1,
+        state=WorkflowStepAttemptState.STARTED,
+        started_at=NOW,
+    )
+
+
+def _job(
+    tenant_id: UUID,
+    *,
+    aggregate_type: str,
+    aggregate_id: UUID,
+    job_type: str,
+) -> DurableJob:
+    return DurableJob(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        job_type=job_type,
+        aggregate_type=aggregate_type,
+        aggregate_id=aggregate_id,
+        payload_ref=f"{aggregate_type}:synthetic",
+        status=DurableJobStatus.PENDING,
+        available_at=NOW,
+    )
+
+
+async def _seed_run(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    *,
+    lead_id: UUID | None,
+    created_at: datetime,
+) -> dict[str, UUID]:
+    definition = _workflow_definition(tenant_id)
+    version = _workflow_version(tenant_id, definition.id)
+    run = _run(
+        tenant_id,
+        definition.id,
+        version.id,
+        lead_id=lead_id,
+        created_at=created_at,
+    )
+    step = _step(tenant_id, run.id)
+    attempt = _attempt(tenant_id, step.id)
+    # Production shapes: dispatch points at the run, while execute and
+    # wait_until point at the step run (scheduler.py / repository.py).
+    jobs = [
+        _job(
+            tenant_id,
+            aggregate_type="workflow_run",
+            aggregate_id=run.id,
+            job_type="workflow_run.dispatch",
+        ),
+        _job(
+            tenant_id,
+            aggregate_type="workflow_step",
+            aggregate_id=step.id,
+            job_type="workflow_step.execute",
+        ),
+        _job(
+            tenant_id,
+            aggregate_type="workflow_step",
+            aggregate_id=step.id,
+            job_type="workflow.step.wait_until",
+        ),
+    ]
+    async with session_factory() as session:
+        session.add(definition)
+        await session.flush()
+        session.add(version)
+        await session.flush()
+        session.add(run)
+        await session.flush()
+        session.add(step)
+        await session.flush()
+        session.add(attempt)
+        await session.flush()
+        session.add_all(jobs)
+        await session.commit()
+    return {
+        "definition": definition.id,
+        "version": version.id,
+        "run": run.id,
+        "step": step.id,
+        "attempt": attempt.id,
+    }
+
+
 def _suppression(tenant_id: UUID) -> CommunicationSuppression:
     return CommunicationSuppression(
         id=uuid4(),
@@ -353,6 +518,19 @@ async def _seed_purgeable_and_retained(
     }
 
 
+async def _count_jobs(
+    session_factory: async_sessionmaker[AsyncSession],
+    aggregate_id: UUID,
+) -> int:
+    async with session_factory() as session:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(DurableJob)
+            .where(DurableJob.aggregate_id == aggregate_id)
+        )
+    return int(count or 0)
+
+
 async def _table_counts(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> dict[str, int]:
@@ -405,6 +583,7 @@ async def test_dry_run_counts_match_apply_and_windows_are_enforced(
     assert after_dry["retention_purge_audit"] == 0, "a dry run must not write audit rows"
 
     expected = {
+        "workflow_run": 0,
         "lead_extraction_result": 1,
         "lead": 1,
         "contact": 1,
@@ -460,7 +639,9 @@ async def test_dry_run_counts_match_apply_and_windows_are_enforced(
         audits = (await session.scalars(select(RetentionPurgeAudit))).all()
     assert len(audits) == 7
     assert {audit.purge_run_id for audit in audits} == {applied.purge_run_id}
-    assert {audit.table_name for audit in audits} == set(expected)
+    assert {audit.table_name for audit in audits} == {
+        table for table, count in expected.items() if count
+    }
     assert sum(audit.rows_deleted for audit in audits) == applied.total_rows
     assert all(audit.window_end == NOW for audit in audits)
 
@@ -601,3 +782,204 @@ def test_policy_rejects_invalid_windows() -> None:
         PurgePolicy(outbox_days=-1)
     with pytest.raises(ValueError):
         PurgePolicy(batch_size=0)
+
+
+async def _commit_tenant(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> Tenant:
+    tenant = _tenant()
+    async with session_factory() as session:
+        session.add(tenant)
+        await session.commit()
+    return tenant
+
+
+async def _commit_lead(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    *,
+    deleted_at: datetime,
+) -> Lead:
+    # ``lead`` has a tenant-aware foreign key to ``contact``, so the contact
+    # must exist even though this suite only exercises the lead's own window.
+    contact = _contact(tenant_id, deleted_at=None)
+    lead = _lead(tenant_id, contact.id, deleted_at=deleted_at)
+    async with session_factory() as session:
+        session.add(contact)
+        await session.flush()
+        session.add(lead)
+        await session.commit()
+    return lead
+
+
+async def test_run_is_deleted_with_its_soft_deleted_lead(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    lead = await _commit_lead(session_factory, tenant.id, deleted_at=OLD_SOFT)
+    # The run itself is recent; only the lead's retention window makes it
+    # eligible. This is the regression CF-131 fixes.
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=lead.id,
+        created_at=RECENT_RUN,
+    )
+
+    report = await run_purge(session_factory, apply=True, now=NOW)
+
+    # The run is not a separate purge row: the lead's delete cascades it.
+    assert _rows_by_table(report)["workflow_run"] == 0
+    assert _rows_by_table(report)["lead"] == 1
+    for model, key in (
+        (Lead, "lead"),
+        (WorkflowRun, "run"),
+        (WorkflowStepRun, "step"),
+        (WorkflowStepAttempt, "attempt"),
+    ):
+        assert not await _exists(session_factory, model, lead.id if key == "lead" else ids[key])
+    assert await _count_jobs(session_factory, ids["run"]) == 0
+    assert await _count_jobs(session_factory, ids["step"]) == 0
+
+
+async def test_recent_lead_and_run_are_retained(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    lead = await _commit_lead(session_factory, tenant.id, deleted_at=RECENT_SOFT)
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=lead.id,
+        created_at=RECENT_RUN,
+    )
+
+    report = await run_purge(session_factory, apply=True, now=NOW)
+
+    assert _rows_by_table(report)["workflow_run"] == 0
+    assert await _exists(session_factory, Lead, lead.id)
+    assert await _exists(session_factory, WorkflowRun, ids["run"])
+    assert await _exists(session_factory, WorkflowStepRun, ids["step"])
+    assert await _exists(session_factory, WorkflowStepAttempt, ids["attempt"])
+    assert await _count_jobs(session_factory, ids["run"]) == 1
+    assert await _count_jobs(session_factory, ids["step"]) == 2
+
+
+async def test_orphan_run_past_24_months_is_deleted(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=None,
+        created_at=OLD_RUN,
+    )
+
+    report = await run_purge(session_factory, apply=True, now=NOW)
+
+    assert _rows_by_table(report)["workflow_run"] == 1
+    assert not await _exists(session_factory, WorkflowRun, ids["run"])
+    assert not await _exists(session_factory, WorkflowStepRun, ids["step"])
+    assert not await _exists(session_factory, WorkflowStepAttempt, ids["attempt"])
+    assert await _count_jobs(session_factory, ids["run"]) == 0
+    assert await _count_jobs(session_factory, ids["step"]) == 0
+
+
+async def test_orphan_run_inside_24_months_is_retained(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=None,
+        created_at=RECENT_RUN,
+    )
+
+    report = await run_purge(session_factory, apply=True, now=NOW)
+
+    assert _rows_by_table(report)["workflow_run"] == 0
+    assert await _exists(session_factory, WorkflowRun, ids["run"])
+    assert await _exists(session_factory, WorkflowStepRun, ids["step"])
+    assert await _exists(session_factory, WorkflowStepAttempt, ids["attempt"])
+    assert await _count_jobs(session_factory, ids["run"]) == 1
+    assert await _count_jobs(session_factory, ids["step"]) == 2
+
+
+async def test_durable_jobs_do_not_outlive_their_run(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    lead = await _commit_lead(session_factory, tenant.id, deleted_at=OLD_SOFT)
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=lead.id,
+        created_at=RECENT_RUN,
+    )
+    assert await _count_jobs(session_factory, ids["run"]) == 1
+    assert await _count_jobs(session_factory, ids["step"]) == 2
+
+    await run_purge(session_factory, apply=True, now=NOW)
+
+    assert not await _exists(session_factory, WorkflowRun, ids["run"])
+    assert await _count_jobs(session_factory, ids["run"]) == 0
+    # No job may still point at a step whose run is gone.
+    assert await _count_jobs(session_factory, ids["step"]) == 0
+
+
+async def test_dry_run_counts_runs_without_changing_rows(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant = await _commit_tenant(session_factory)
+    ids = await _seed_run(
+        session_factory,
+        tenant.id,
+        lead_id=None,
+        created_at=OLD_RUN,
+    )
+
+    report = await run_purge(session_factory, apply=False, now=NOW)
+
+    assert report.mode == "dry-run"
+    assert _rows_by_table(report)["workflow_run"] == 1
+    assert await _exists(session_factory, WorkflowRun, ids["run"])
+    assert await _exists(session_factory, WorkflowStepRun, ids["step"])
+    assert await _exists(session_factory, WorkflowStepAttempt, ids["attempt"])
+    assert await _count_jobs(session_factory, ids["run"]) == 1
+    assert await _count_jobs(session_factory, ids["step"]) == 2
+
+
+async def test_tenant_isolation_keeps_other_tenants_rows(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant_a = await _commit_tenant(session_factory)
+    lead_a = await _commit_lead(session_factory, tenant_a.id, deleted_at=OLD_SOFT)
+    ids_a = await _seed_run(
+        session_factory,
+        tenant_a.id,
+        lead_id=lead_a.id,
+        created_at=RECENT_RUN,
+    )
+
+    tenant_b = await _commit_tenant(session_factory)
+    lead_b = await _commit_lead(session_factory, tenant_b.id, deleted_at=RECENT_SOFT)
+    ids_b = await _seed_run(
+        session_factory,
+        tenant_b.id,
+        lead_id=lead_b.id,
+        created_at=RECENT_RUN,
+    )
+
+    await run_purge(session_factory, apply=True, now=NOW)
+
+    assert not await _exists(session_factory, Lead, lead_a.id)
+    assert not await _exists(session_factory, WorkflowRun, ids_a["run"])
+
+    assert await _exists(session_factory, Lead, lead_b.id)
+    assert await _exists(session_factory, WorkflowRun, ids_b["run"])
+    assert await _count_jobs(session_factory, ids_b["run"]) == 1
+    assert await _count_jobs(session_factory, ids_b["step"]) == 2
+    assert await _count_jobs(session_factory, ids_a["run"]) == 0
+    assert await _count_jobs(session_factory, ids_a["step"]) == 0

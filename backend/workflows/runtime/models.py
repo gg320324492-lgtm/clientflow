@@ -190,11 +190,14 @@ class WorkflowRun(Base):
         # A run may be triggered by a lead and/or an inbound source event. Both
         # references are tenant-scoped so a run can never point at another
         # tenant's lead.
+        # A run is execution metadata about its lead, so it is deleted with
+        # the lead (DECISION-20261209-04). The composite shape keeps the
+        # reference tenant-scoped.
         ForeignKeyConstraint(
             ["tenant_id", "lead_id"],
             ["lead.tenant_id", "lead.id"],
             name="fk_workflow_run_lead",
-            ondelete="RESTRICT",
+            ondelete="CASCADE",
         ),
         CheckConstraint(f"state IN ({_RUN_STATE_LIST})", name="state_valid"),
         CheckConstraint("correlation_id <> ''", name="correlation_present"),

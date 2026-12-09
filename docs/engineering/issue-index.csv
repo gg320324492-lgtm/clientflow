@@ -78,3 +78,4 @@ CF-123,148,https://github.com/gg320324492-lgtm/clientflow/issues/148,Fix clock-s
 CF-124,252,https://github.com/gg320324492-lgtm/clientflow/issues/252,Verified backup and restore drill,E10,M9,P0,completed,
 CF-125,256,https://github.com/gg320324492-lgtm/clientflow/issues/256,Deterministic fault-injection suite,E10,M9,P0,completed,
 CF-126,262,https://github.com/gg320324492-lgtm/clientflow/issues/262,Onboarding status never reports ready,E10,M9,P0,completed,
+OD-05a,269,https://github.com/gg320324492-lgtm/clientflow/issues/269,Soft delete for lead contact and extraction results,E10,M9,P0,completed,

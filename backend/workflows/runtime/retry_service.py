@@ -265,6 +265,16 @@ class RetryService:
             ensure_run_transition(run.state, WorkflowRunState.QUEUED)
             run.state = WorkflowRunState.QUEUED
             run.finished_at = None
+        elif run.state in (
+            WorkflowRunState.WAITING_FOR_REVIEW,
+            WorkflowRunState.WAITING,
+        ):
+            # CF-134: a retry from a review or a parked wait puts the run back
+            # to work. Without this the worker's run-state gate would refuse
+            # the job, and the run would stay parked forever.
+            ensure_run_transition(run.state, WorkflowRunState.RUNNING)
+            run.state = WorkflowRunState.RUNNING
+            run.finished_at = None
         ensure_step_transition(step.state, WorkflowStepRunState.RUNNING)
 
         attempt_number = await self._runtime.max_attempt_number(tenant_id, step_run_id) + 1
@@ -286,7 +296,9 @@ class RetryService:
             tenant_id,
             run_id,
             step_run_id,
-            available_at=now,
+            # Due now on the database clock; the claim compares against
+            # ``now()`` and the application clock may be skewed (CF-123).
+            available_at=None,
             correlation_id=run.correlation_id,
             request_id=run.request_id,
         )

@@ -20,6 +20,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.shared.database.clock import due_reference
 from backend.workflows.definitions.models import WorkflowDefinition, WorkflowVersion
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.models import (
@@ -28,6 +29,7 @@ from backend.workflows.runtime.models import (
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
     WorkflowStepDependency,
+    WorkflowStepReview,
     WorkflowStepRun,
 )
 
@@ -176,17 +178,27 @@ class WorkflowRuntimeRepository(Protocol):
         """Return the run's dependency rows, oldest first (CF-133)."""
         ...
 
+    async def add_step_review(self, review: WorkflowStepReview) -> None:
+        """Stage one append-only human review decision (CF-134)."""
+        ...
+
     async def enqueue_retry_job(
         self,
         tenant_id: UUID,
         run_id: UUID,
         step_run_id: UUID,
         *,
-        available_at: datetime,
+        available_at: datetime | None = None,
         correlation_id: str | None = None,
         request_id: str | None = None,
     ) -> None:
-        """(Re)schedule the due worker job for a manual step retry."""
+        """(Re)schedule the due worker job for a manual step retry.
+
+        ``available_at=None`` means "due now" on the database clock. The
+        claim compares this column against ``now()`` (CF-123), so writing the
+        application clock here would leave a fresh retry unclaimable for the
+        skew between the application host and PostgreSQL.
+        """
         ...
 
     async def flush(self) -> None:
@@ -415,6 +427,9 @@ class SqlWorkflowRuntimeRepository:
     async def add_step_dependency(self, dependency: WorkflowStepDependency) -> None:
         self._session.add(dependency)
 
+    async def add_step_review(self, review: WorkflowStepReview) -> None:
+        self._session.add(review)
+
     async def list_step_dependencies(
         self,
         tenant_id: UUID,
@@ -440,7 +455,7 @@ class SqlWorkflowRuntimeRepository:
         run_id: UUID,
         step_run_id: UUID,
         *,
-        available_at: datetime,
+        available_at: datetime | None = None,
         correlation_id: str | None = None,
         request_id: str | None = None,
     ) -> None:
@@ -449,7 +464,11 @@ class SqlWorkflowRuntimeRepository:
         The unique ``(tenant, job_type, aggregate_id)`` key makes this
         idempotent. A terminal row is reset so a later manual retry always has
         a due job; a ``processing`` row is left alone because a worker owns it.
+
+        Due-ness is compared against the database clock (CF-123), so the row
+        is written with ``now()`` unless the caller pins ``available_at``.
         """
+        due_at = due_reference(available_at)
         await self._session.execute(
             pg_insert(DurableJob)
             .values(
@@ -460,7 +479,7 @@ class SqlWorkflowRuntimeRepository:
                 payload_ref=f"workflow_step:{step_run_id}",
                 status=DurableJobStatus.PENDING,
                 attempts=0,
-                available_at=available_at,
+                available_at=due_at,
                 correlation_id=correlation_id,
                 request_id=request_id,
             )
@@ -481,7 +500,7 @@ class SqlWorkflowRuntimeRepository:
         if job.status in (DurableJobStatus.COMPLETED, DurableJobStatus.FAILED):
             job.status = DurableJobStatus.PENDING
             job.attempts = 0
-            job.available_at = available_at
+            job.available_at = due_at
             job.completed_at = None
             job.last_error_code = None
             job.lease_owner = None

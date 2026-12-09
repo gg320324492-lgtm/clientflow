@@ -59,11 +59,17 @@ NODE_VALIDATE_FAILED = "node_validate_failed"
 
 
 class NodeExecutionOutcome(StrEnum):
-    """The three outcomes an executor may report."""
+    """The outcomes an executor may report.
+
+    ``NEEDS_REVIEW`` (CF-134) parks the step for a human instead of guessing:
+    the attempt closes as failed, the step becomes ``needs_review`` and the run
+    becomes ``waiting_for_review``. A review decision resolves it.
+    """
 
     SUCCEEDED = "succeeded"
     RETRYABLE_FAILED = "retryable_failed"
     PERMANENTLY_FAILED = "permanently_failed"
+    NEEDS_REVIEW = "needs_review"
 
 
 @dataclass(frozen=True, slots=True)

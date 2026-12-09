@@ -38,7 +38,11 @@ EXPECTED = {
         WorkflowStepRunState.CANCELLED,
     },
     WorkflowStepRunState.NEEDS_REVIEW: {
+        # CF-134: a retry reopens the step, and a human decision resolves it
+        # either way ("continue" -> succeeded, "terminate" -> permanently_failed).
         WorkflowStepRunState.RUNNING,
+        WorkflowStepRunState.SUCCEEDED,
+        WorkflowStepRunState.PERMANENTLY_FAILED,
         WorkflowStepRunState.CANCELLED,
     },
     WorkflowStepRunState.RETRYABLE_FAILED: {

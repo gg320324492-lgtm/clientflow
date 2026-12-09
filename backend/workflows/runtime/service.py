@@ -51,6 +51,8 @@ from backend.workflows.runtime.models import (
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
     WorkflowStepDependency,
+    WorkflowStepReview,
+    WorkflowStepReviewDecision,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -60,7 +62,10 @@ from backend.workflows.runtime.state_machine import (
     RUN_QUEUED,
     RUN_RUNNING,
     RUN_WAITING,
+    RUN_WAITING_FOR_REVIEW,
+    STEP_PERMANENTLY_FAILED,
     STEP_RUNNING,
+    STEP_SUCCEEDED,
     TERMINAL_RUN_STATES,
     TERMINAL_STEP_STATES,
     ensure_attempt_transition,
@@ -85,6 +90,10 @@ _FINISHABLE_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
     {
         WorkflowStepRunState.SUCCEEDED,
         WorkflowStepRunState.WAITING,
+        # CF-134: an executor may park a step for a human instead of guessing.
+        # The attempt closes as ``failed``; the step itself stays alive until a
+        # review decision resolves it.
+        WorkflowStepRunState.NEEDS_REVIEW,
         WorkflowStepRunState.RETRYABLE_FAILED,
         WorkflowStepRunState.PERMANENTLY_FAILED,
         WorkflowStepRunState.CANCELLED,
@@ -108,6 +117,10 @@ SKIP_REASON_PREDECESSOR_FAILED = "predecessor_failed"
 SKIP_REASON_PREDECESSOR_CANCELLED = "predecessor_cancelled"
 #: Stable reason code for a pending step closed when its run became terminal.
 REASON_RUN_TERMINAL = "run_terminal"
+#: Error code recorded on a step a human rejected in review (CF-134).
+REVIEW_REJECTED_ERROR_CODE = "review_terminated"
+
+_MAX_REVIEW_REASON_LENGTH = 2000
 
 
 class StepStartState(StrEnum):
@@ -226,6 +239,20 @@ def _normalize_error_code(value: str | None) -> str | None:
     if not isinstance(value, str) or not _ERROR_CODE_PATTERN.fullmatch(value):
         raise InvalidRuntimeInputError("error_code must be a short stable code.")
     return value
+
+
+def _normalize_review_reason(value: str) -> str:
+    """A review decision always carries a non-empty, bounded reason."""
+    if not isinstance(value, str):
+        raise InvalidRuntimeInputError("review reason must be text.")
+    normalized = value.strip()
+    if not normalized:
+        raise InvalidRuntimeInputError("review reason must not be empty.")
+    if len(normalized) > _MAX_REVIEW_REASON_LENGTH:
+        raise InvalidRuntimeInputError(
+            f"review reason must be at most {_MAX_REVIEW_REASON_LENGTH} characters."
+        )
+    return normalized
 
 
 def _normalize_provider_request_id(value: str | None) -> str | None:
@@ -819,6 +846,77 @@ class WorkflowRuntimeService:
         await self._repository.commit()
         return step
 
+    async def resolve_review(
+        self,
+        tenant_id: UUID,
+        step_run_id: UUID,
+        *,
+        decision: WorkflowStepReviewDecision,
+        reason: str,
+        actor_membership_id: UUID,
+    ) -> WorkflowStepRun:
+        """Apply one human decision to a ``needs_review`` step (CF-134).
+
+        ``continue`` accepts the node's outcome and moves the step to
+        ``succeeded``; ``terminate`` rejects it and moves the step to
+        ``permanently_failed``, which cuts its downstream branch. Both append
+        an immutable review row and return the run to ``running`` so the
+        scheduler can carry on from the resolved branch.
+
+        Lock order is run -> step, matching every other path (CF-132).
+        """
+        normalized_reason = _normalize_review_reason(reason)
+        snapshot = await self._repository.get_step(tenant_id, step_run_id)
+        if snapshot is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        run = await self._repository.get_run(tenant_id, snapshot.run_id, for_update=True)
+        if run is None:
+            raise WorkflowRunNotFoundError(snapshot.run_id)
+        step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
+        if step is None:
+            raise WorkflowStepRunNotFoundError(step_run_id)
+        if step.state is not WorkflowStepRunState.NEEDS_REVIEW:
+            raise InvalidStepTransitionError(step.state, STEP_SUCCEEDED)
+
+        now = self._clock()
+        target = (
+            STEP_SUCCEEDED
+            if decision is WorkflowStepReviewDecision.CONTINUE
+            else STEP_PERMANENTLY_FAILED
+        )
+        ensure_step_transition(step.state, target)
+        step.state = target
+        step.finished_at = now
+        step.error_code = (
+            None
+            if decision is WorkflowStepReviewDecision.CONTINUE
+            else (REVIEW_REJECTED_ERROR_CODE)
+        )
+        if decision is WorkflowStepReviewDecision.TERMINATE:
+            await self._skip_descendants_locked(
+                tenant_id,
+                run.id,
+                step.node_id,
+                SKIP_REASON_PREDECESSOR_FAILED,
+                now,
+            )
+        await self._repository.add_step_review(
+            WorkflowStepReview(
+                tenant_id=tenant_id,
+                run_id=run.id,
+                step_id=step.id,
+                actor_membership_id=actor_membership_id,
+                decision=decision.value,
+                reason=normalized_reason,
+            )
+        )
+        if run.state is RUN_WAITING_FOR_REVIEW:
+            self._apply_run_transition(run, RUN_RUNNING, now)
+        if run.state is RUN_RUNNING:
+            await self._settle_locked_run(tenant_id, run)
+        await self._repository.commit()
+        return step
+
     # -- append-only attempts ------------------------------------------
 
     async def begin_step_attempt(
@@ -828,10 +926,24 @@ class WorkflowRuntimeService:
         *,
         input_summary_ref: str | None = None,
     ) -> WorkflowStepAttempt:
-        """Open the next attempt and move the step to ``running``."""
+        """Open the next attempt and move the step to ``running``.
+
+        CF-134: when the step is already ``running`` the retry service has
+        opened the attempt and the worker is resuming it, so the existing
+        attempt is returned instead of a second row being appended. A
+        ``running`` step without an open attempt is inconsistent and is
+        rejected rather than silently repaired.
+        """
         step = await self._repository.get_step(tenant_id, step_run_id, for_update=True)
         if step is None:
             raise WorkflowStepRunNotFoundError(step_run_id)
+        if step.state is STEP_RUNNING:
+            resumed = await self._repository.get_active_attempt(
+                tenant_id, step_run_id, for_update=True
+            )
+            if resumed is None:
+                raise InvalidStepTransitionError(step.state, STEP_RUNNING)
+            return resumed
         if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
             raise InvalidStepTransitionError(step.state, STEP_RUNNING)
 
@@ -895,8 +1007,8 @@ class WorkflowRuntimeService:
         """
         if outcome not in _FINISHABLE_STEP_STATES:
             raise InvalidRuntimeInputError(
-                "outcome must be succeeded, waiting, retryable_failed, "
-                "permanently_failed or cancelled."
+                "outcome must be succeeded, waiting, needs_review, "
+                "retryable_failed, permanently_failed or cancelled."
             )
         if outcome is WorkflowStepRunState.WAITING and due_at is None:
             raise InvalidRuntimeInputError("waiting requires due_at.")

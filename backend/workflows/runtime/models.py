@@ -40,6 +40,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -355,6 +356,13 @@ class WorkflowStepRun(Base):
     )
 
 
+class WorkflowStepReviewDecision(StrEnum):
+    """The two resolutions a human may give a ``needs_review`` step (CF-134)."""
+
+    CONTINUE = "continue"
+    TERMINATE = "terminate"
+
+
 class WorkflowStepDependency(Base):
     """One directed edge between two steps of the same run (CF-133).
 
@@ -404,6 +412,72 @@ class WorkflowStepDependency(Base):
     run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     step_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     depends_on_step_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+
+
+class WorkflowStepReview(Base):
+    """Append-only record of one human decision on a ``needs_review`` step.
+
+    There is intentionally no ``updated_at`` and no update path: a correction
+    appends a new row. ``(tenant_id, run_id, step_id)`` is a composite foreign
+    key, so a decision can only ever resolve a step of the same tenant and run,
+    and it cascades with that step.
+    """
+
+    __tablename__ = "workflow_step_review"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "id",
+            name="uq_workflow_step_review_tenant_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id", "step_id"],
+            [
+                "workflow_step_run.tenant_id",
+                "workflow_step_run.run_id",
+                "workflow_step_run.id",
+            ],
+            name="fk_workflow_step_review_step",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_membership_id"],
+            ["membership.tenant_id", "membership.id"],
+            name="fk_workflow_step_review_actor",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "decision IN ('continue', 'terminate')",
+            name="decision_valid",
+        ),
+        CheckConstraint("length(btrim(reason)) > 0", name="reason_present"),
+        Index(
+            "ix_workflow_step_review_tenant_step_created",
+            "tenant_id",
+            "step_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenant.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    step_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    actor_membership_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
 
 
 class WorkflowStepAttempt(Base):

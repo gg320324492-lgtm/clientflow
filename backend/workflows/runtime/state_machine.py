@@ -92,7 +92,12 @@ STEP_TRANSITIONS: Mapping[WorkflowStepRunState, frozenset[WorkflowStepRunState]]
             }
         ),
         STEP_WAITING: frozenset({STEP_RUNNING, STEP_CANCELLED}),
-        STEP_NEEDS_REVIEW: frozenset({STEP_RUNNING, STEP_CANCELLED}),
+        # CF-134: a human review decision resolves the parked step directly.
+        # "continue" accepts the node's ambiguous outcome, "terminate" rejects
+        # it. Both are terminal for the step; the run settles from the result.
+        STEP_NEEDS_REVIEW: frozenset(
+            {STEP_RUNNING, STEP_SUCCEEDED, STEP_PERMANENTLY_FAILED, STEP_CANCELLED}
+        ),
         STEP_RETRYABLE_FAILED: frozenset({STEP_RUNNING, STEP_CANCELLED}),
         STEP_SUCCEEDED: frozenset(),
         STEP_SKIPPED: frozenset(),
@@ -106,9 +111,17 @@ TERMINAL_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
     {STEP_SUCCEEDED, STEP_SKIPPED, STEP_PERMANENTLY_FAILED, STEP_CANCELLED}
 )
 
-#: States from which a new attempt may be opened.
+#: States in which a worker may take the step and execute its node.
+#:
+#: ``running`` is included for CF-134. The retry service opens the next attempt
+#: and moves the step to ``running`` in one transaction, so the job it then
+#: enqueues is claimed by a worker that sees an already-``running`` step. The
+#: durable job lease is what makes this safe: only one worker holds the job for
+#: a step at a time, so "running with an open attempt" means this worker either
+#: resumes a retry or resumes after a crashed lease. ``begin_step_attempt`` is
+#: idempotent for that state and never opens a second attempt for the same one.
 ATTEMPT_STARTABLE_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
-    {STEP_PENDING, STEP_RETRYABLE_FAILED}
+    {STEP_PENDING, STEP_RETRYABLE_FAILED, STEP_RUNNING}
 )
 
 #: An attempt may advance once from ``started`` to a terminal result.

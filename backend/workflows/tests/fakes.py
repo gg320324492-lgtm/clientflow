@@ -29,6 +29,7 @@ from backend.workflows.runtime.models import (
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
     WorkflowStepDependency,
+    WorkflowStepReview,
     WorkflowStepRun,
 )
 
@@ -252,6 +253,7 @@ class FakeRuntimeRepository:
         self.steps: dict[UUID, WorkflowStepRun] = {}
         self.attempts: dict[UUID, WorkflowStepAttempt] = {}
         self.dependencies: list[WorkflowStepDependency] = []
+        self.reviews: list[WorkflowStepReview] = []
         self.versions = {version.id: version for version in (versions or ())}
         self.definitions = {definition.id: definition for definition in (definitions or ())}
         self.retry_jobs: list[dict[str, object]] = []
@@ -463,6 +465,9 @@ class FakeRuntimeRepository:
     async def add_step_dependency(self, dependency: WorkflowStepDependency) -> None:
         self.dependencies.append(dependency)
 
+    async def add_step_review(self, review: WorkflowStepReview) -> None:
+        self.reviews.append(review)
+
     async def list_step_dependencies(
         self,
         tenant_id: UUID,
@@ -480,7 +485,7 @@ class FakeRuntimeRepository:
         run_id: UUID,
         step_run_id: UUID,
         *,
-        available_at: object,
+        available_at: datetime | None = None,
         correlation_id: str | None = None,
         request_id: str | None = None,
     ) -> None:

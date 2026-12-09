@@ -33,9 +33,11 @@ from backend.workflows.runtime.cancellation import (
     CancellationService,
     CancellationStepResult,
 )
+from backend.workflows.runtime.errors import WorkflowStepRunNotFoundError
 from backend.workflows.runtime.models import (
     ActionProposalStatus,
     WorkflowRunState,
+    WorkflowStepReviewDecision,
     WorkflowStepRunState,
 )
 from backend.workflows.runtime.proposal_repository import SqlActionProposalRepository
@@ -44,12 +46,16 @@ from backend.workflows.runtime.reconciliation import WorkflowReconciliationServi
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.retry import RetryPolicy, RetryReason
 from backend.workflows.runtime.retry_service import RetryService
+from backend.workflows.runtime.service import WorkflowRuntimeService
 
 router = APIRouter(prefix="/api/v1/runs", tags=["run-control"])
 
 require_operation_retry = require_permission(Permission.OPERATION_RETRY)
 require_operation_reconcile = require_permission(Permission.OPERATION_RECONCILE)
 require_workflow_manage = require_permission(Permission.WORKFLOW_MANAGE)
+# CF-134: a review decision is the same authority class as the lead review
+# queue — an operator resolves what the automation refused to decide.
+require_review_resolve = require_permission(Permission.REVIEW_RESOLVE)
 
 
 def get_retry_service(
@@ -75,6 +81,13 @@ def get_proposal_service(
         ledger=OperationLedgerService(operations),
     )
     return ActionProposalService(SqlActionProposalRepository(db), retry)
+
+
+def get_runtime_service(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> WorkflowRuntimeService:
+    """Build the runtime service for review decisions (CF-134)."""
+    return WorkflowRuntimeService(SqlWorkflowRuntimeRepository(db))
 
 
 def get_cancellation_service(
@@ -187,6 +200,22 @@ class RetryResponse(BaseModel):
 
 class CancelRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
+
+
+class ReviewDecisionRequest(BaseModel):
+    """Resolve one ``needs_review`` step (CF-134)."""
+
+    step_run_id: UUID
+    decision: WorkflowStepReviewDecision
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class ReviewDecisionResponse(BaseModel):
+    run_id: UUID
+    step_run_id: UUID
+    step_state: WorkflowStepRunState
+    run_state: WorkflowRunState
+    decided_at: datetime
 
 
 class CancellationStepView(BaseModel):
@@ -399,6 +428,39 @@ async def cancel_run(
         cancelled_steps=[_cancel_step_view(step) for step in result.cancelled_steps],
         in_flight_steps=[_cancel_step_view(step) for step in result.in_flight_steps],
         cancelled_at=result.cancelled_at,
+    )
+
+
+@router.post(
+    "/{run_id}/review",
+    response_model=ReviewDecisionResponse,
+    summary="Resolve one needs_review step: continue or terminate",
+)
+async def resolve_review(
+    run_id: UUID,
+    body: ReviewDecisionRequest,
+    authz: Annotated[AuthorizationService, Depends(require_review_resolve)],
+    service: Annotated[WorkflowRuntimeService, Depends(get_runtime_service)],
+) -> ReviewDecisionResponse:
+    # Scope the write to this run *before* mutating: a step that belongs to
+    # another run of the same tenant behaves exactly like a missing one.
+    existing = await service.get_step(authz.context.tenant_id, body.step_run_id)
+    if existing.run_id != run_id:
+        raise WorkflowStepRunNotFoundError(body.step_run_id)
+    step = await service.resolve_review(
+        authz.context.tenant_id,
+        body.step_run_id,
+        decision=body.decision,
+        reason=body.reason,
+        actor_membership_id=authz.context.membership_id,
+    )
+    run = await service.get_run(authz.context.tenant_id, run_id)
+    return ReviewDecisionResponse(
+        run_id=run_id,
+        step_run_id=step.id,
+        step_state=step.state,
+        run_state=run.state,
+        decided_at=step.finished_at or step.updated_at,
     )
 
 

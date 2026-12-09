@@ -351,6 +351,18 @@ async def _apply_result(
         return HandlerResult.succeeded()
 
     error_code = result.error_code or NODE_EXECUTOR_ERROR
+    if result.outcome is NodeExecutionOutcome.NEEDS_REVIEW:
+        # CF-134: the node refuses to guess. The attempt closes, the step parks
+        # and the run becomes ``waiting_for_review`` through settlement. The
+        # job itself succeeded — nothing is retried automatically.
+        await service.finish_step_attempt(
+            tenant_id,
+            step_id,
+            outcome=WorkflowStepRunState.NEEDS_REVIEW,
+            error_code=error_code,
+            output_summary=summary,
+        )
+        return HandlerResult.succeeded()
     if result.outcome is NodeExecutionOutcome.RETRYABLE_FAILED:
         await service.finish_step_attempt(
             tenant_id,

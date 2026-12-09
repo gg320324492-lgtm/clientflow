@@ -6,8 +6,14 @@ run/step state-machine skeleton:
 
 * ``lead.source.received`` verifies the accepted source event still exists;
 * ``workflow_run.dispatch`` moves a queued run to ``running``;
-* ``workflow_step.execute`` opens the next attempt for a pending step;
+* ``workflow_step.execute`` executes one node through its registered executor
+  (CF-128) and closes the attempt with the real result;
 * ``workflow.step.wait_until`` wakes a due ``waiting`` step to ``running``.
+
+Only the four side-effect-free node executors exist (``Validate``,
+``Normalize``, ``StopCondition``, ``WaitUntil``). A step whose node has no
+executor fails permanently with ``node_executor_not_implemented``; it is never
+recorded as a success.
 
 No handler calls a provider, sends email, invokes AI or performs any external
 side effect. A provider operation that timed out stays ``outcome_unknown`` in
@@ -21,18 +27,34 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
+from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.leads.domain.models import LeadSourceEvent
 from backend.leads.intake.outbox import OutboxAggregateType, OutboxEventType
+from backend.workflows.nodes.errors import NodeRegistryError
+from backend.workflows.nodes.registry import get_node_definition
 from backend.workflows.runtime.dispatcher import DurableDispatcher
 from backend.workflows.runtime.errors import (
     WorkflowRunNotFoundError,
     WorkflowRuntimeError,
     WorkflowStepRunNotFoundError,
+)
+from backend.workflows.runtime.executor import (
+    NODE_CONFIG_INVALID,
+    NODE_EXECUTOR_ERROR,
+    NODE_EXECUTOR_NOT_IMPLEMENTED,
+    NODE_NOT_IN_GRAPH,
+    ExecutorRegistry,
+    NodeExecutionContext,
+    NodeExecutionOutcome,
+    NodeExecutionResult,
+    build_default_registry,
+    summarise_output,
 )
 from backend.workflows.runtime.jobs import DurableJobType
 from backend.workflows.runtime.leasing import (
@@ -41,7 +63,12 @@ from backend.workflows.runtime.leasing import (
     WorkSource,
     utc_now,
 )
-from backend.workflows.runtime.models import WorkflowRunState
+from backend.workflows.runtime.models import (
+    WorkflowRun,
+    WorkflowRunState,
+    WorkflowStepRun,
+    WorkflowStepRunState,
+)
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.state_machine import (
@@ -159,10 +186,16 @@ class WorkflowRunDispatchHandler:
 
 
 class WorkflowStepExecuteHandler:
-    """Open the next attempt for a pending step; execute no node."""
+    """Execute one pending step through its registered node executor (CF-128)."""
 
-    def __init__(self, session_factory: SessionFactory) -> None:
+    def __init__(
+        self,
+        session_factory: SessionFactory,
+        *,
+        executors: ExecutorRegistry | None = None,
+    ) -> None:
         self._session_factory = session_factory
+        self._executors = executors or build_default_registry()
 
     async def handle(self, work: ClaimedWork) -> HandlerResult:
         step_id = work.aggregate_id
@@ -173,15 +206,225 @@ class WorkflowStepExecuteHandler:
             try:
                 step = await service.get_step(work.tenant_id, step_id)
             except WorkflowStepRunNotFoundError:
+                # A cross-tenant or missing step id behaves like a missing one
+                # and is never executed.
                 return HandlerResult.failed("step_missing")
+
+            # Idempotency: only ``pending`` and ``retryable_failed`` may open a
+            # new attempt. A terminal step has already run and is never
+            # executed twice; a ``running`` or ``waiting`` step belongs to
+            # another worker or to a durable wait and must not be retried
+            # blindly. One guard covers both: ``TERMINAL_STEP_STATES`` is a
+            # subset of "not startable", so a second terminal check would be
+            # dead code that a mutation could delete without any test noticing.
             if step.state not in ATTEMPT_STARTABLE_STEP_STATES:
-                # Running or terminal work is not retried blindly.
                 return HandlerResult.succeeded()
+
+            try:
+                run = await service.get_run(work.tenant_id, step.run_id)
+                graph = await service.get_graph_for_run(work.tenant_id, step.run_id)
+            except WorkflowRuntimeError:
+                return HandlerResult.failed("run_missing")
+
+            node = _graph_node(graph, step.node_id)
+            if node is None or node.get("type") != step.node_type:
+                return await _fail_without_executor(
+                    service, work.tenant_id, step_id, NODE_NOT_IN_GRAPH
+                )
+
+            executor = self._executors.resolve(step.node_type)
+            if executor is None:
+                # Never record a success for a node that has no implementation.
+                return await _fail_without_executor(
+                    service, work.tenant_id, step_id, NODE_EXECUTOR_NOT_IMPLEMENTED
+                )
+
+            try:
+                config_model = get_node_definition(step.node_type).config_model
+                config = config_model.model_validate(node.get("config", {}))
+            except (ValidationError, NodeRegistryError):
+                return await _fail_without_executor(
+                    service, work.tenant_id, step_id, NODE_CONFIG_INVALID
+                )
+
+            upstream = await _upstream_outputs(service, work.tenant_id, run, step, graph)
+            input_summary = _merge_input_summary(run, upstream)
             try:
                 await service.begin_step_attempt(work.tenant_id, step_id)
             except WorkflowRuntimeError:
                 return HandlerResult.failed("step_transition_rejected")
+
+            context = NodeExecutionContext(
+                tenant_id=work.tenant_id,
+                step=step,
+                config=config,
+                input_summary=input_summary,
+                upstream_outputs=upstream,
+            )
+            try:
+                result = await executor.execute(context)
+            except Exception:
+                # An executor bug must never leave the attempt ``started``.
+                await service.finish_step_attempt(
+                    work.tenant_id,
+                    step_id,
+                    outcome=WorkflowStepRunState.RETRYABLE_FAILED,
+                    error_code=NODE_EXECUTOR_ERROR,
+                )
+                return HandlerResult.retry(NODE_EXECUTOR_ERROR)
+
+            return await _apply_result(service, work.tenant_id, step, run, result)
+
+
+async def _fail_without_executor(
+    service: WorkflowRuntimeService,
+    tenant_id: UUID,
+    step_id: UUID,
+    error_code: str,
+) -> HandlerResult:
+    """Open and close an attempt as a permanent failure before executing."""
+    try:
+        await service.begin_step_attempt(tenant_id, step_id)
+        await service.finish_step_attempt(
+            tenant_id,
+            step_id,
+            outcome=WorkflowStepRunState.PERMANENTLY_FAILED,
+            error_code=error_code,
+        )
+    except WorkflowRuntimeError:
+        # A concurrent worker already moved the step; report the failure but
+        # do not pretend the node ran.
+        return HandlerResult.failed(error_code)
+    return HandlerResult.failed(error_code)
+
+
+async def _apply_result(
+    service: WorkflowRuntimeService,
+    tenant_id: UUID,
+    step: WorkflowStepRun,
+    run: WorkflowRun,
+    result: NodeExecutionResult,
+) -> HandlerResult:
+    summary = summarise_output(result.output) if result.output is not None else None
+    step_id = step.id
+
+    if result.outcome is NodeExecutionOutcome.SUCCEEDED:
+        if result.wait_until is not None:
+            await service.finish_step_attempt(
+                tenant_id,
+                step_id,
+                outcome=WorkflowStepRunState.WAITING,
+                output_summary=summary,
+                due_at=result.wait_until,
+            )
+        else:
+            await service.finish_step_attempt(
+                tenant_id,
+                step_id,
+                outcome=WorkflowStepRunState.SUCCEEDED,
+                output_summary=summary,
+            )
+        if result.terminal_run_state is not None:
+            try:
+                await _move_run_to_terminal(service, tenant_id, run, result.terminal_run_state)
+            except WorkflowRuntimeError:
+                return HandlerResult.failed("run_transition_rejected")
         return HandlerResult.succeeded()
+
+    error_code = result.error_code or NODE_EXECUTOR_ERROR
+    if result.outcome is NodeExecutionOutcome.RETRYABLE_FAILED:
+        await service.finish_step_attempt(
+            tenant_id,
+            step_id,
+            outcome=WorkflowStepRunState.RETRYABLE_FAILED,
+            error_code=error_code,
+            output_summary=summary,
+        )
+        return HandlerResult.retry(error_code)
+
+    await service.finish_step_attempt(
+        tenant_id,
+        step_id,
+        outcome=WorkflowStepRunState.PERMANENTLY_FAILED,
+        error_code=error_code,
+        output_summary=summary,
+    )
+    return HandlerResult.failed(error_code)
+
+
+async def _move_run_to_terminal(
+    service: WorkflowRuntimeService,
+    tenant_id: UUID,
+    run: WorkflowRun,
+    target: WorkflowRunState,
+) -> None:
+    current = await service.get_run(tenant_id, run.id)
+    if current.state in TERMINAL_RUN_STATES:
+        return
+    if current.state is WorkflowRunState.QUEUED:
+        await service.transition_run(tenant_id, run.id, WorkflowRunState.RUNNING)
+    await service.transition_run(tenant_id, run.id, target)
+
+
+def _graph_node(graph: dict[str, Any], node_id: str) -> dict[str, Any] | None:
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list):
+        return None
+    for node in nodes:
+        if isinstance(node, dict) and node.get("id") == node_id:
+            return node
+    return None
+
+
+async def _upstream_outputs(
+    service: WorkflowRuntimeService,
+    tenant_id: UUID,
+    run: WorkflowRun,
+    step: WorkflowStepRun,
+    graph: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Return the output summaries of every ancestor node that already ran."""
+    ancestors = _ancestor_ids(graph, step.node_id)
+    steps = await service.list_steps(tenant_id, run.id)
+    upstream: dict[str, dict[str, Any]] = {}
+    for ancestor in steps:
+        if ancestor.node_id in ancestors and isinstance(ancestor.output_summary, dict):
+            upstream[ancestor.node_id] = dict(ancestor.output_summary)
+    return upstream
+
+
+def _ancestor_ids(graph: dict[str, Any], node_id: str) -> set[str]:
+    edges = graph.get("edges")
+    if not isinstance(edges, list):
+        return set()
+    parents: dict[str, set[str]] = {}
+    for edge in edges:
+        if not isinstance(edge, dict):
+            continue
+        source = edge.get("from")
+        target = edge.get("to")
+        if isinstance(source, str) and isinstance(target, str):
+            parents.setdefault(target, set()).add(source)
+    seen: set[str] = set()
+    pending = list(parents.get(node_id, ()))
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        pending.extend(parents.get(current, ()))
+    return seen
+
+
+def _merge_input_summary(
+    run: WorkflowRun,
+    upstream: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Merge the run input with ancestor outputs into one flat input map."""
+    merged: dict[str, Any] = dict(run.input_summary or {})
+    for summary in upstream.values():
+        merged.update(summary)
+    return merged
 
 
 class WorkflowStepWaitUntilHandler:

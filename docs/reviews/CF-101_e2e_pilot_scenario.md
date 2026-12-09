@@ -42,6 +42,14 @@ from the accepted delivery's response and from `lead_source_event.lead_id`.
 domain modules to `workflow_step.execute`. Do not bolt it onto this scenario
 card.
 
+*Resolution (CF-128):* `backend/workflows/runtime/executor.py` now implements
+`Validate`, `Normalize`, `StopCondition` and `WaitUntil`, and
+`workflow_step.execute` runs them against materialised steps. The five
+side-effect nodes (`ResolveContact`, `Qualify`, `HumanReview`, `CRMUpsert`,
+`SendEmail`) fail permanently with `node_executor_not_implemented`. Starting a
+run from an inbound delivery, and the domain work behind those five nodes,
+remain separate cards. This scenario stays split at the same seam for now.
+
 ## What the suite proves
 
 | # | Assertion | Test function |
@@ -123,8 +131,9 @@ uv run mypy
   or invoked.
 - No cloud resource, DNS record, deployment or Alibaba Cloud API is touched.
   The TIA condition 5 gate from CF-100 remains in force.
-- `backend/workflows/runtime/` is unchanged. Adding a node executor is a
-  separate card, as described above.
+- `backend/workflows/runtime/` was unchanged when this scenario shipped. CF-128
+  later added the executor described above; the scenario itself was not
+  rewritten to use it.
 - The inbound projection was implemented by CF-127 in
   `backend/leads/intake/projection.py` and is called from the ingest writer;
   this scenario consumes it rather than redefining it.

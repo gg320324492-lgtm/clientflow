@@ -366,18 +366,32 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
     swept = await scheduler.sweep()
     assert swept.run_jobs == 1
     assert swept.step_jobs == 1
-    # One tick claims both the run job and the step job.
+    # One tick claims both the run job and the step job. The run dispatch
+    # completes; the executor-less SendEmail step is closed as a failure.
     job_tick = await worker.run_once(limit=10)
-    assert job_tick.completed == 2
+    assert job_tick.completed == 1
+    assert job_tick.failed == 1
 
     async with auth_session_factory() as session:
         stored_run = await session.get(WorkflowRun, run_id)
         stored_step = await session.get(WorkflowStepRun, step_id)
         outbox = await session.get(OutboxEvent, outbox_id)
         assert stored_run is not None and stored_run.state is WorkflowRunState.RUNNING
-        assert stored_step is not None and stored_step.state is WorkflowStepRunState.RUNNING
+        # CF-128: SendEmail has no executor, so the worker closes the step
+        # permanently instead of leaving an attempt started.
+        assert stored_step is not None
+        assert stored_step.state is WorkflowStepRunState.PERMANENTLY_FAILED
+        assert stored_step.error_code == "node_executor_not_implemented"
         assert outbox is not None and outbox.status is OutboxStatus.PUBLISHED
         assert stored_run.source_event_id == event_id
+
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        # A separate step keeps the ledger linkage and the retry path under
+        # test even though the executor now closes SendEmail itself.
+        retry_step = await runtime.create_step_run(
+            tenant.id, run_id, node_id="send-retry", node_type="SendEmail"
+        )
+        await runtime.begin_step_attempt(tenant.id, retry_step.id)
 
         ledger = OperationLedgerService(SqlExternalOperationRepository(session))
         prepared = await ledger.prepare(
@@ -387,16 +401,15 @@ async def test_worker_processes_outbox_run_step_and_links_ledger(
             idempotency_key=f"idem-{uuid4().hex}",
             request_fingerprint="b" * 64,
             run_id=run_id,
-            step_run_id=step_id,
+            step_run_id=retry_step.id,
         )
         operation_id = prepared.operation.id
         await ledger.mark_submitted(tenant.id, operation_id)
         await ledger.mark_outcome_unknown(tenant.id, operation_id, error_code="timeout")
 
-        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
         attempt, _ = await runtime.finish_step_attempt(
             tenant.id,
-            step_id,
+            retry_step.id,
             outcome=WorkflowStepRunState.RETRYABLE_FAILED,
             error_code="provider_timeout",
             external_operation_id=operation_id,

@@ -43,6 +43,7 @@ from backend.workflows.runtime.errors import (
     WorkflowStepRunNotFoundError,
     WorkflowVersionNotRunnableError,
 )
+from backend.workflows.runtime.materialise import materialise_graph
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
@@ -75,9 +76,12 @@ _NODE_TYPE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9.]{0,119}$")
 _ERROR_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,79}$")
 
 #: The only step outcomes a caller may set through ``finish_step_attempt``.
+#: ``waiting`` is included because a durable wait closes its attempt
+#: successfully while the step itself stays alive (CF-128).
 _FINISHABLE_STEP_STATES: frozenset[WorkflowStepRunState] = frozenset(
     {
         WorkflowStepRunState.SUCCEEDED,
+        WorkflowStepRunState.WAITING,
         WorkflowStepRunState.RETRYABLE_FAILED,
         WorkflowStepRunState.PERMANENTLY_FAILED,
         WorkflowStepRunState.CANCELLED,
@@ -224,6 +228,17 @@ class WorkflowRuntimeService:
             raise WorkflowStepRunNotFoundError(step_run_id)
         return step
 
+    async def get_graph_for_run(self, tenant_id: UUID, run_id: UUID) -> dict[str, Any]:
+        """Return the run's pinned graph snapshot, tenant-scoped (CF-128)."""
+        run = await self.get_run(tenant_id, run_id)
+        version = await self._repository.get_version(tenant_id, run.workflow_version_id)
+        if version is None:
+            raise WorkflowVersionNotRunnableError(run.workflow_version_id)
+        graph = version.graph_json
+        if not isinstance(graph, dict):  # pragma: no cover - persisted contract
+            raise WorkflowVersionNotRunnableError(run.workflow_version_id)
+        return graph
+
     async def list_attempts(
         self,
         tenant_id: UUID,
@@ -245,12 +260,20 @@ class WorkflowRuntimeService:
         correlation_id: str | None = None,
         request_id: str | None = None,
         input_summary: dict[str, Any] | None = None,
+        materialise_steps: bool = False,
     ) -> WorkflowRun:
         """Create a queued run bound to one immutable published version.
 
         Automation pause (CF-113) is checked here, at the single new-run entry
         point, before the run row is enqueued. It deliberately never touches an
         existing run: in-flight runs continue under their pinned version.
+
+        ``materialise_steps`` (CF-128) turns the pinned graph into one
+        ``workflow_step_run`` per node, in topological order. The graph is
+        validated *before* the run is written, so an invalid graph creates no
+        run. The trigger is recorded as an already-``succeeded`` step because
+        the accepted inbound event is the run's origin, not executable work;
+        every other node starts ``pending``.
         """
         version = await self._repository.get_version(tenant_id, workflow_version_id)
         if version is None or version.status is not WorkflowVersionStatus.PUBLISHED:
@@ -258,6 +281,10 @@ class WorkflowRuntimeService:
         definition = await self._repository.get_definition(tenant_id, version.workflow_id)
         if definition is None or definition.status is not WorkflowDefinitionStatus.ACTIVE:
             raise WorkflowNotActiveError(version.workflow_id)
+
+        # Validate and order the graph before anything is persisted. A failure
+        # here means no run and no step exists afterwards.
+        materialised = materialise_graph(version.graph_json) if materialise_steps else []
 
         normalized_correlation = _normalize_identifier(correlation_id, "correlation_id")
         if normalized_correlation is None:
@@ -268,6 +295,9 @@ class WorkflowRuntimeService:
                 raise InvalidRuntimeInputError("correlation id factory returned no value.")
 
         run = WorkflowRun(
+            # Assigned here so materialised steps can reference the run before
+            # the single commit; the column default applies only at flush time.
+            id=uuid4(),
             tenant_id=tenant_id,
             workflow_id=version.workflow_id,
             workflow_version_id=version.id,
@@ -279,6 +309,29 @@ class WorkflowRuntimeService:
             input_summary=_normalize_summary(input_summary, "input_summary"),
         )
         await self._repository.add_run(run)
+        if materialised:
+            now = self._clock()
+            for index, item in enumerate(materialised):
+                trigger_done = item.is_trigger
+                await self._repository.add_step(
+                    WorkflowStepRun(
+                        tenant_id=tenant_id,
+                        run_id=run.id,
+                        node_id=item.node_id,
+                        node_type=item.node_type,
+                        state=(
+                            WorkflowStepRunState.SUCCEEDED
+                            if trigger_done
+                            else WorkflowStepRunState.PENDING
+                        ),
+                        attempt_count=0,
+                        started_at=now if trigger_done else None,
+                        finished_at=now if trigger_done else None,
+                        # ``list_steps`` orders by ``created_at``; staggering by
+                        # a microsecond preserves the topological order.
+                        created_at=now + timedelta(microseconds=index),
+                    )
+                )
         await self._repository.commit()
         return run
 
@@ -489,19 +542,27 @@ class WorkflowRuntimeService:
         error_code: str | None = None,
         output_summary: dict[str, Any] | None = None,
         output_summary_ref: str | None = None,
+        due_at: datetime | None = None,
         external_operation_id: UUID | None = None,
         provider_request_id: str | None = None,
     ) -> tuple[WorkflowStepAttempt, WorkflowStepRun]:
         """Close the active attempt and apply its step transition once.
 
-        ``outcome`` must be one of ``succeeded``, ``retryable_failed``,
-        ``permanently_failed`` or ``cancelled``. The attempt becomes terminal
-        and immutable; a later retry appends a new attempt row.
+        ``outcome`` must be one of ``succeeded``, ``waiting``,
+        ``retryable_failed``, ``permanently_failed`` or ``cancelled``. The
+        attempt becomes terminal and immutable; a later retry appends a new
+        attempt row.
+
+        ``waiting`` closes the attempt successfully while leaving the step
+        alive; it requires ``due_at`` so the durable scheduler can wake it.
         """
         if outcome not in _FINISHABLE_STEP_STATES:
             raise InvalidRuntimeInputError(
-                "outcome must be succeeded, retryable_failed, permanently_failed or cancelled."
+                "outcome must be succeeded, waiting, retryable_failed, "
+                "permanently_failed or cancelled."
             )
+        if outcome is WorkflowStepRunState.WAITING and due_at is None:
+            raise InvalidRuntimeInputError("waiting requires due_at.")
         normalized_error = _normalize_error_code(error_code)
         normalized_summary = _normalize_summary(output_summary, "output_summary")
         normalized_output_ref = _normalize_ref(output_summary_ref, "output_summary_ref")
@@ -517,7 +578,7 @@ class WorkflowRuntimeService:
         ensure_step_transition(step.state, outcome)
         attempt_target = (
             WorkflowStepAttemptState.SUCCEEDED
-            if outcome is WorkflowStepRunState.SUCCEEDED
+            if outcome in {WorkflowStepRunState.SUCCEEDED, WorkflowStepRunState.WAITING}
             else (
                 WorkflowStepAttemptState.CANCELLED
                 if outcome is WorkflowStepRunState.CANCELLED
@@ -538,6 +599,8 @@ class WorkflowRuntimeService:
         step.state = outcome
         if outcome in TERMINAL_STEP_STATES:
             step.finished_at = now
+        elif outcome is WorkflowStepRunState.WAITING:
+            step.due_at = due_at
         if normalized_summary is not None:
             step.output_summary = normalized_summary
         step.error_code = (

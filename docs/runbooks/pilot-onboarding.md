@@ -745,13 +745,18 @@ runbook.
    connection plus a green synthetic test as the CRM evidence; treat email and
    qualification as not enabled and do not tell a customer the workspace is
    production ready.
-2. **There is no runtime node executor.** An accepted webhook now projects a
+2. **Only four workflow nodes execute.** An accepted webhook now projects a
    contact, lead and `created` activity in the ingest transaction (CF-127), so
-   the lead is visible in the inbox. Qualification still does not run after
-   that, the review queue stays empty until a workflow starts, and no workflow
-   run is triggered by an inbound delivery (CF-102 K-4). **Impact:** a pilot
-   can see the inbound lead and its source event, but nothing downstream of
-   the inbox happens automatically.
+   the lead is visible in the inbox. CF-128 added the runtime executor: a run
+   created with `materialise_steps=True` gets one step per graph node and
+   `workflow_step.execute` runs `Validate`, `Normalize`, `StopCondition` and
+   `WaitUntil`. `ResolveContact`, `Qualify`, `HumanReview`, `CRMUpsert` and
+   `SendEmail` have no executor and fail permanently with
+   `node_executor_not_implemented` rather than being recorded as successful.
+   No inbound delivery creates a run yet (CF-102 K-4), so qualification still
+   does not run after ingest. **Impact:** a pilot can see the inbound lead and
+   its source event, but nothing downstream of the inbox happens
+   automatically.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

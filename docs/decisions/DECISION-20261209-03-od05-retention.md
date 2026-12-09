@@ -137,11 +137,12 @@ None yet: this record changes no code. It does define the shape of the work:
 | OD-05d | Soft-delete producer: set `deleted_at` once a row is past its period, with the clock anchored on `created_at` alone until prospect-initiated events exist (owner decision 2026-12-09) | OD-05a |
 | OD-05e | Schedule the two retention commands: a durable PostgreSQL-backed job that runs `soft-delete --apply` and `purge --apply` on a cadence, with a run record and a failure alert | OD-05d |
 
-OD-05a, OD-05b and OD-05d are complete (OD-05d as PR #278). The mechanism now
-removes data end to end, but only when an operator runs both commands: the
-staging Compose worker runs `apps.worker.main --forever`, which materialises
-workflow work and nothing else, and there is no cron, systemd timer or
-scheduled job calling either CLI. That gap is OD-05e. The owner settled the
+OD-05a, OD-05b, OD-05d and OD-05e are complete (OD-05d as PR #278, OD-05e as
+PR #281). The mechanism now removes data end to end on a cadence: the scheduler
+process (`python -m apps.scheduler.main`) reads `retention_maintenance_schedule`,
+runs both commands under a per-task PostgreSQL advisory lock, writes a
+`retention_maintenance_run` row per tick and exits non-zero on failure. Nothing
+depends on an operator remembering to type either CLI. The owner settled the
 producer's clock on 2026-12-09 — `created_at` alone, so internal activity never
 extends retention — and settled OD-29 (a salted hash), which moves the
 suppression re-key into OD-05c. OD-05c still needs counsel. The periods may

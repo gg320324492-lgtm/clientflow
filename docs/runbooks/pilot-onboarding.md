@@ -629,8 +629,19 @@ dispatches them on every tick alongside workflow scheduling:
 - The scheduler takes a PostgreSQL session advisory lock per task. Two
   scheduler instances can never mark or purge the same data at once; the loser
   records no run and returns `skipped_locked`. If a process is killed mid-run,
-  the connection closes and the lock releases, but the row stays `running` —
-  that is the signal to investigate (see below).
+  the connection closes and the lock releases, and the row stays `running`
+  until the next tick closes it out (see the next bullet).
+- **Abandoned runs are closed automatically.** Every tick first looks for
+  `running` rows and finalises as `failed` any whose task lock no session holds
+  and which are older than one hour. Both conditions are required: the lock is
+  what proves no process is working, and the one-hour floor protects the brief
+  window between writing the row and taking the lock. A long purge that still
+  holds its lock is never reaped, however old it looks. The reaped row gets
+  `error = "abandoned: …"`, its `rows_processed` summed from the batch audit rows
+  it had already committed, and `next_run_at` advanced — without that last part a
+  command that kills its own process (for example OOM on a large table) would
+  crash-loop every tick. A one-shot `run-once` exits non-zero when it reaps one,
+  so a monitor sees the corruption rather than only a healthy-looking tick.
 - A failed attempt is **not** retried every tick: `next_run_at` advances by the
   configured interval on failure too, so one broken command cannot hammer the
   database. The failure is visible in the run row and in the scheduler output.
@@ -651,10 +662,19 @@ FROM retention_maintenance_run
 WHERE status = 'failed' AND started_at > now() - interval '7 days'
 ORDER BY started_at DESC;
 
--- Stuck runs (process killed mid-run): status 'running' for too long.
+-- Runs still 'running' for more than an hour. The scheduler reaps these on its
+-- next tick, so a row here that persists means the scheduler itself is not
+-- ticking — check the process, not the run.
 SELECT task, started_at
 FROM retention_maintenance_run
-WHERE status = 'running' AND started_at < now() - interval '6 hours';
+WHERE status = 'running' AND started_at < now() - interval '1 hour';
+
+-- Runs the scheduler found abandoned (process killed mid-run):
+SELECT task, started_at, finished_at, rows_processed, error
+FROM retention_maintenance_run
+WHERE error LIKE 'abandoned:%'
+ORDER BY started_at DESC
+LIMIT 10;
 ```
 
 Also probe the one-shot path, which exits non-zero when a due task failed:

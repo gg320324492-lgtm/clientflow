@@ -59,6 +59,18 @@ _LOCK_KEY_PREFIX = "clientflow:retention:"
 
 StatusName = Literal["succeeded", "failed", "skipped_locked", "not_due"]
 
+#: How long a ``running`` row must exist before it may be treated as abandoned.
+#:
+#: This is a *second* condition, never the deciding one. The deciding signal is
+#: the task's advisory lock: a live run holds it for its whole duration, and a
+#: killed process releases it when its connection closes. A slow purge on a
+#: large table can legitimately outlive any wall-clock threshold, so time alone
+#: would reap a healthy run; the lock alone would reap a row in the tiny window
+#: between writing ``running`` and taking the lock. Both must agree.
+DEFAULT_ABANDONED_AFTER = timedelta(hours=1)
+
+_ABANDONED_ERROR = "abandoned: no scheduler holds the task lock and the run outlived {after}"
+
 
 @dataclass(frozen=True, slots=True)
 class MaintenanceOutcome:
@@ -111,15 +123,19 @@ class MaintenanceScheduler:
         soft_delete_policy: SoftDeletePolicy | None = None,
         purge_policy: PurgePolicy | None = None,
         triggered_by: Literal["schedule", "manual"] = "schedule",
+        abandoned_after: timedelta = DEFAULT_ABANDONED_AFTER,
     ) -> None:
         if now is not None and now.tzinfo is None:
             raise ValueError("now must be timezone-aware")
+        if abandoned_after <= timedelta(0):
+            raise ValueError("abandoned_after must be positive")
         self._session_factory = session_factory
         self._engine = _engine_of(session_factory)
         self._now = now
         self._soft_delete_policy = soft_delete_policy
         self._purge_policy = purge_policy
         self._triggered_by = triggered_by
+        self._abandoned_after = abandoned_after
 
     async def run_due(
         self,
@@ -137,6 +153,17 @@ class MaintenanceScheduler:
             raise ValueError("now must be timezone-aware")
         run_at = now or self._now or await self._database_now()
 
+        # Before deciding what is due, close out runs whose process died.
+        # Doing this first means the schedule row they left behind is usable
+        # again in the same tick, and an operator querying the run table never
+        # sees a ``running`` row that no process will ever finish.
+        #
+        # The reaped outcomes are returned alongside this tick's own work: a
+        # one-shot ``run-once`` must exit non-zero when it discovers an
+        # abandoned run, or a monitor probing the scheduler would report health
+        # while the retention history is corrupt.
+        outcomes: list[MaintenanceOutcome] = await self.reconcile_abandoned(run_at)
+
         stmt = select(RetentionMaintenanceSchedule).where(
             RetentionMaintenanceSchedule.enabled.is_(True),
             RetentionMaintenanceSchedule.next_run_at <= run_at,
@@ -150,10 +177,98 @@ class MaintenanceScheduler:
         async with self._session_factory() as session:
             due = list((await session.scalars(stmt)).all())
 
-        outcomes: list[MaintenanceOutcome] = []
         for schedule in due:
             outcomes.append(await self._run_locked(schedule.task, run_at))
         return outcomes
+
+    async def reconcile_abandoned(self, run_at: datetime) -> list[MaintenanceOutcome]:
+        """Close out ``running`` rows whose process is gone.
+
+        A run row is written as ``running`` before the command starts, and only
+        the same process ever finalises it. A ``SIGKILL``, an OOM kill or a
+        container eviction therefore leaves the row ``running`` forever, which
+        is indistinguishable from "still working" and permanently corrupts the
+        run history the retention mechanism is audited against.
+
+        A row is abandoned when **both** hold:
+
+        * no session anywhere holds that task's advisory lock — a live run holds
+          it for its whole duration, and a dead process releases it when its
+          connection closes; and
+        * the row is older than ``abandoned_after`` — this covers the short
+          window between writing ``running`` and taking the lock, where the
+          lock is briefly free while the run is perfectly healthy.
+
+        Neither condition alone is safe: a large purge may outlive any clock
+        threshold, and a freshly written row may not yet hold the lock.
+
+        The row is finalised as ``failed`` with an error naming the cause, its
+        ``rows_processed`` is summed from the batch audit rows it already
+        committed, and the schedule is advanced exactly as a normal failure
+        would advance it. That last part matters: an abandoned run that kept
+        its ``next_run_at`` would be retried every tick, so a command that
+        crashes the process (OOM on a large table) would crash-loop.
+        """
+        cutoff = run_at - self._abandoned_after
+        async with self._session_factory() as session:
+            stale = list(
+                (
+                    await session.scalars(
+                        select(RetentionMaintenanceRun)
+                        .where(
+                            RetentionMaintenanceRun.status == "running",
+                            RetentionMaintenanceRun.started_at < cutoff,
+                        )
+                        .order_by(RetentionMaintenanceRun.started_at)
+                    )
+                ).all()
+            )
+
+        outcomes: list[MaintenanceOutcome] = []
+        for run in stale:
+            if await self._task_lock_held(run.task):
+                # A live process owns this task; the row is genuinely running,
+                # however old it looks.
+                continue
+            rows = await self._processed_rows(run.task, run.id)
+            error = _ABANDONED_ERROR.format(after=self._abandoned_after)
+            await self._finish(run.task, run.id, "failed", rows, error, {}, run_at)
+            outcomes.append(
+                MaintenanceOutcome(
+                    task=run.task,
+                    status="failed",
+                    run_id=run.id,
+                    rows_processed=rows,
+                    error=error,
+                )
+            )
+        return outcomes
+
+    async def _task_lock_held(self, task: str) -> bool:
+        """Whether any session holds the advisory lock for ``task``.
+
+        ``pg_locks`` splits a 64-bit advisory key into ``classid`` (high 32
+        bits) and ``objid`` (low 32 bits), both shown unsigned, so a negative
+        ``hashtext`` appears as ``classid = 4294967295``. The predicate below
+        reconstructs that split rather than comparing the raw hash, which would
+        silently miss every key whose hash is negative.
+        """
+        lock_key = _LOCK_KEY_PREFIX + task
+        async with self._engine.connect() as connection:
+            held = await connection.scalar(
+                text(
+                    "SELECT EXISTS ("
+                    " SELECT 1 FROM pg_locks"
+                    " WHERE locktype = 'advisory' AND objsubid = 1"
+                    "   AND database = (SELECT oid FROM pg_database"
+                    "                   WHERE datname = current_database())"
+                    "   AND classid = ((hashtext(:key)::bigint >> 32) & 4294967295)::oid"
+                    "   AND objid = (hashtext(:key)::bigint & 4294967295)::oid"
+                    ")"
+                ),
+                {"key": lock_key},
+            )
+        return bool(held)
 
     async def _database_now(self) -> datetime:
         async with self._session_factory() as session:

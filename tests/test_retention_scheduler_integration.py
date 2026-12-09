@@ -593,3 +593,230 @@ async def test_empty_deployment_succeeds_with_zero_rows(
         outcome.to_dict() for outcome in outcomes
     ]
     assert [outcome.rows_processed for outcome in outcomes] == [0, 0]
+
+
+async def _seed_running(
+    session_factory: async_sessionmaker[AsyncSession],
+    task: str,
+    *,
+    run_id: UUID | None = None,
+    started_at: datetime,
+    triggered_by: str = "schedule",
+) -> UUID:
+    """Write a run row exactly as ``_execute`` does before starting work."""
+    run_id = run_id or uuid4()
+    async with session_factory() as session, session.begin():
+        session.add(
+            RetentionMaintenanceRun(
+                id=run_id,
+                task=task,
+                triggered_by=triggered_by,
+                status="running",
+                started_at=started_at,
+            )
+        )
+    return run_id
+
+
+async def _task_key_hash(session_factory: async_sessionmaker[AsyncSession], task: str) -> int:
+    """The value PostgreSQL's ``hashtext`` produces for a task's lock key."""
+    engine = session_factory.kw["bind"]
+    async with engine.connect() as connection:  # type: ignore[union-attr]
+        value = await connection.scalar(
+            text("SELECT hashtext(:key)"), {"key": f"clientflow:retention:{task}"}
+        )
+    assert isinstance(value, int)
+    return value
+
+
+async def _hold_task_lock(session_factory: async_sessionmaker[AsyncSession], task: str) -> Any:
+    """Hold the real advisory lock for ``task`` on a dedicated connection.
+
+    Returned to the caller so it can release it; ``pg_advisory_lock`` is
+    session-level, so the connection must stay open for the lock to persist.
+    """
+    engine = session_factory.kw["bind"]
+    connection = await engine.connect()  # type: ignore[union-attr]
+    acquired = await connection.scalar(
+        text("SELECT pg_try_advisory_lock(hashtext(:key))"),
+        {"key": f"clientflow:retention:{task}"},
+    )
+    assert acquired is True
+    return connection
+
+
+async def _release_task_lock(connection: Any, task: str) -> None:
+    await connection.execute(
+        text("SELECT pg_advisory_unlock(hashtext(:key))"),
+        {"key": f"clientflow:retention:{task}"},
+    )
+    await connection.close()
+
+
+async def test_abandoned_run_is_finalised_as_failed(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A ``running`` row with no lock holder is closed out, not left forever.
+
+    The process that wrote this row is gone (no connection holds the task
+    lock), so nothing will ever finalise it. Without reconciliation the run
+    history shows a run that never ended — indistinguishable from one still in
+    progress.
+    """
+    stale_id = await _seed_running(
+        auth_session_factory, "soft_delete", started_at=NOW - timedelta(hours=3)
+    )
+
+    scheduler = MaintenanceScheduler(auth_session_factory)
+    outcomes = await scheduler.reconcile_abandoned(NOW)
+
+    assert [outcome.status for outcome in outcomes] == ["failed"]
+    assert outcomes[0].run_id == stale_id
+    assert outcomes[0].error is not None and "abandoned" in outcomes[0].error
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert len(runs) == 1
+    assert runs[0].status == "failed"
+    assert runs[0].finished_at == NOW
+    assert runs[0].error is not None and "abandoned" in runs[0].error
+
+
+async def test_live_run_is_not_reaped_while_it_holds_the_lock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The lock, not the clock, decides: a long purge is not abandoned.
+
+    A large table can make a purge run far longer than any time threshold. The
+    lock is the authoritative signal that a process is alive and working.
+    """
+    await _seed_running(auth_session_factory, "soft_delete", started_at=NOW - timedelta(days=2))
+    connection = await _hold_task_lock(auth_session_factory, "soft_delete")
+    try:
+        outcomes = await MaintenanceScheduler(auth_session_factory).reconcile_abandoned(NOW)
+        assert outcomes == []
+    finally:
+        await _release_task_lock(connection, "soft_delete")
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert [run.status for run in runs] == ["running"]
+
+
+async def test_fresh_running_row_is_not_reaped_before_the_threshold(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The window between writing ``running`` and taking the lock is safe.
+
+    ``_execute`` writes the row first and takes the lock second, so a healthy
+    run is briefly lock-free. Reaping on the lock alone would kill it.
+    """
+    await _seed_running(auth_session_factory, "soft_delete", started_at=NOW - timedelta(minutes=5))
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).reconcile_abandoned(NOW)
+
+    assert outcomes == []
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert [run.status for run in runs] == ["running"]
+
+
+async def test_abandoned_run_advances_the_schedule(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """An abandoned run must not leave the task permanently due.
+
+    If ``next_run_at`` were left in the past, every tick would try again — a
+    command that kills its process (OOM on a large table) would crash-loop.
+    """
+    await _seed_schedule(auth_session_factory, "soft_delete", next_run_at=NOW)
+    await _seed_running(auth_session_factory, "soft_delete", started_at=NOW - timedelta(hours=3))
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).run_due(now=NOW)
+
+    # Exactly one outcome: the reaped run. Reconciling advanced ``next_run_at``,
+    # so the task is no longer due and the tick does not also start a fresh run
+    # — which is the point of advancing it.
+    assert [outcome.status for outcome in outcomes] == ["failed"]
+    schedule = await _schedule(auth_session_factory, "soft_delete")
+    assert schedule.next_run_at == NOW + timedelta(seconds=DAY)
+
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert len(runs) == 1
+    assert runs[0].status == "failed"
+
+
+async def test_abandoned_run_reports_the_rows_it_already_wrote(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Partial progress is reported from the batch audit rows, not lost."""
+    run_id = await _seed_running(
+        auth_session_factory, "soft_delete", started_at=NOW - timedelta(hours=3)
+    )
+    async with auth_session_factory() as session, session.begin():
+        session.add(
+            RetentionSoftDeleteAudit(
+                soft_delete_run_id=run_id,
+                table_name="lead",
+                tenant_id=uuid4(),
+                batch_index=0,
+                rows_marked=7,
+                cutoff=NOW,
+                run_at=NOW,
+            )
+        )
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).reconcile_abandoned(NOW)
+
+    assert outcomes[0].rows_processed == 7
+    runs = await _runs(auth_session_factory, "soft_delete")
+    assert runs[0].rows_processed == 7
+
+
+async def test_reconcile_does_not_touch_a_finished_run(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Only ``running`` rows are candidates; finished history is immutable."""
+    async with auth_session_factory() as session, session.begin():
+        session.add(
+            RetentionMaintenanceRun(
+                id=uuid4(),
+                task="purge",
+                triggered_by="schedule",
+                status="failed",
+                started_at=NOW - timedelta(days=3),
+                finished_at=NOW - timedelta(days=3),
+                rows_processed=0,
+                error="RuntimeError: original failure",
+            )
+        )
+
+    outcomes = await MaintenanceScheduler(auth_session_factory).reconcile_abandoned(NOW)
+
+    assert outcomes == []
+    runs = await _runs(auth_session_factory, "purge")
+    assert runs[0].error == "RuntimeError: original failure"
+
+
+async def test_live_purge_run_is_not_reaped_while_it_holds_the_lock(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The lock predicate must work for ``purge``, whose key hash is negative.
+
+    ``pg_locks`` stores a 64-bit advisory key as two unsigned halves, so
+    ``hashtext('clientflow:retention:purge')`` (negative) appears with
+    ``classid = 4294967295``. A predicate that compared only the low half would
+    find no holder for ``purge`` and reap a live run. Every other test in this
+    file locks ``soft_delete``, whose hash is positive, so this is the only test
+    that exercises the negative-hash branch.
+    """
+    key_hash = await _task_key_hash(auth_session_factory, "purge")
+    assert key_hash < 0, "this test only means something while purge's hash is negative"
+
+    await _seed_running(auth_session_factory, "purge", started_at=NOW - timedelta(days=2))
+    connection = await _hold_task_lock(auth_session_factory, "purge")
+    try:
+        outcomes = await MaintenanceScheduler(auth_session_factory).reconcile_abandoned(NOW)
+        assert outcomes == []
+    finally:
+        await _release_task_lock(connection, "purge")
+
+    runs = await _runs(auth_session_factory, "purge")
+    assert [run.status for run in runs] == ["running"]

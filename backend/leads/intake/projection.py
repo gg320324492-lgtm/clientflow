@@ -17,6 +17,11 @@ identifier can exist after a concurrent ingest race or a historical import.
 When several rows match, the earliest contact by ``(created_at, id)`` wins so
 the outcome is deterministic and repeatable; the ambiguity is a known
 limitation of the current schema and not something this card may resolve.
+
+Soft-deleted contacts are excluded from the match. OD-05 hides every lead that
+hangs off a purged contact, so reusing one would accept a delivery, write a
+lead and leave the operator with an empty inbox. A person who returns after
+their retention window is a new enquiry, and it gets a live contact.
 """
 
 from __future__ import annotations
@@ -102,6 +107,13 @@ async def _find_contact_id(
             ContactIdentifier.tenant_id == tenant_id,
             ContactIdentifier.identifier_type == identifier_type,
             ContactIdentifier.normalized_value == normalized_value,
+            # A soft-deleted contact is past its retention window (OD-05); the
+            # inbox hides every lead that hangs off it. Reusing it here would
+            # accept the delivery, create a lead and then show the operator
+            # nothing — the exact symptom this card exists to remove. A fresh
+            # enquiry after the window is new data and must be visible, so the
+            # match skips purged contacts and the caller creates a live one.
+            Contact.deleted_at.is_(None),
         )
         .order_by(Contact.created_at, Contact.id)
         .limit(1)

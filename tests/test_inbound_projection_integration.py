@@ -7,6 +7,7 @@ with the source event or none of them do.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -378,3 +379,64 @@ async def test_replay_never_invokes_the_projection_again(
     async with auth_session_factory() as session:
         assert await _count(session, Contact, tenant.id) == 1
         assert await _count(session, Lead, tenant.id) == 1
+
+
+async def test_soft_deleted_contact_is_not_reused_and_the_new_lead_is_visible(
+    projection_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A returning enquirer past the retention window gets a live contact.
+
+    OD-05 hides every lead hanging off a soft-deleted contact. Reusing one
+    would accept the delivery, write the lead and leave the inbox empty — the
+    exact symptom CF-127 removes — so the match must skip purged contacts.
+    """
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(projection_app) as client:
+        tenant = await _login_owner(client, factory)
+        endpoint_key, secret = await _create_endpoint(client)
+
+        async with auth_session_factory() as session:
+            purged = Contact(
+                tenant_id=tenant.id,
+                display_name=LEAD_NAME,
+                company="Purged Co",
+                created_at=datetime.now(UTC) - timedelta(days=800),
+                deleted_at=datetime.now(UTC) - timedelta(days=30),
+            )
+            session.add(purged)
+            await session.flush()
+            session.add(
+                ContactIdentifier(
+                    tenant_id=tenant.id,
+                    contact_id=purged.id,
+                    identifier_type=ContactIdentifierType.EMAIL,
+                    normalized_value=LEAD_EMAIL,
+                )
+            )
+            await session.commit()
+            purged_contact_id = purged.id
+
+        accepted = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_body(event_id="evt-returning-enquirer"),
+            headers=_headers(secret, "delivery-returning"),
+        )
+        assert accepted.status_code == 202, accepted.text
+        lead_id = UUID(accepted.json()["lead_id"])
+
+        inbox = await client.get("/api/v1/leads")
+        assert inbox.status_code == 200, inbox.text
+        assert [UUID(item["id"]) for item in inbox.json()["leads"]] == [lead_id]
+
+    async with auth_session_factory() as session:
+        lead = await session.scalar(
+            select(Lead).where(Lead.tenant_id == tenant.id, Lead.id == lead_id)
+        )
+        assert lead is not None
+        assert lead.contact_id != purged_contact_id
+        live_contact = await session.scalar(
+            select(Contact).where(Contact.tenant_id == tenant.id, Contact.id == lead.contact_id)
+        )
+        assert live_contact is not None
+        assert live_contact.deleted_at is None

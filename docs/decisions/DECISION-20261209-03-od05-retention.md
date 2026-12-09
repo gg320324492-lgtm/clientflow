@@ -135,12 +135,15 @@ None yet: this record changes no code. It does define the shape of the work:
 | OD-05b | Purge job with injected clock and the controlled trigger bypass | OD-05a complete |
 | OD-05c | DSR export and deletion workflow, including the backup caveat, and the salted-hash re-key of suppression (OD-29) | OD-05a; counsel review of the periods |
 | OD-05d | Soft-delete producer: set `deleted_at` once a row is past its period, with the clock anchored on `created_at` alone until prospect-initiated events exist (owner decision 2026-12-09) | OD-05a |
+| OD-05e | Schedule the two retention commands: a durable PostgreSQL-backed job that runs `soft-delete --apply` and `purge --apply` on a cadence, with a run record and a failure alert | OD-05d |
 
-OD-05a and OD-05b are complete. OD-05d is the missing middle layer: without
-it, nothing sets `deleted_at`, so the purge has nothing to delete (see
-[OD-05_legal_review](../reviews/OD-05_legal_review.md) §2.1). The owner
-settled its clock on 2026-12-09 — `created_at` alone, so internal activity
-never extends retention — and settled OD-29 (a salted hash), which moves the
+OD-05a, OD-05b and OD-05d are complete (OD-05d as PR #278). The mechanism now
+removes data end to end, but only when an operator runs both commands: the
+staging Compose worker runs `apps.worker.main --forever`, which materialises
+workflow work and nothing else, and there is no cron, systemd timer or
+scheduled job calling either CLI. That gap is OD-05e. The owner settled the
+producer's clock on 2026-12-09 — `created_at` alone, so internal activity never
+extends retention — and settled OD-29 (a salted hash), which moves the
 suppression re-key into OD-05c. OD-05c still needs counsel. The periods may
 change after legal review, but the mechanism does not.
 

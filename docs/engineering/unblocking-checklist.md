@@ -37,12 +37,15 @@ That is worth doing because it proves things the unit tests cannot:
 
 | Practice | What it proves | Currently |
 |---|---|---|
-| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | never done |
-| `/health/ready` through the web proxy | The proxy rewrites and the API's DB check work in the composed topology | never done |
-| `infra/scripts/backup-restore-drill.sh` against the composed stack | CF-124's procedure runs against a real target, not a schema fixture (CF-102 K-1) | never done |
-| The pilot onboarding runbook, end to end | The runbook is executable by someone who did not write it | never done |
-| A real inbound webhook → inbox | CF-127's projection works through the composed stack, not only in tests | never done |
-| Scheduler ticks over an hour | Retention commands actually fire on a cadence; abandoned-run reaping works live | only tested |
+| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | **Pass** 2026-12-09 — five containers healthy, `migrate` exit 0 |
+| `/health/ready` through the web proxy | The proxy rewrites and the API's DB check work in the composed topology | **Pass** 2026-12-09 — 200 via `:3000`; API has no host port |
+| `infra/scripts/backup-restore-drill.sh` against the composed stack | CF-124's procedure runs against a real target, not a schema fixture (CF-102 K-1) | **Pass** 2026-12-09 — drill green, negative test rejected; default scripts still need `--env-file` |
+| The pilot onboarding runbook, end to end | The runbook is executable by someone who did not write it | **Pass with fixes** 2026-12-09 — two stale statements corrected |
+| A real inbound webhook → inbox | CF-127's projection works through the composed stack, not only in tests | **Pass** 2026-12-09 — `GET /api/v1/leads` returns the projected lead |
+| Scheduler ticks over an hour | Retention commands actually fire on a cadence; abandoned-run reaping works live | **Partly** 2026-12-09 — first tick fired both tasks; only two ticks observed, hour soak open |
+
+Evidence, commands and deviations:
+[local staging rehearsal](../reviews/local-staging-rehearsal.md).
 
 `AUTH_PROVIDER=mock` is allowed when `ENVIRONMENT` is `local`, so the composed
 stack can be signed into locally without WorkOS. The staging compose file fixes

@@ -1,0 +1,37 @@
+# Local-only override for the staging stack (CF-129 rehearsal).
+#
+# This file exists for ONE reason: staging fixes ENVIRONMENT=staging, and
+# Settings refuses AUTH_PROVIDER=mock outside local/test/ci. To exercise the
+# pilot onboarding runbook (which needs a browser session) on a laptop, the
+# API processes must run as `local`.
+#
+# Everything else — images, services, ports, the migration gate, health checks,
+# and the staging file itself — is unchanged. `docker-compose.staging.yml` must
+# never be relaxed; staging semantics (secure cookie, https redirect, no mock)
+# stay exactly as they are.
+#
+# Usage (always pass the staging file first, then this override):
+#   docker compose -p clientflow-rehearsal \
+#     --env-file infra/compose/.env.local-rehearsal \
+#     -f infra/compose/docker-compose.staging.yml \
+#     -f infra/compose/docker-compose.local-rehearsal.yml \
+#     up -d --build
+#
+# Never deploy with this override. It disables the staging auth gate.
+
+services:
+  migrate:
+    environment:
+      ENVIRONMENT: local
+
+  api:
+    environment:
+      ENVIRONMENT: local
+
+  worker:
+    environment:
+      ENVIRONMENT: local
+
+  scheduler:
+    environment:
+      ENVIRONMENT: local

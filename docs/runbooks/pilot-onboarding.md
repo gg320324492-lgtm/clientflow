@@ -38,6 +38,12 @@ For the examples below, `${BASE}` is the API origin (for example
 `https://pilot.example.com` or `http://localhost:8000`). The examples assume a
 cookie jar at `cookies.txt` and a CSRF value in `$CSRF`.
 
+On the Compose stack the API publishes no host port; the only reachable origin
+is the web proxy, so use `http://localhost:3000` as `${BASE}`. Use the same
+hostname for `/auth/login` and the callback: the transient state and PKCE
+cookies are host-scoped, and mixing `localhost` with `127.0.0.1` makes the
+callback return `400 auth_state_invalid`.
+
 ## 1. Prerequisites
 
 Collect these before touching the database. Several are still open decisions;
@@ -342,7 +348,7 @@ The `endpoint_key` is in the create/list response. Responses:
 | `200 OK` | `{"status":"already_accepted","duplicate":true,...}`. Same identity and same payload fingerprint as an earlier delivery. |
 | `401` | `missing_credentials`, `invalid_credentials`, `invalid_signature` or `timestamp_expired`. |
 | `404` | `endpoint_not_found`. |
-| `409` | `replayed_request` — same identity, different payload. Nothing was created. |
+| `409` | `IDEMPOTENCY_KEY_CONFLICT` — same idempotency key (or `payload_field` identity), different payload. `replayed_request` — a replayed HMAC-signed delivery inside the timestamp window. Nothing was created. |
 | `413` / `415` | Payload too large / not `application/json`. |
 | `422` | `invalid_payload` — schema or event identity failure. |
 | `429` | `rate_limited` — per-endpoint fixed window. |
@@ -447,8 +453,10 @@ closed in this build (`verification_disabled`), so the check stays blocked
 
 ## 6. Test event
 
-You can prove that intake works. You cannot prove that the lead reaches the
-inbox, because the runtime does not project inbound events into leads yet.
+You can prove that intake works and that an accepted delivery reaches the
+inbox. Since CF-127 an accepted delivery projects a contact and one lead in the
+same database transaction (§6.2). What you cannot prove here is qualification
+or any workflow run: neither starts from an inbound delivery yet.
 
 ### 6.1 Prove the endpoint accepts deliveries
 
@@ -464,7 +472,9 @@ curl -sS -i -X POST "${BASE}/api/v1/webhooks/inbound/${ENDPOINT_KEY}" \
 
 Expected: `202` with `status: accepted`. Send the **same** body and headers
 again: `200` with `duplicate: true`. Change the body but keep the same
-`Idempotency-Key`: `409 replayed_request`.
+`Idempotency-Key`: `409 IDEMPOTENCY_KEY_CONFLICT`. (`409 replayed_request` is
+the separate error for a replayed HMAC-signed delivery inside the timestamp
+window; it is not what a header-idempotency key conflict returns.)
 
 For `hmac_sha256`, compute the signature over the exact raw body and send
 `X-ClientFlow-Signature` and `X-ClientFlow-Timestamp` instead of the bearer

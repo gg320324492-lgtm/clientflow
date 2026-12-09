@@ -80,6 +80,7 @@ CF-125,256,https://github.com/gg320324492-lgtm/clientflow/issues/256,Determinist
 CF-126,262,https://github.com/gg320324492-lgtm/clientflow/issues/262,Onboarding status never reports ready,E10,M9,P0,completed,
 CF-127,286,https://github.com/gg320324492-lgtm/clientflow/issues/286,Project an accepted inbound event into a Contact and Lead,E02,M2,P0,completed,
 CF-128,291,https://github.com/gg320324492-lgtm/clientflow/issues/291,Execute workflow nodes: materialise steps and run them,E04,M4,P0,completed,
+CF-129,296,https://github.com/gg320324492-lgtm/clientflow/issues/296,Rehearse the staging stack locally against the real deployment artifacts,E10,M9,P0,in progress,
 OD-05a,269,https://github.com/gg320324492-lgtm/clientflow/issues/269,Soft delete for lead contact and extraction results,E10,M9,P0,completed,
 OD-05b,272,https://github.com/gg320324492-lgtm/clientflow/issues/272,Retention purge job with controlled trigger bypass,E10,M9,P0,completed,
 OD-05d,276,https://github.com/gg320324492-lgtm/clientflow/issues/276,Soft-delete producer: mark rows past their retention period,E10,M9,P0,completed,

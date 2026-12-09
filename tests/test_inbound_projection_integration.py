@@ -132,11 +132,55 @@ def _body(*, event_id: str, message: str = "Synthetic inbound enquiry.") -> dict
     }
 
 
+def _phone_body(
+    *,
+    event_id: str,
+    phone: str,
+    email: str | None = None,
+    message: str = "Synthetic inbound enquiry.",
+) -> dict[str, Any]:
+    lead: dict[str, Any] = {
+        "name": LEAD_NAME,
+        "phone": phone,
+        "company": "Projection Co",
+        "message": message,
+    }
+    if email is not None:
+        lead["email"] = email
+    return {"event_id": event_id, "source": LEAD_SOURCE, "lead": lead}
+
+
 def _headers(secret: str, idempotency_key: str) -> dict[str, str]:
     return {
         "authorization": f"Bearer {secret}",
         "idempotency-key": idempotency_key,
     }
+
+
+async def _seed_contact(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    tenant_id: UUID,
+    name: str,
+    identifier_type: ContactIdentifierType,
+    normalized_value: str,
+) -> UUID:
+    """Insert a pre-existing contact carrying exactly one normalized identifier."""
+
+    async with session_factory() as session:
+        contact = Contact(tenant_id=tenant_id, display_name=name)
+        session.add(contact)
+        await session.flush()
+        session.add(
+            ContactIdentifier(
+                tenant_id=tenant_id,
+                contact_id=contact.id,
+                identifier_type=identifier_type,
+                normalized_value=normalized_value,
+            )
+        )
+        await session.commit()
+        return contact.id
 
 
 async def _count(session: AsyncSession, model: type, tenant_id: UUID) -> int:
@@ -238,6 +282,160 @@ async def test_second_event_for_same_email_reuses_contact_and_adds_lead(
             ).all()
         )
         assert len(contact_ids) == 1
+
+
+async def test_phone_only_delivery_creates_contact_and_matches_on_second_event(
+    projection_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A payload without email must still create a contact, keyed by phone.
+
+    The stored value must be the normalized form, so the next delivery that
+    writes the same number differently still finds this contact.
+    """
+
+    # Uppercase letters make the normalization observable: trim + casefold
+    # turns this into a different string, and the second delivery sends the
+    # already-lowercase form so a match proves the lookup used the key.
+    raw_phone = "+44 7700 900123 EXT 5"
+    normalized_phone = "+44 7700 900123 ext 5"
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(projection_app) as client:
+        tenant = await _login_owner(client, factory)
+        endpoint_key, secret = await _create_endpoint(client)
+
+        first = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_phone_body(event_id="evt-phone-1", phone=raw_phone),
+            headers=_headers(secret, "phone-delivery-1"),
+        )
+        assert first.status_code == 202, first.text
+        first_lead_id = UUID(first.json()["lead_id"])
+
+        second = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_phone_body(event_id="evt-phone-2", phone=normalized_phone, message="Again."),
+            headers=_headers(secret, "phone-delivery-2"),
+        )
+        assert second.status_code == 202, second.text
+        assert UUID(second.json()["lead_id"]) != first_lead_id
+
+    async with auth_session_factory() as session:
+        lead_contact_ids = list(
+            (
+                await session.scalars(
+                    select(Lead.contact_id)
+                    .where(Lead.tenant_id == tenant.id)
+                    .order_by(Lead.created_at, Lead.id)
+                )
+            ).all()
+        )
+        assert len(lead_contact_ids) == 2
+        # The second delivery reused the first delivery's contact.
+        assert lead_contact_ids[0] == lead_contact_ids[1]
+        first_contact_id = lead_contact_ids[0]
+
+        assert await _count(session, Contact, tenant.id) == 1
+        assert await _count(session, ContactIdentifier, tenant.id) == 1
+        assert await _count(session, Lead, tenant.id) == 2
+
+        identifier = await session.scalar(
+            select(ContactIdentifier).where(ContactIdentifier.tenant_id == tenant.id)
+        )
+        assert identifier is not None
+        assert identifier.contact_id == first_contact_id
+        assert identifier.identifier_type is ContactIdentifierType.PHONE
+        # Not the raw string: the lookup key is case-folded, and a delivery
+        # that stored the raw form would never match this row.
+        assert identifier.normalized_value == normalized_phone
+        assert identifier.normalized_value != raw_phone
+
+
+async def test_email_match_wins_over_phone_match(
+    projection_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """When both identifiers match different contacts, email decides."""
+
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(projection_app) as client:
+        tenant = await _login_owner(client, factory)
+        endpoint_key, secret = await _create_endpoint(client)
+
+        phone_contact_id = await _seed_contact(
+            auth_session_factory,
+            tenant_id=tenant.id,
+            name="Phone Contact",
+            identifier_type=ContactIdentifierType.PHONE,
+            normalized_value="+15550007001",
+        )
+        email_contact_id = await _seed_contact(
+            auth_session_factory,
+            tenant_id=tenant.id,
+            name="Email Contact",
+            identifier_type=ContactIdentifierType.EMAIL,
+            normalized_value="priority@example.test",
+        )
+        assert phone_contact_id != email_contact_id
+
+        accepted = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_phone_body(
+                event_id="evt-priority-1",
+                phone="+15550007001",
+                email="priority@example.test",
+            ),
+            headers=_headers(secret, "priority-delivery-1"),
+        )
+        assert accepted.status_code == 202, accepted.text
+
+    async with auth_session_factory() as session:
+        assert await _count(session, Contact, tenant.id) == 2
+        lead_contact_id = await session.scalar(
+            select(Lead.contact_id).where(Lead.tenant_id == tenant.id)
+        )
+        assert lead_contact_id == email_contact_id
+
+
+async def test_email_miss_falls_back_to_phone_match(
+    projection_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """An unmatched email must not short-circuit the phone candidate."""
+
+    factory = TenantDataFactory(auth_session_factory)
+    async with _client(projection_app) as client:
+        tenant = await _login_owner(client, factory)
+        endpoint_key, secret = await _create_endpoint(client)
+
+        phone_contact_id = await _seed_contact(
+            auth_session_factory,
+            tenant_id=tenant.id,
+            name="Phone Contact",
+            identifier_type=ContactIdentifierType.PHONE,
+            normalized_value="+15550007002",
+        )
+
+        accepted = await client.post(
+            f"/api/v1/webhooks/inbound/{endpoint_key}",
+            json=_phone_body(
+                event_id="evt-fallback-1",
+                phone="+15550007002",
+                email="brand-new@example.test",
+            ),
+            headers=_headers(secret, "fallback-delivery-1"),
+        )
+        assert accepted.status_code == 202, accepted.text
+
+    async with auth_session_factory() as session:
+        # The phone matched, so no new contact is created and the new email is
+        # not attached: the projection only writes identifiers on creation.
+        assert await _count(session, Contact, tenant.id) == 1
+        assert await _count(session, ContactIdentifier, tenant.id) == 1
+        lead_contact_id = await session.scalar(
+            select(Lead.contact_id).where(Lead.tenant_id == tenant.id)
+        )
+        assert lead_contact_id == phone_contact_id
 
 
 async def test_replay_returns_the_same_lead_without_new_rows(

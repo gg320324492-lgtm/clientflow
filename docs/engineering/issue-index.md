@@ -81,7 +81,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-126 | [#262](https://github.com/gg320324492-lgtm/clientflow/issues/262) | E10 | M9 | P0 | completed | — |
 | OD-05a | [#269](https://github.com/gg320324492-lgtm/clientflow/issues/269) | E10 | M9 | P0 | completed | — |
 | OD-05b | [#272](https://github.com/gg320324492-lgtm/clientflow/issues/272) | E10 | M9 | P0 | completed | — |
-| CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05c DSR workflow (DECISION-20261209-03) |
+| CF-114 | [#67](https://github.com/gg320324492-lgtm/clientflow/issues/67) | E10 | M9 | P0 | blocked | M6, M9; OD-05c DSR workflow and OD-05d soft-delete producer (DECISION-20261209-03, OD-05_legal_review) |
 | CF-115 | [#68](https://github.com/gg320324492-lgtm/clientflow/issues/68) | E06 | M6 | P2 | blocked | P2 approval |
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | completed | — |

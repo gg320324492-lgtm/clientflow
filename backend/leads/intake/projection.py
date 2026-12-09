@@ -62,6 +62,10 @@ class ProjectedLead:
     lead_id: UUID
     contact_id: UUID
     contact_created: bool
+    # CF-130: the ``created`` activity is where the ingest writer records the
+    # automation outcome (run started, or why it was skipped), so callers need
+    # its id without a second lookup.
+    activity_id: UUID
 
 
 # Email is tried first, then phone; the first identifier that matches decides.
@@ -197,15 +201,14 @@ async def project_inbound_event(
     session.add(lead)
     await session.flush()
 
-    session.add(
-        LeadActivityEvent(
-            tenant_id=event.tenant_id,
-            lead_id=lead.id,
-            activity_type=LeadActivityType.CREATED,
-            actor_type=LeadActivityActorType.SYSTEM,
-            summary=CREATED_ACTIVITY_SUMMARY,
-        )
+    activity = LeadActivityEvent(
+        tenant_id=event.tenant_id,
+        lead_id=lead.id,
+        activity_type=LeadActivityType.CREATED,
+        actor_type=LeadActivityActorType.SYSTEM,
+        summary=CREATED_ACTIVITY_SUMMARY,
     )
+    session.add(activity)
 
     event.lead_id = lead.id
     event.processing_state = SourceEventProcessingState.PROCESSED
@@ -215,4 +218,5 @@ async def project_inbound_event(
         lead_id=lead.id,
         contact_id=contact_id,
         contact_created=contact_created,
+        activity_id=activity.id,
     )

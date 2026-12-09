@@ -95,6 +95,9 @@ class EndpointSpec:
     auth_mode: WebhookAuthMode
     idempotency_mode: WebhookIdempotencyMode
     source_event_id_path: str | None = None
+    # CF-130: optional automation started by each accepted delivery. It must
+    # belong to the same tenant; ``None`` keeps the endpoint ingest-only.
+    workflow_definition_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +170,7 @@ def validate_spec(spec: EndpointSpec) -> EndpointSpec:
         auth_mode=spec.auth_mode,
         idempotency_mode=spec.idempotency_mode,
         source_event_id_path=path,
+        workflow_definition_id=spec.workflow_definition_id,
     )
 
 
@@ -253,6 +257,11 @@ class WebhookEndpointLifecycleService:
     ) -> CreatedEndpoint:
         """Create an endpoint and return its one-time secret."""
         validated = validate_spec(spec)
+        if validated.workflow_definition_id is not None:
+            await self._require_workflow_definition(
+                tenant_id=tenant_id,
+                workflow_definition_id=validated.workflow_definition_id,
+            )
         occurred_at = now or self._clock()
         secret = generate_webhook_secret(auth_mode=validated.auth_mode.value)
         endpoint = WebhookEndpoint(
@@ -263,6 +272,7 @@ class WebhookEndpointLifecycleService:
             auth_mode=validated.auth_mode,
             idempotency_mode=validated.idempotency_mode,
             source_event_id_path=validated.source_event_id_path,
+            workflow_definition_id=validated.workflow_definition_id,
             status=WebhookEndpointStatus.ACTIVE,
             created_by_membership_id=membership_id,
             created_at=occurred_at,
@@ -282,6 +292,11 @@ class WebhookEndpointLifecycleService:
                 detail={
                     "auth_mode": endpoint.auth_mode.value,
                     "idempotency_mode": endpoint.idempotency_mode.value,
+                    "workflow_definition_id": (
+                        str(endpoint.workflow_definition_id)
+                        if endpoint.workflow_definition_id is not None
+                        else None
+                    ),
                 },
                 occurred_at=occurred_at,
             )
@@ -292,6 +307,58 @@ class WebhookEndpointLifecycleService:
     async def list(self, *, tenant_id: UUID) -> Sequence[WebhookEndpoint]:
         """List tenant-owned endpoint metadata (never secrets)."""
         return await self._repository.list_endpoints(tenant_id)
+
+    async def bind_workflow(
+        self,
+        *,
+        tenant_id: UUID,
+        endpoint_id: UUID,
+        membership_id: UUID,
+        workflow_definition_id: UUID | None,
+        now: datetime | None = None,
+    ) -> WebhookEndpoint:
+        """Set or clear the automation an accepted delivery should start.
+
+        ``None`` unbinds the endpoint and restores ingest-only behaviour. A
+        definition id must belong to the same tenant; the composite foreign key
+        on ``webhook_endpoint`` is the second line of defence, not the first.
+        """
+        endpoint = await self._require_endpoint(tenant_id=tenant_id, endpoint_id=endpoint_id)
+        if endpoint.status is WebhookEndpointStatus.REVOKED:
+            raise EndpointRevokedError()
+        if workflow_definition_id is not None:
+            await self._require_workflow_definition(
+                tenant_id=tenant_id,
+                workflow_definition_id=workflow_definition_id,
+            )
+        endpoint.workflow_definition_id = workflow_definition_id
+        await self._repository.add_audit(
+            WebhookEndpointAudit(
+                tenant_id=tenant_id,
+                endpoint_id=endpoint.id,
+                actor_membership_id=membership_id,
+                action="workflow_bound",
+                detail={
+                    "workflow_definition_id": (
+                        str(workflow_definition_id) if workflow_definition_id is not None else None
+                    )
+                },
+                occurred_at=now or self._clock(),
+            )
+        )
+        await self._repository.commit()
+        return endpoint
+
+    async def _require_workflow_definition(
+        self,
+        *,
+        tenant_id: UUID,
+        workflow_definition_id: UUID,
+    ) -> None:
+        if not await self._repository.workflow_definition_exists(tenant_id, workflow_definition_id):
+            raise InvalidEndpointConfigError(
+                "workflow_definition_id does not name a workflow in this tenant."
+            )
 
     async def _require_endpoint(self, *, tenant_id: UUID, endpoint_id: UUID) -> WebhookEndpoint:
         endpoint = await self._repository.get_endpoint(tenant_id, endpoint_id)

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.leads.intake.models import WebhookEndpoint, WebhookEndpointAudit
+from backend.workflows.definitions.models import WorkflowDefinition
 
 
 class WebhookEndpointLifecycleRepository(Protocol):
@@ -30,6 +31,12 @@ class WebhookEndpointLifecycleRepository(Protocol):
 
     async def endpoint_key_taken(self, endpoint_key: str) -> bool:
         """Whether ``endpoint_key`` already exists (globally unique)."""
+        ...
+
+    async def workflow_definition_exists(
+        self, tenant_id: UUID, workflow_definition_id: UUID
+    ) -> bool:
+        """Whether a definition with that id exists in the caller's tenant."""
         ...
 
     async def add_endpoint(self, endpoint: WebhookEndpoint) -> None:
@@ -75,6 +82,17 @@ class SqlWebhookEndpointLifecycleRepository:
     async def endpoint_key_taken(self, endpoint_key: str) -> bool:
         result = await self._session.execute(
             select(WebhookEndpoint.id).where(WebhookEndpoint.endpoint_key == endpoint_key)
+        )
+        return result.first() is not None
+
+    async def workflow_definition_exists(
+        self, tenant_id: UUID, workflow_definition_id: UUID
+    ) -> bool:
+        result = await self._session.execute(
+            select(WorkflowDefinition.id).where(
+                WorkflowDefinition.tenant_id == tenant_id,
+                WorkflowDefinition.id == workflow_definition_id,
+            )
         )
         return result.first() is not None
 

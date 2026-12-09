@@ -763,10 +763,16 @@ runbook.
    `WaitUntil`. `ResolveContact`, `Qualify`, `HumanReview`, `CRMUpsert` and
    `SendEmail` have no executor and fail permanently with
    `node_executor_not_implemented` rather than being recorded as successful.
-   No inbound delivery creates a run yet (CF-102 K-4), so qualification still
-   does not run after ingest. **Impact:** a pilot can see the inbound lead and
-   its source event, but nothing downstream of the inbox happens
-   automatically.
+   CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
+   (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
+   delivery starts that automation in the *same* transaction as the lead. The
+   `created` activity records `workflow_run.status` as `started` (with the run
+   id) or `skipped` (with a reason such as `definition_paused`,
+   `definition_draft` or `no_active_version`). A paused automation never
+   rejects a customer enquiry, but a run that fails to persist rolls the whole
+   acceptance back and the endpoint returns 503. **Impact:** a bound endpoint
+   now starts a run, but a run still stops at the first node without an
+   executor, so qualification and delivery remain unimplemented.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

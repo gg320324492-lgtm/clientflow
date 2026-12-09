@@ -96,6 +96,13 @@ class CreateEndpointRequest(BaseModel):
     auth_mode: WebhookAuthMode
     idempotency_mode: WebhookIdempotencyMode
     source_event_id_path: str | None = Field(default=None, max_length=200)
+    workflow_definition_id: UUID | None = None
+
+
+class BindWorkflowRequest(BaseModel):
+    """Set (or clear, with ``null``) the automation accepted events start."""
+
+    workflow_definition_id: UUID | None = None
 
 
 class RotateSecretRequest(BaseModel):
@@ -113,6 +120,7 @@ class EndpointItem(BaseModel):
     auth_mode: WebhookAuthMode
     idempotency_mode: WebhookIdempotencyMode
     source_event_id_path: str | None = None
+    workflow_definition_id: UUID | None = None
     status: str
     created_at: datetime
     rotated_at: datetime | None = None
@@ -173,6 +181,7 @@ def _to_item(endpoint: WebhookEndpoint) -> EndpointItem:
         auth_mode=endpoint.auth_mode,
         idempotency_mode=endpoint.idempotency_mode,
         source_event_id_path=endpoint.source_event_id_path,
+        workflow_definition_id=endpoint.workflow_definition_id,
         status=endpoint.status.value,
         created_at=endpoint.created_at,
         rotated_at=endpoint.rotated_at,
@@ -211,6 +220,7 @@ async def create_endpoint(
             auth_mode=payload.auth_mode,
             idempotency_mode=payload.idempotency_mode,
             source_event_id_path=payload.source_event_id_path,
+            workflow_definition_id=payload.workflow_definition_id,
         ),
     )
     item = _to_item(created.endpoint)
@@ -236,6 +246,30 @@ async def list_endpoints(
     tenant_id, _ = _tenant_ids(authz)
     endpoints = await service.list(tenant_id=tenant_id)
     return EndpointListResponse(items=[_to_item(endpoint) for endpoint in endpoints])
+
+
+@router.patch(
+    "/api/v1/webhook-endpoints/{endpoint_id}/workflow-binding",
+    response_model=EndpointItem,
+    summary="Bind or unbind the workflow an endpoint's accepted events start",
+)
+async def bind_workflow(
+    endpoint_id: UUID,
+    payload: BindWorkflowRequest,
+    authz: Annotated[AuthorizationService, Depends(require_integration_manage)],
+    service: Annotated[
+        WebhookEndpointLifecycleService,
+        Depends(get_webhook_lifecycle_service),
+    ],
+) -> EndpointItem:
+    tenant_id, membership_id = _tenant_ids(authz)
+    endpoint = await service.bind_workflow(
+        tenant_id=tenant_id,
+        endpoint_id=endpoint_id,
+        membership_id=membership_id,
+        workflow_definition_id=payload.workflow_definition_id,
+    )
+    return _to_item(endpoint)
 
 
 @router.post(

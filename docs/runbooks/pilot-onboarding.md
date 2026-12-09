@@ -787,9 +787,17 @@ runbook.
    id) or `skipped` (with a reason such as `definition_paused`,
    `definition_draft` or `no_active_version`). A paused automation never
    rejects a customer enquiry, but a run that fails to persist rolls the whole
-   acceptance back and the endpoint returns 503. **Impact:** a bound endpoint
-   now starts a run, but a run still stops at the first node without an
-   executor, so qualification and delivery remain unimplemented.
+   acceptance back and the endpoint returns 503. CF-135 makes that run carry
+   real data: the trigger step records `event_id`, `source` and `received_at`,
+   and a lead-bound run's input is assembled from the lead and its contact
+   (name, company, email, phone, both ids) inside the tenant and past the
+   soft-delete check. A lead that is missing, purged or owned by another tenant
+   skips the run with `lead_unavailable` instead of starting it with an empty
+   input. The run and step read APIs redact `email`, `phone` and `name` in
+   their summaries; the stored value stays exact. **Impact:** a bound endpoint
+   now starts a run that can actually pass `Validate` and anchor `WaitUntil` to
+   the event time, but a run still stops at the first node without an executor,
+   so qualification and delivery remain unimplemented.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

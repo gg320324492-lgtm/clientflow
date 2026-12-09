@@ -29,6 +29,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -74,6 +75,18 @@ class WebhookEndpoint(Base):
     __table_args__ = (
         UniqueConstraint("endpoint_key", name="uq_webhook_endpoint_endpoint_key"),
         Index("ix_webhook_endpoint_tenant_id", "tenant_id"),
+        Index("ix_webhook_endpoint_workflow_definition", "workflow_definition_id"),
+        # CF-130: the binding is tenant-consistent by construction. A definition
+        # from another tenant cannot be referenced even by a direct SQL write;
+        # the API check is convenience, not the guarantee. ``ON DELETE SET
+        # NULL`` names the single nullable column so the necessarily present
+        # ``tenant_id`` is left untouched when a definition is deleted.
+        ForeignKeyConstraint(
+            ["tenant_id", "workflow_definition_id"],
+            ["workflow_definition.tenant_id", "workflow_definition.id"],
+            name="fk_webhook_endpoint_tenant_workflow_definition",
+            ondelete="SET NULL (workflow_definition_id)",
+        ),
         CheckConstraint("endpoint_key <> ''", name="endpoint_key_present"),
         CheckConstraint("source <> ''", name="source_present"),
         CheckConstraint(
@@ -112,6 +125,9 @@ class WebhookEndpoint(Base):
     )
     source: Mapped[str] = mapped_column(String(50), nullable=False)
     endpoint_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    # CF-130: which automation an accepted delivery should start. ``NULL``
+    # keeps the legacy behaviour — ingest only, no run.
+    workflow_definition_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     auth_mode: Mapped[WebhookAuthMode] = mapped_column(
         Enum(
             WebhookAuthMode,
@@ -179,7 +195,7 @@ class WebhookEndpointAudit(Base):
         Index("ix_webhook_endpoint_audit_tenant_id", "tenant_id"),
         Index("ix_webhook_endpoint_audit_endpoint_id", "endpoint_id"),
         CheckConstraint(
-            "action IN ('created', 'rotated', 'revoked', 'tested')",
+            "action IN ('created', 'rotated', 'revoked', 'tested', 'workflow_bound')",
             name="action_valid",
         ),
     )

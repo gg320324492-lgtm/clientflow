@@ -188,6 +188,7 @@ async def receive_inbound_webhook(
                 request_id=request_id,
                 correlation_id=correlation_id,
                 inbound=event,
+                workflow_definition_id=endpoint.workflow_definition_id,
             )
         )
     except WebhookIntakeError as exc:

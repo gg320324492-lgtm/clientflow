@@ -261,6 +261,7 @@ class WorkflowRuntimeService:
         request_id: str | None = None,
         input_summary: dict[str, Any] | None = None,
         materialise_steps: bool = False,
+        commit: bool = True,
     ) -> WorkflowRun:
         """Create a queued run bound to one immutable published version.
 
@@ -274,6 +275,11 @@ class WorkflowRuntimeService:
         run. The trigger is recorded as an already-``succeeded`` step because
         the accepted inbound event is the run's origin, not executable work;
         every other node starts ``pending``.
+
+        ``commit=False`` (CF-130) leaves the new run and its steps staged on the
+        caller's session without ending the transaction. The inbound ingress
+        writer uses it so the run commits atomically with the source event,
+        contact, lead and activity: either all of them land or none does.
         """
         version = await self._repository.get_version(tenant_id, workflow_version_id)
         if version is None or version.status is not WorkflowVersionStatus.PUBLISHED:
@@ -332,7 +338,8 @@ class WorkflowRuntimeService:
                         created_at=now + timedelta(microseconds=index),
                     )
                 )
-        await self._repository.commit()
+        if commit:
+            await self._repository.commit()
         return run
 
     async def transition_run(

@@ -32,7 +32,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.leads.domain.models import LeadSourceEvent, SourceEventProcessingState
+from backend.leads.domain.models import (
+    LeadActivityEvent,
+    LeadSourceEvent,
+    SourceEventProcessingState,
+)
 from backend.leads.intake.errors import (
     EventPersistenceError,
     IdempotencyKeyConflictError,
@@ -48,8 +52,15 @@ from backend.leads.intake.outbox import (
     OutboxStatus,
 )
 from backend.leads.intake.payload import InboundEvent
-from backend.leads.intake.projection import project_inbound_event
+from backend.leads.intake.projection import ProjectedLead, project_inbound_event
 from backend.shared.database.clock import due_reference, lease_deadline
+from backend.workflows.definitions.models import WorkflowDefinitionStatus
+from backend.workflows.runtime.errors import (
+    WorkflowNotActiveError,
+    WorkflowVersionNotRunnableError,
+)
+from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
+from backend.workflows.runtime.service import WorkflowRuntimeService
 
 
 def fingerprint_payload(raw_body: bytes) -> str:
@@ -77,6 +88,9 @@ class AcceptedSourceEvent:
     request_id: str | None = None
     correlation_id: str | None = None
     inbound: InboundEvent | None = None
+    # CF-130: the endpoint's automation binding, copied from the endpoint row
+    # by the ingress router. ``None`` means ingest only.
+    workflow_definition_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +170,7 @@ class SqlSourceEventWriter:
         self._session.add_all([event, outbox])
         try:
             projected_lead_id: UUID | None = None
+            projected: ProjectedLead | None = None
             if accepted.inbound is not None:
                 # CF-127: the contact, lead and activity join the same
                 # transaction as the event and its outbox row. A failure here
@@ -167,6 +182,16 @@ class SqlSourceEventWriter:
                     inbound=accepted.inbound.lead,
                 )
                 projected_lead_id = projected.lead_id
+            if accepted.workflow_definition_id is not None:
+                # CF-130: the bound automation starts in this same transaction.
+                # A run that cannot be created as requested raises and rolls
+                # the whole acceptance back; a binding that is merely not
+                # runnable right now is recorded and never blocks the lead.
+                await self._start_linked_workflow(
+                    accepted,
+                    event_id=event_id,
+                    projected=projected,
+                )
             await self._session.commit()
         except IntegrityError as exc:
             # A concurrent delivery won the unique-constraint race. Converge on
@@ -188,6 +213,95 @@ class SqlSourceEventWriter:
             source_event_id=identity,
             lead_id=projected_lead_id,
         )
+
+    async def _start_linked_workflow(
+        self,
+        accepted: AcceptedSourceEvent,
+        *,
+        event_id: UUID,
+        projected: ProjectedLead | None,
+    ) -> None:
+        """Start the endpoint's bound automation inside the acceptance transaction.
+
+        The binding only says *which* definition; whether it can run right now
+        is a separate question. Following CF-130's contract:
+
+        * no binding -> nothing here (the caller does not call this);
+        * a binding that is not active or has no published version -> the lead
+          is still accepted and the reason is written to the ``created``
+          activity, because a paused automation must never reject a customer
+          enquiry;
+        * a runnable binding whose run cannot be created -> let the exception
+          escape, so ``record_accepted`` rolls everything back. An event that
+          was authenticated as accepted is never acknowledged without its run.
+        """
+        workflow_definition_id = accepted.workflow_definition_id
+        if workflow_definition_id is None:  # pragma: no cover - guarded by caller
+            return
+
+        repository = SqlWorkflowRuntimeRepository(self._session)
+        definition = await repository.get_definition(accepted.tenant_id, workflow_definition_id)
+        if definition is None:
+            await self._record_run_outcome(projected, status="skipped", reason="definition_missing")
+            return
+        if definition.status is not WorkflowDefinitionStatus.ACTIVE:
+            await self._record_run_outcome(
+                projected,
+                status="skipped",
+                reason=f"definition_{definition.status.value}",
+            )
+            return
+        if definition.active_version_id is None:
+            await self._record_run_outcome(projected, status="skipped", reason="no_active_version")
+            return
+
+        service = WorkflowRuntimeService(repository)
+        try:
+            run = await service.create_run(
+                accepted.tenant_id,
+                workflow_version_id=definition.active_version_id,
+                lead_id=projected.lead_id if projected is not None else None,
+                source_event_id=event_id,
+                correlation_id=accepted.correlation_id,
+                request_id=accepted.request_id,
+                materialise_steps=True,
+                commit=False,
+            )
+        except (WorkflowNotActiveError, WorkflowVersionNotRunnableError):
+            # The definition was paused or its version unpublished between the
+            # status check and ``create_run``. That is still a "not runnable
+            # now" outcome, not a storage failure, so keep the lead.
+            await self._record_run_outcome(
+                projected, status="skipped", reason="definition_not_runnable"
+            )
+            return
+        await self._record_run_outcome(projected, status="started", run_id=run.id)
+
+    async def _record_run_outcome(
+        self,
+        projected: ProjectedLead | None,
+        *,
+        status: str,
+        reason: str | None = None,
+        run_id: UUID | None = None,
+    ) -> None:
+        """Attach the automation outcome to the lead's ``created`` activity.
+
+        The activity is the durable, already-readable place for it: no new
+        column and no log scraping. A fresh dict is assigned so SQLAlchemy
+        detects the JSONB change; the row itself is append-only in content.
+        """
+        if projected is None:  # pragma: no cover - every bound route has a lead
+            return
+        activity = await self._session.get(LeadActivityEvent, projected.activity_id)
+        if activity is None:  # pragma: no cover - same transaction invariant
+            return
+        outcome: dict[str, object] = {"status": status}
+        if reason is not None:
+            outcome["reason"] = reason
+        if run_id is not None:
+            outcome["run_id"] = str(run_id)
+        activity.payload_metadata = {"workflow_run": outcome}
 
     async def _find_existing(
         self,

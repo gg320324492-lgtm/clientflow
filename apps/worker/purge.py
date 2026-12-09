@@ -1,0 +1,474 @@
+"""Retention purge command (OD-05b).
+
+OD-05 (``docs/decisions/DECISION-20261209-03-od05-retention.md``) retains data
+for a fixed period and then *physically* removes it. OD-05a added the soft
+delete columns and read-path filters; this module is the second layer that
+deletes rows whose grace period has passed.
+
+The purge is a CLI operation, not a workflow job. ``DurableJobType`` belongs to
+the workflow runtime, whose dispatcher only materialises workflow work; adding
+maintenance there would break that invariant. Nothing in this module is
+imported by an API router.
+
+Two tables are deliberately **never** purged:
+
+* ``lead_source_event`` — it is the idempotency ledger. Its unique key over
+  ``(tenant_id, endpoint_id, idempotency_key)`` is what makes a replayed
+  delivery a duplicate instead of a new event. Removing ledger rows would let
+  the same key create a second event. Today the table stores only a SHA-256
+  digest (``payload_hash``); ``encrypted_payload_ref`` and ``payload_metadata``
+  are never written. A tripwire test fails if that ever changes.
+* ``communication_suppression`` — a suppression must outlive the lead and
+  contact that triggered it, or an unsubscribed recipient becomes contactable
+  again.
+
+Controlled trigger bypass
+-------------------------
+``communication_permission_evidence``, ``communication_policy_version`` and
+``communication_jurisdiction_rule`` reject UPDATE/DELETE with a ``BEFORE``
+trigger. The purge disables *that specific trigger* with
+``ALTER TABLE ... DISABLE TRIGGER`` inside the same transaction that deletes
+rows and writes the audit rows, then re-enables it before commit. PostgreSQL
+DDL is transactional, so a crash or error rolls the trigger state back with the
+deletes. Foreign-key checks stay active; we do not use
+``session_replication_role = replica``, which would switch off every trigger
+(including FK enforcement) for the session. The cost is that the ALTER takes an
+``ACCESS EXCLUSIVE`` lock on the table until the transaction commits, so the
+purge is meant for a maintenance window and deletes in batches to bound lock
+duration where possible.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, cast
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    Table,
+    delete,
+    func,
+    or_,
+    select,
+    text,
+)
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
+
+from apps.api.settings import Settings
+from backend.communication.models import (
+    CommunicationJurisdictionRule,
+    CommunicationPermissionEvidence,
+    CommunicationPolicyVersion,
+)
+from backend.leads.contacts.models import Contact
+from backend.leads.domain.models import Lead
+from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
+from backend.leads.qualification.models import LeadExtractionResult
+from backend.maintenance.models import RetentionPurgeAudit
+from backend.shared.database.engine import (
+    create_database_engine,
+    create_session_factory,
+)
+
+# Never purged; keep this visible next to the purge scope so a future reader
+# does not "helpfully" add them.
+RETAINED_TABLES: tuple[str, ...] = (
+    "lead_source_event",
+    "communication_suppression",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PurgePolicy:
+    """Retention windows and batching for one purge run."""
+
+    grace_days: int = 30
+    evidence_years: int = 5
+    outbox_days: int = 30
+    batch_size: int = 1000
+
+    def __post_init__(self) -> None:
+        if self.grace_days < 0:
+            raise ValueError("grace_days must be non-negative")
+        if self.evidence_years < 1:
+            raise ValueError("evidence_years must be at least 1")
+        if self.outbox_days < 0:
+            raise ValueError("outbox_days must be non-negative")
+        if self.batch_size < 1:
+            raise ValueError("batch_size must be at least 1")
+
+
+@dataclass(frozen=True, slots=True)
+class TableOutcome:
+    """Rows matched/deleted for one table in one run."""
+
+    table: str
+    rows: int
+    batches: int
+    trigger_bypass: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PurgeReport:
+    """Machine-readable result printed by the CLI."""
+
+    purge_run_id: UUID
+    mode: str
+    run_at: datetime
+    grace_cutoff: datetime
+    evidence_cutoff: datetime
+    outbox_cutoff: datetime
+    tables: tuple[TableOutcome, ...]
+    total_rows: int
+    retained_tables: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "purge_run_id": str(self.purge_run_id),
+            "mode": self.mode,
+            "run_at": self.run_at.isoformat(),
+            "cutoffs": {
+                "soft_deleted_before": self.grace_cutoff.isoformat(),
+                "evidence_created_before": self.evidence_cutoff.isoformat(),
+                "outbox_published_before": self.outbox_cutoff.isoformat(),
+            },
+            "tables": [
+                {
+                    "table": outcome.table,
+                    "rows": outcome.rows,
+                    "batches": outcome.batches,
+                    "trigger_bypass": outcome.trigger_bypass,
+                }
+                for outcome in self.tables
+            ],
+            "total_rows": self.total_rows,
+            "retained_tables": list(self.retained_tables),
+        }
+
+
+def _table(model: type[Any]) -> Table:
+    """Return the Core table with a type mypy can follow."""
+    return cast(Table, model.__table__)
+
+
+@dataclass(frozen=True, slots=True)
+class _TableSpec:
+    name: str
+    table: Table
+    condition: ColumnElement[bool]
+    cutoff: datetime
+    trigger: str | None = None
+
+
+class PurgeRunner:
+    """Delete rows past their retention period.
+
+    ``now`` is injectable so tests and operators can reason about an exact
+    clock. When omitted, the database clock is read once and used for the whole
+    run, so every predicate shares one clock source.
+    """
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        policy: PurgePolicy | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._policy = policy or PurgePolicy()
+        self._now = now
+
+    async def run(self, *, apply: bool) -> PurgeReport:
+        run_at = await self._resolve_now()
+        soft_cutoff = run_at - timedelta(days=self._policy.grace_days)
+        evidence_cutoff = run_at - timedelta(days=365 * self._policy.evidence_years)
+        outbox_cutoff = run_at - timedelta(days=self._policy.outbox_days)
+
+        specs = self._build_specs(
+            soft_cutoff=soft_cutoff,
+            evidence_cutoff=evidence_cutoff,
+            outbox_cutoff=outbox_cutoff,
+        )
+        run_id = uuid4()
+        outcomes: list[TableOutcome] = []
+        for spec in specs:
+            outcome = await self._purge_table(
+                spec,
+                run_id=run_id,
+                run_at=run_at,
+                apply=apply,
+            )
+            outcomes.append(outcome)
+
+        return PurgeReport(
+            purge_run_id=run_id,
+            mode="apply" if apply else "dry-run",
+            run_at=run_at,
+            grace_cutoff=soft_cutoff,
+            evidence_cutoff=evidence_cutoff,
+            outbox_cutoff=outbox_cutoff,
+            tables=tuple(outcomes),
+            total_rows=sum(outcome.rows for outcome in outcomes),
+            retained_tables=RETAINED_TABLES,
+        )
+
+    async def _resolve_now(self) -> datetime:
+        if self._now is not None:
+            return self._now
+        async with self._session_factory() as session:
+            value = await session.scalar(select(func.now()))
+        if not isinstance(value, datetime):  # pragma: no cover - PG returns now()
+            raise RuntimeError("database did not return a clock value")
+        return value
+
+    def _build_specs(
+        self,
+        *,
+        soft_cutoff: datetime,
+        evidence_cutoff: datetime,
+        outbox_cutoff: datetime,
+    ) -> tuple[_TableSpec, ...]:
+        # A lead that was already physically purged is gone; an extraction row
+        # belonging to such a lead is eligible through its parent even if the
+        # row itself was never soft-deleted. Deleting extractions first keeps
+        # the reported count equal to what is physically removed (the lead FK
+        # would otherwise cascade them silently).
+        eligible_lead_ids = select(Lead.id).where(
+            Lead.deleted_at.is_not(None),
+            Lead.deleted_at < soft_cutoff,
+        )
+        extraction_condition = or_(
+            LeadExtractionResult.deleted_at < soft_cutoff,
+            LeadExtractionResult.lead_id.in_(eligible_lead_ids),
+        )
+
+        # Deleting a contact cascades its leads. Only purge a contact when every
+        # lead still attached to it is itself beyond the grace period. The
+        # predicate is age-based (not "does a lead row exist"), so a dry run's
+        # count is identical to the apply run even though leads are deleted
+        # first.
+        blocking_lead = (
+            select(Lead.id)
+            .where(
+                Lead.contact_id == Contact.id,
+                or_(
+                    Lead.deleted_at.is_(None),
+                    Lead.deleted_at >= soft_cutoff,
+                ),
+            )
+            .exists()
+        )
+        contact_condition = (Contact.deleted_at < soft_cutoff) & ~blocking_lead
+
+        # A policy version is a parent of jurisdiction rules through a
+        # cascading foreign key. Retain a version while any of its rules is
+        # newer than the evidence cutoff, so a cascade cannot outlive the
+        # rule's own retention period.
+        newer_rule = (
+            select(CommunicationJurisdictionRule.id)
+            .where(
+                CommunicationJurisdictionRule.tenant_id == CommunicationPolicyVersion.tenant_id,
+                CommunicationJurisdictionRule.policy_version
+                == CommunicationPolicyVersion.policy_version,
+                CommunicationJurisdictionRule.created_at >= evidence_cutoff,
+            )
+            .exists()
+        )
+        policy_condition = (CommunicationPolicyVersion.created_at < evidence_cutoff) & ~newer_rule
+
+        return (
+            _TableSpec(
+                name="lead_extraction_result",
+                table=_table(LeadExtractionResult),
+                condition=extraction_condition,
+                cutoff=soft_cutoff,
+            ),
+            _TableSpec(
+                name="lead",
+                table=_table(Lead),
+                condition=Lead.deleted_at < soft_cutoff,
+                cutoff=soft_cutoff,
+            ),
+            _TableSpec(
+                name="contact",
+                table=_table(Contact),
+                condition=contact_condition,
+                cutoff=soft_cutoff,
+            ),
+            _TableSpec(
+                name="outbox_event",
+                table=_table(OutboxEvent),
+                condition=(OutboxEvent.status == OutboxStatus.PUBLISHED)
+                & (OutboxEvent.created_at < outbox_cutoff),
+                cutoff=outbox_cutoff,
+            ),
+            _TableSpec(
+                name="communication_jurisdiction_rule",
+                table=_table(CommunicationJurisdictionRule),
+                condition=CommunicationJurisdictionRule.created_at < evidence_cutoff,
+                cutoff=evidence_cutoff,
+                trigger="communication_jurisdiction_rule_append_only",
+            ),
+            _TableSpec(
+                name="communication_policy_version",
+                table=_table(CommunicationPolicyVersion),
+                condition=policy_condition,
+                cutoff=evidence_cutoff,
+                trigger="communication_policy_version_append_only",
+            ),
+            _TableSpec(
+                name="communication_permission_evidence",
+                table=_table(CommunicationPermissionEvidence),
+                condition=CommunicationPermissionEvidence.created_at < evidence_cutoff,
+                cutoff=evidence_cutoff,
+                trigger="communication_permission_evidence_append_only",
+            ),
+        )
+
+    async def _purge_table(
+        self,
+        spec: _TableSpec,
+        *,
+        run_id: UUID,
+        run_at: datetime,
+        apply: bool,
+    ) -> TableOutcome:
+        if not apply:
+            async with self._session_factory() as session:
+                count = await session.scalar(
+                    select(func.count()).select_from(spec.table).where(spec.condition)
+                )
+            return TableOutcome(
+                table=spec.name,
+                rows=int(count or 0),
+                batches=0,
+                trigger_bypass=spec.trigger is not None,
+            )
+
+        async with self._session_factory() as session, session.begin():
+            if spec.trigger is not None:
+                await session.execute(
+                    text(f'ALTER TABLE "{spec.name}" DISABLE TRIGGER "{spec.trigger}"')
+                )
+            deleted, batches = await self._delete_batches(
+                session,
+                spec,
+                run_id=run_id,
+                run_at=run_at,
+            )
+            if spec.trigger is not None:
+                await session.execute(
+                    text(f'ALTER TABLE "{spec.name}" ENABLE TRIGGER "{spec.trigger}"')
+                )
+        return TableOutcome(
+            table=spec.name,
+            rows=deleted,
+            batches=batches,
+            trigger_bypass=spec.trigger is not None,
+        )
+
+    async def _delete_batches(
+        self,
+        session: AsyncSession,
+        spec: _TableSpec,
+        *,
+        run_id: UUID,
+        run_at: datetime,
+    ) -> tuple[int, int]:
+        deleted = 0
+        batches = 0
+        while True:
+            batch_ids = (
+                select(spec.table.c.id)
+                .where(spec.condition)
+                .order_by(spec.table.c.id)
+                .limit(self._policy.batch_size)
+            )
+            result = cast(
+                CursorResult[Any],
+                await session.execute(delete(spec.table).where(spec.table.c.id.in_(batch_ids))),
+            )
+            rows = int(result.rowcount or 0)
+            if rows == 0:
+                break
+            session.add(
+                RetentionPurgeAudit(
+                    purge_run_id=run_id,
+                    table_name=spec.name,
+                    batch_index=batches,
+                    rows_deleted=rows,
+                    window_start=spec.cutoff,
+                    window_end=run_at,
+                )
+            )
+            deleted += rows
+            batches += 1
+        return deleted, batches
+
+
+async def run_purge(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    apply: bool,
+    policy: PurgePolicy | None = None,
+    now: datetime | None = None,
+) -> PurgeReport:
+    """Run the purge and return its report (no printing, no process exit)."""
+    if now is not None and now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    return await PurgeRunner(
+        session_factory,
+        policy=policy,
+        now=now,
+    ).run(apply=apply)
+
+
+def build_purge_parser() -> argparse.ArgumentParser:
+    """Argparse fragment used by the worker CLI."""
+    parser = argparse.ArgumentParser(
+        prog="clientflow-worker purge",
+        description="Physically delete rows past their OD-05 retention period.",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Count eligible rows without changing data (default).",
+    )
+    mode.add_argument(
+        "--apply",
+        action="store_true",
+        help="Delete eligible rows and write audit records.",
+    )
+    parser.add_argument("--grace-days", type=int, default=30)
+    parser.add_argument("--evidence-years", type=int, default=5)
+    parser.add_argument("--outbox-days", type=int, default=30)
+    parser.add_argument("--batch-size", type=int, default=1000)
+    return parser
+
+
+async def purge_main(args: argparse.Namespace) -> int:
+    """Execute the purge command against the configured database."""
+    settings = Settings()
+    engine = create_database_engine(settings.database_url)
+    try:
+        report = await run_purge(
+            create_session_factory(engine),
+            apply=bool(args.apply),
+            policy=PurgePolicy(
+                grace_days=args.grace_days,
+                evidence_years=args.evidence_years,
+                outbox_days=args.outbox_days,
+                batch_size=args.batch_size,
+            ),
+        )
+        print(json.dumps(report.to_dict(), indent=2))
+        return 0
+    finally:
+        await engine.dispose()

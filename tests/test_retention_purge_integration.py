@@ -557,9 +557,30 @@ async def test_trigger_bypass_is_scoped_to_the_purge_transaction(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     ids = await _seed_purgeable_and_retained(session_factory)
+
+    async def delete_retained_evidence_must_fail() -> None:
+        async with session_factory() as session:
+            with pytest.raises(IntegrityError):
+                await session.execute(
+                    delete(CommunicationPermissionEvidence).where(
+                        CommunicationPermissionEvidence.id == ids["evidence_recent"]
+                    )
+                )
+                await session.commit()
+            await session.rollback()
+
+    # Baseline: the trigger is active before the purge.
+    await delete_retained_evidence_must_fail()
+
     await run_purge(session_factory, apply=True, now=NOW)
 
-    # After the purge commits, the append-only trigger is active again.
+    # The purge disabled *this* trigger while deleting the old evidence row.
+    # If it failed to re-enable it before commit, the DELETE below would
+    # succeed and this test would fail. Asserting on a never-purged table
+    # (suppression) would be a false green: its trigger is always enabled.
+    await delete_retained_evidence_must_fail()
+
+    # The never-purged table was never touched and stays append-only.
     async with session_factory() as session:
         with pytest.raises(IntegrityError):
             await session.execute(

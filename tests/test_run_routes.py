@@ -171,6 +171,69 @@ async def test_viewer_reads_run_steps_and_attempt_history() -> None:
     assert step_body["attempts"][1]["safe_error_code"] is None
 
 
+async def test_read_models_redact_pii_but_keep_stored_values() -> None:
+    """CF-135: the read boundary masks PII; storage keeps the real value."""
+    service, repository = _service()
+    version = _version()
+    repository.versions[version.id] = version
+    run = await service.create_run(
+        TENANT_ID,
+        workflow_version_id=version.id,
+        input_summary={
+            "lead_id": "lead-1",
+            "email": "real.person@example.test",
+            "phone": "+44 7700 900123",
+            "name": "Real Person",
+        },
+    )
+    step = await service.create_step_run(
+        TENANT_ID,
+        run.id,
+        node_id="normalize",
+        node_type="Normalize",
+        input_summary={"email": "real.person@example.test"},
+    )
+    await service.begin_step_attempt(TENANT_ID, step.id)
+    await service.finish_step_attempt(
+        TENANT_ID,
+        step.id,
+        outcome=WorkflowStepRunState.SUCCEEDED,
+        output_summary={
+            "email": "real.person@example.test",
+            "phone": "+447700900123",
+        },
+    )
+    app = _build_app(service, MembershipRole.VIEWER)
+
+    async with _client(app) as client:
+        detail = await client.get(f"/api/v1/runs/{run.id}")
+        step_response = await client.get(f"/api/v1/runs/{run.id}/steps/{step.id}")
+
+    assert detail.status_code == 200
+    run_body = detail.json()
+    assert run_body["input_summary"]["email"] == "[redacted]"
+    assert run_body["input_summary"]["phone"] == "[redacted]"
+    assert run_body["input_summary"]["name"] == "[redacted]"
+    # Non-sensitive references stay readable.
+    assert run_body["input_summary"]["lead_id"] == "lead-1"
+    assert run_body["steps"][0]["input_summary"]["email"] == "[redacted]"
+
+    assert step_response.status_code == 200
+    step_body = step_response.json()
+    assert step_body["input_summary"]["email"] == "[redacted]"
+    assert step_body["output_summary"]["email"] == "[redacted]"
+    assert step_body["output_summary"]["phone"] == "[redacted]"
+
+    # The stored aggregate is untouched: redaction happens only on read.
+    stored_run = repository.runs[run.id]
+    stored_step = repository.steps[step.id]
+    assert stored_run.input_summary is not None
+    assert stored_step.output_summary is not None
+    assert stored_run.input_summary["email"] == "real.person@example.test"
+    assert stored_run.input_summary["phone"] == "+44 7700 900123"
+    assert stored_step.output_summary["email"] == "real.person@example.test"
+
+
 async def test_runs_are_tenant_scoped() -> None:
     service, repository = _service()
     run_id, step_id = await _seed(service, repository)

@@ -41,6 +41,7 @@ from backend.leads.intake.errors import (
     EventPersistenceError,
     IdempotencyKeyConflictError,
 )
+from backend.leads.intake.execution_input import load_lead_execution_input
 from backend.leads.intake.idempotency import (
     fingerprint_conflicts,
     require_event_identity,
@@ -189,6 +190,7 @@ class SqlSourceEventWriter:
                 # runnable right now is recorded and never blocks the lead.
                 await self._start_linked_workflow(
                     accepted,
+                    event=event,
                     event_id=event_id,
                     projected=projected,
                 )
@@ -218,6 +220,7 @@ class SqlSourceEventWriter:
         self,
         accepted: AcceptedSourceEvent,
         *,
+        event: LeadSourceEvent,
         event_id: UUID,
         projected: ProjectedLead | None,
     ) -> None:
@@ -255,6 +258,31 @@ class SqlSourceEventWriter:
             await self._record_run_outcome(projected, status="skipped", reason="no_active_version")
             return
 
+        # ``received_at`` is a server default, so it exists on the row only
+        # after the INSERT. Flushing here lets the trigger step carry the real
+        # event time instead of falling back to the worker's clock (CF-135).
+        await self._session.flush()
+        trigger_output = {
+            "event_id": str(event_id),
+            "source": accepted.source,
+            "received_at": event.received_at.isoformat(),
+        }
+
+        input_summary: dict[str, str] | None = None
+        if projected is not None:
+            input_summary = await load_lead_execution_input(
+                self._session,
+                tenant_id=accepted.tenant_id,
+                lead_id=projected.lead_id,
+            )
+            if input_summary is None:
+                # Missing, soft-deleted or foreign-tenant lead. Never start a
+                # run with an empty input, and keep the lead itself.
+                await self._record_run_outcome(
+                    projected, status="skipped", reason="lead_unavailable"
+                )
+                return
+
         service = WorkflowRuntimeService(repository)
         try:
             run = await service.create_run(
@@ -264,6 +292,8 @@ class SqlSourceEventWriter:
                 source_event_id=event_id,
                 correlation_id=accepted.correlation_id,
                 request_id=accepted.request_id,
+                input_summary=input_summary,
+                trigger_output=trigger_output,
                 materialise_steps=True,
                 commit=False,
             )

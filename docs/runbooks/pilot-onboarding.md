@@ -595,20 +595,30 @@ route uses it.
 
 OD-05 decided the retention periods and the deletion mechanism on 2026-12-09
 ([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)).
-Two of its three layers exist:
+All three of its layers now exist:
 
 - `lead`, `contact` and `lead_extraction_result` have a `deleted_at` column, and
   the read paths filter on it (OD-05a).
+- `python -m apps.worker.main soft-delete --dry-run | --apply` sets `deleted_at`
+  on rows past the retention window, using `created_at` as the only clock
+  (OD-05d, PR #278). An aged contact is left alone while it still has a live
+  lead inside retention, because marking it would hide that lead from the inbox.
+  Extraction rows follow their parent lead. Every batch writes a
+  `retention_soft_delete_audit` row.
 - `python -m apps.worker.main purge --dry-run | --apply` physically deletes rows
   whose `deleted_at` is older than `--grace-days` (default 30), plus evidence
   older than `--evidence-years` (default 5) and outbox rows older than
   `--outbox-days` (default 30). It writes an audit row per batch
   (OD-05b).
 
-**But nothing sets `deleted_at` yet**, so `--apply` deletes nothing in a normal
-deployment, and there is no request workflow. OD-05d is the missing producer.
-Until it lands, a subject-access or erasure request must be handled by an
-operator with database access, under counsel's direction:
+**But nothing runs either command on a schedule.** The staging Compose worker
+runs `apps.worker.main --forever`, which only materialises workflow work; both
+retention commands are operator-invoked CLIs. There is no cron, systemd timer or
+scheduled job that calls them, so on a fresh deployment retention removes
+nothing until an operator runs `soft-delete --apply` and then, at least a grace
+period later, `purge --apply`. There is also no request workflow (OD-05c), so a
+subject-access or erasure request must still be handled by an operator with
+database access, under counsel's direction:
 
 - **Export** — a full logical backup is the only supported export today. Use the
   backup script from the backup-and-restore runbook
@@ -619,13 +629,14 @@ operator with database access, under counsel's direction:
   scoped by `tenant_id`, inside a transaction, **after taking a backup**. Some
   rows are append-only audit records and reject `DELETE` at the database level;
   the purge command is the only supported way to remove them, and it should not
-  be pointed at a live tenant by hand. Prefer setting `deleted_at` and letting a
-  future OD-05d job do the rest.
+  be pointed at a live tenant by hand. Prefer setting `deleted_at` and letting
+  `soft-delete --apply` and `purge --apply` do the rest.
 
 Treat both as manual, risky operations, not as an onboarding step. The decided
-periods are what the system *will* enforce once the mechanism exists; they are
-not a promise you can make today, and the periods themselves still await counsel
-review. Do not promise a customer a deletion SLA.
+periods are what the mechanism enforces when an operator runs the two commands;
+nothing schedules them, so they are not a promise you can make today, and the
+periods themselves still await counsel review. Do not promise a customer a
+deletion SLA.
 
 ## 10. Known limitations
 
@@ -659,8 +670,8 @@ runbook.
    **Impact:** no outbound email can leave the system, and the email connection
    test cannot turn green.
 4. **There is no data export or deletion API.** Only a full `pg_dump` or manual
-   SQL is possible; the soft-delete columns and the purge command exist, but no
-   job sets `deleted_at` and there is no request workflow (OD-05c/OD-05d).
+   SQL is possible; the retention mechanism (`soft-delete` then `purge`) exists
+   but nothing schedules it, and there is no request workflow (OD-05c).
    **Impact:** privacy requests need an operator with database access; no
    self-service exists.
 5. **There is no tenant or member management API.** Provisioning, invitations

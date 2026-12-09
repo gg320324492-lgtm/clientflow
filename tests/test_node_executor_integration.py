@@ -429,6 +429,9 @@ async def test_human_review_executor_parks_the_step_for_a_person(
     version_id = await _publish(auth_session_factory, tenants, tenant, HUMAN_REVIEW_GRAPH)
     run_id, steps = await _create_run(auth_session_factory, tenant.id, version_id)
     review_id = _step_for(steps, "review").id
+    # Settlement only moves a ``running`` run; dispatch first, exactly as the
+    # scheduler does before it enqueues a step job.
+    await _dispatch(auth_session_factory, tenant.id, run_id)
 
     result = await _execute(auth_session_factory, tenant.id, review_id)
 

@@ -755,12 +755,12 @@ runbook.
    connection plus a green synthetic test as the CRM evidence; treat email and
    qualification as not enabled and do not tell a customer the workspace is
    production ready.
-2. **Only four workflow nodes execute.** An accepted webhook now projects a
+2. **Only five workflow nodes execute.** An accepted webhook now projects a
    contact, lead and `created` activity in the ingest transaction (CF-127), so
    the lead is visible in the inbox. CF-128 added the runtime executor: a run
    created with `materialise_steps=True` gets one step per graph node and
-   `workflow_step.execute` runs `Validate`, `Normalize`, `StopCondition` and
-   `WaitUntil`. `ResolveContact`, `Qualify`, `HumanReview`, `CRMUpsert` and
+   `workflow_step.execute` runs `Validate`, `Normalize`, `StopCondition`,
+   `WaitUntil` and `HumanReview`. `ResolveContact`, `Qualify`, `CRMUpsert` and
    `SendEmail` have no executor and fail permanently with
    `node_executor_not_implemented` rather than being recorded as successful.
    CF-133 makes the run follow the graph: edges are persisted as
@@ -780,6 +780,12 @@ runbook.
    skips its downstream branch. Every decision is an append-only
    `workflow_step_review` row naming the deciding membership. A parked run is
    never woken by a timer, so a pilot still needs a person to review it.
+   CF-136 gives that chain an entry point: `HumanReview` now has an executor, so
+   a graph that uses it really parks (step `needs_review`, run
+   `waiting_for_review`) instead of failing as unimplemented, the parked step
+   carries `review_task_id` (its own id) and `disposition: pending`, and the
+   decision rewrites `disposition` to `approved`/`rejected`. Parking is not an
+   error, so the step's `error_code` stays `null`.
    CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
    (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
    delivery starts that automation in the *same* transaction as the lead. The
@@ -795,9 +801,10 @@ runbook.
    skips the run with `lead_unavailable` instead of starting it with an empty
    input. The run and step read APIs redact `email`, `phone` and `name` in
    their summaries; the stored value stays exact. **Impact:** a bound endpoint
-   now starts a run that can actually pass `Validate` and anchor `WaitUntil` to
-   the event time, but a run still stops at the first node without an executor,
-   so qualification and delivery remain unimplemented.
+   now starts a run that can pass `Validate`, anchor `WaitUntil` to the event
+   time and stop for a person at `HumanReview`, but a run still stops at the
+   first node without an executor, so qualification and delivery remain
+   unimplemented.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

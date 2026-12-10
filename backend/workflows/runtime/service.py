@@ -199,27 +199,39 @@ def _normalize_node_value(value: str, field: str, pattern: re.Pattern[str]) -> s
     return value
 
 
-def _candidate_contact_ids(summary: dict[str, Any] | None) -> set[UUID]:
+def candidate_contact_ids(summary: dict[str, Any] | None) -> tuple[UUID, ...]:
     """Parse the flat candidate list a parked step stored (CF-142).
 
     ``summarise_output`` joins a list into one comma-separated string, so this
-    reverses that. A missing or unparseable value yields no candidates, which
-    means ``continue`` may not assign a contact.
+    reverses that. The stored order is preserved and duplicates are dropped so a
+    read-only caller (the candidates endpoint, CF-143) renders the same order a
+    human would have seen when the step parked. A missing or unparseable value
+    yields no candidates, which means ``continue`` may not assign a contact.
     """
     raw = (summary or {}).get("candidate_contact_ids")
     if not isinstance(raw, str) or not raw:
-        return set()
-    candidates: set[UUID] = set()
+        return ()
+    ordered: list[UUID] = []
+    seen: set[UUID] = set()
     for token in raw.split(","):
         token = token.strip()
         if not token:
             continue
         try:
-            candidates.add(UUID(token))
+            candidate = UUID(token)
         except ValueError:
             # An unparseable stored value must never authorise an assignment.
             continue
-    return candidates
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        ordered.append(candidate)
+    return tuple(ordered)
+
+
+def _candidate_contact_ids(summary: dict[str, Any] | None) -> set[UUID]:
+    """Return the stored candidates as a set for the resolve guard (CF-142)."""
+    return set(candidate_contact_ids(summary))
 
 
 def _normalize_summary(value: Any, field: str) -> dict[str, Any] | None:

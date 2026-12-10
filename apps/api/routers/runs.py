@@ -10,6 +10,12 @@ timestamps. They never contain raw payloads, credentials or provider data.
 Execution input and output summaries carry the contact's real email, phone and
 name for the runtime's use, so this read boundary redacts them last (CF-135):
 the stored value stays exact, the API response never echoes PII.
+
+The candidates route (CF-143) is the one exception to ``workflow:read``: it
+returns the safe identity (display name, company) of the contacts a parked
+``ResolveContact`` step surfaced, so an operator can resolve the ambiguity. It
+requires ``review:resolve`` because it is the read half of that decision, and
+it never exposes email or phone.
 """
 
 from __future__ import annotations
@@ -27,7 +33,9 @@ from apps.api.dependencies import get_db_session, require_permission
 from apps.api.problems import problem_response
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
+from backend.leads.contacts.summaries import SqlContactSummaryRepository
 from backend.workflows.observability.redaction import redact_mapping
+from backend.workflows.runtime.candidates import StepCandidateService
 from backend.workflows.runtime.errors import WorkflowRuntimeError, WorkflowStepRunNotFoundError
 from backend.workflows.runtime.models import (
     WorkflowRun,
@@ -43,6 +51,9 @@ from backend.workflows.runtime.service import WorkflowRuntimeService
 router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
 
 require_workflow_read = require_permission(Permission.WORKFLOW_READ)
+# CF-143: the candidate list is the read half of a review decision, so it
+# shares the write-side permission rather than broadening `lead:read`.
+require_review_resolve = require_permission(Permission.REVIEW_RESOLVE)
 
 
 def get_workflow_runtime_service(
@@ -50,6 +61,16 @@ def get_workflow_runtime_service(
 ) -> WorkflowRuntimeService:
     """Build the runtime read service against the request transaction."""
     return WorkflowRuntimeService(SqlWorkflowRuntimeRepository(db))
+
+
+def get_step_candidate_service(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> StepCandidateService:
+    """Build the candidate read service against the request transaction."""
+    return StepCandidateService(
+        WorkflowRuntimeService(SqlWorkflowRuntimeRepository(db)),
+        SqlContactSummaryRepository(db),
+    )
 
 
 async def runtime_problem_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -101,6 +122,27 @@ class WorkflowStepRunDetail(WorkflowStepRunSummary):
     """Step detail adds its append-only attempt history."""
 
     attempts: list[WorkflowStepAttemptSummary]
+
+
+class StepCandidateContact(BaseModel):
+    """One contact an ambiguous ``ResolveContact`` step can resolve to."""
+
+    id: UUID
+    display_name: str
+    company: str | None = None
+
+
+class StepContactCandidates(BaseModel):
+    """Safe candidate identities plus how much of the stored list is shown.
+
+    ``candidate_count`` is the true number of matches the step saw; the
+    ``candidates`` list may be shorter when the step stored only its first
+    ``N`` candidates (``candidates_truncated``).
+    """
+
+    candidates: list[StepCandidateContact]
+    candidate_count: int
+    candidates_truncated: bool
 
 
 class WorkflowRunSummary(BaseModel):
@@ -238,4 +280,37 @@ async def get_step_run(
     return WorkflowStepRunDetail(
         **_step_summary(step).model_dump(),
         attempts=[_attempt_summary(attempt) for attempt in attempts],
+    )
+
+
+@router.get(
+    "/{run_id}/steps/{step_run_id}/candidates",
+    response_model=StepContactCandidates,
+    summary="Read the contact candidates of a parked ResolveContact step",
+)
+async def get_step_candidates(
+    run_id: UUID,
+    step_run_id: UUID,
+    authz: Annotated[AuthorizationService, Depends(require_review_resolve)],
+    service: Annotated[StepCandidateService, Depends(get_step_candidate_service)],
+) -> StepContactCandidates:
+    """Return the safe identities of the contacts this step parked on.
+
+    Only ids the step itself stored are looked up; the endpoint accepts no id
+    list and never returns email or phone. A step with no candidates returns an
+    empty list, so a non-candidate step is distinguishable from a missing one
+    (404) without inventing data.
+    """
+    page = await service.list_candidates(authz.context.tenant_id, run_id, step_run_id)
+    return StepContactCandidates(
+        candidates=[
+            StepCandidateContact(
+                id=candidate.id,
+                display_name=candidate.display_name,
+                company=candidate.company,
+            )
+            for candidate in page.candidates
+        ],
+        candidate_count=page.candidate_count,
+        candidates_truncated=page.candidates_truncated,
     )

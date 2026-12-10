@@ -4,11 +4,12 @@ import {
   ApiError,
   type ApiClient,
   type StepActivity,
+  type StepContactCandidates,
   type StepReviewDecision,
   type StepReviewDecisionResponse,
 } from "@clientflow/api-client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
 import { stepStateLabel } from "@/lib/activity";
@@ -32,6 +33,22 @@ export function validateStepReviewReason(reason: string): string | null {
     return `复核理由不能超过 ${STEP_REVIEW_REASON_MAX_LENGTH} 个字符。`;
   }
   return null;
+}
+
+/**
+ * 该步骤是否是停在复核的 `ResolveContact` 模糊匹配（CF-143）。
+ *
+ * 只有被 park 的步骤才会出现在本面板，因此节点类型为 `ResolveContact`
+ * 就代表需要操作者在候选里挑一个；`ambiguous === false` 的输出不会停在
+ * `needs_review`，这里再判一次是为了让语义显式、不依赖后端状态机。
+ */
+export function isContactResolutionStep(step: StepActivity): boolean {
+  return step.node_type === "ResolveContact" && step.output_summary?.ambiguous !== false;
+}
+
+/** 候选 id 的可读后缀；姓名可能重名，id 后 8 位让两个候选可区分。 */
+export function shortCandidateId(id: string): string {
+  return id.length > 8 ? id.slice(-8) : id;
 }
 
 export interface StepReviewPanelProps {
@@ -152,6 +169,56 @@ function StepReviewForm({
   const [submitting, setSubmitting] = useState<StepReviewDecision | null>(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
+  // CF-143：模糊的 ResolveContact 复核步骤需要在候选联系人里选一个。
+  const contactResolution = isContactResolutionStep(step);
+  const [candidates, setCandidates] = useState<StepContactCandidates | null>(null);
+  const [candidateStatus, setCandidateStatus] = useState<"idle" | "loading" | "loaded" | "error">(
+    contactResolution && canResolve ? "loading" : "idle",
+  );
+  const [candidateError, setCandidateError] = useState<unknown>(null);
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+
+  // 候选在挂载后加载；先 ``await`` 再改状态，避免 effect 体内同步 setState
+  // （React 的 set-state-in-effect 规则）。
+  useEffect(() => {
+    if (!contactResolution || !canResolve) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await client.getStepContactCandidates(runId, step.id);
+        if (cancelled) {
+          return;
+        }
+        setCandidates(result);
+        setCandidateStatus("loaded");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setCandidateError(error);
+        setCandidateStatus("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, contactResolution, canResolve, runId, step.id]);
+
+  async function retryCandidates() {
+    setCandidateStatus("loading");
+    setCandidateError(null);
+    try {
+      const result = await client.getStepContactCandidates(runId, step.id);
+      setCandidates(result);
+      setCandidateStatus("loaded");
+    } catch (error) {
+      setCandidateError(error);
+      setCandidateStatus("error");
+    }
+  }
+
   const fieldId = `step-review-${step.id}`;
 
   async function submit(decision: StepReviewDecision) {
@@ -174,6 +241,11 @@ function StepReviewForm({
         step_run_id: step.id,
         decision,
         reason: reason.trim(),
+        // 只有「继续」会把选中联系人作为解析结果；结束分支不携带该 id，
+        // 后端也只允许 continue 使用它（CF-142）。
+        ...(decision === "continue" && contactResolution && selectedContactId
+          ? { resolved_contact_id: selectedContactId }
+          : {}),
       });
       onResolved(result);
     } catch (error) {
@@ -237,6 +309,10 @@ function StepReviewForm({
 
   const busy = submitting !== null;
   const disabled = !canResolve || busy || refreshing;
+  // 模糊联系人复核必须先选中一位候选才能「继续」；候选仍在加载或加载失败
+  // 时也不允许继续，否则会把一个未解析的模糊匹配原样带到下游。
+  const continueDisabled =
+    disabled || (contactResolution && (candidateStatus !== "loaded" || !selectedContactId));
 
   return (
     <form
@@ -245,6 +321,68 @@ function StepReviewForm({
       onSubmit={(event) => event.preventDefault()}
       noValidate
     >
+      {contactResolution ? (
+        <fieldset className="run-review-candidates">
+          <legend>候选联系人（必须选择一位）</legend>
+          {candidateStatus === "loading" ? (
+            <p className="run-review-candidates-status" role="status">
+              正在加载候选联系人…
+            </p>
+          ) : null}
+          {candidateStatus === "error" ? (
+            <div className="api-error api-error-unknown" role="alert">
+              <strong>{presentApiError(candidateError).title}</strong>
+              <p>{presentApiError(candidateError).message}</p>
+              <button type="button" onClick={retryCandidates}>
+                重新加载候选联系人
+              </button>
+            </div>
+          ) : null}
+          {candidateStatus === "loaded" && candidates ? (
+            <>
+              {candidates.candidates_truncated ? (
+                <p className="run-review-candidates-truncated" role="note">
+                  仅显示前 {candidates.candidates.length} 个候选，共 {candidates.candidate_count}{" "}
+                  个。
+                </p>
+              ) : null}
+              {candidates.candidates.length === 0 ? (
+                <p className="run-review-candidates-empty" role="note">
+                  该步骤没有可用的候选联系人，无法选择。
+                </p>
+              ) : (
+                <ul className="run-review-candidates-list">
+                  {candidates.candidates.map((candidate) => (
+                    <li key={candidate.id}>
+                      <label className="run-review-candidate">
+                        <input
+                          type="radio"
+                          name={`${fieldId}-candidate`}
+                          value={candidate.id}
+                          checked={selectedContactId === candidate.id}
+                          onChange={() => setSelectedContactId(candidate.id)}
+                          disabled={busy || !canResolve}
+                        />
+                        <span className="run-review-candidate-name">{candidate.display_name}</span>
+                        {candidate.company ? (
+                          <span className="run-review-candidate-company">{candidate.company}</span>
+                        ) : null}
+                        <code className="run-review-candidate-id">
+                          …{shortCandidateId(candidate.id)}
+                        </code>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {selectedContactId === null && candidates.candidates.length > 0 ? (
+                <p className="run-review-candidates-hint">请选择一个联系人后再点「继续」。</p>
+              ) : null}
+            </>
+          ) : null}
+        </fieldset>
+      ) : null}
+
       <label className="filter-field" htmlFor={`${fieldId}-reason`}>
         复核理由（必填，1–{STEP_REVIEW_REASON_MAX_LENGTH} 字符）
         <textarea
@@ -274,7 +412,7 @@ function StepReviewForm({
           type="button"
           className="button-primary"
           onClick={() => void submit("continue")}
-          disabled={disabled}
+          disabled={continueDisabled}
           aria-describedby={!canResolve ? deniedId : undefined}
         >
           {submitting === "continue" ? "正在提交…" : "继续"}

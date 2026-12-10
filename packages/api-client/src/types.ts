@@ -516,6 +516,27 @@ export interface StepReviewDecisionRequest {
   decision: StepReviewDecision;
   /** 必填，去空白后 1–2000 字符（与后端一致）。 */
   reason: string;
+  /**
+   * 仅 ``continue`` 可用：把运行解析到该联系人（CF-142）。
+   *
+   * 必须是该步骤 ``output_summary.candidate_contact_ids`` 中的 id；后端会
+   * 拒绝候选集合之外的 id，包括其他租户的联系人。
+   */
+  resolved_contact_id?: string | null;
+}
+
+/** ``GET /api/v1/runs/{run_id}/steps/{step_run_id}/candidates`` 的候选联系人。 */
+export interface StepContactCandidate {
+  id: string;
+  display_name: string;
+  company: string | null;
+}
+
+/** 候选联系人响应：``candidate_count`` 是真实匹配数，可能大于列表长度。 */
+export interface StepContactCandidates {
+  candidates: StepContactCandidate[];
+  candidate_count: number;
+  candidates_truncated: boolean;
 }
 
 /** ``POST /api/v1/runs/{run_id}/review`` 的响应体。 */

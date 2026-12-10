@@ -10,10 +10,10 @@ run/step state-machine skeleton:
   (CF-128) and closes the attempt with the real result;
 * ``workflow.step.wait_until`` wakes a due ``waiting`` step to ``running``.
 
-Only the four side-effect-free node executors exist (``Validate``,
-``Normalize``, ``StopCondition``, ``WaitUntil``). A step whose node has no
-executor fails permanently with ``node_executor_not_implemented``; it is never
-recorded as a success.
+Five side-effect-free node executors exist (``Validate``, ``Normalize``,
+``StopCondition``, ``WaitUntil``, ``HumanReview``) plus ``ResolveContact``,
+which only reads contacts. A step whose node has no executor fails permanently
+with ``node_executor_not_implemented``; it is never recorded as a success.
 
 No handler calls a provider, sends email, invokes AI or performs any external
 side effect. A provider operation that timed out stays ``outcome_unknown`` in
@@ -195,7 +195,10 @@ class WorkflowStepExecuteHandler:
         executors: ExecutorRegistry | None = None,
     ) -> None:
         self._session_factory = session_factory
-        self._executors = executors or build_default_registry()
+        # ResolveContact reads the database; every other default executor is a
+        # pure function. The registry gets the factory rather than the context
+        # so the shared executor contract keeps carrying no session.
+        self._executors = executors or build_default_registry(session_factory=session_factory)
 
     async def handle(self, work: ClaimedWork) -> HandlerResult:
         step_id = work.aggregate_id

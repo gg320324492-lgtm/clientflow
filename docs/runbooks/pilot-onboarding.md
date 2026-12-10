@@ -578,12 +578,14 @@ contact, lead and `created` activity — so the lead must be in
 
 If the lead is still absent after those checks, capture the `event_id`, the
 response status and the `lead_id` (when present) and escalate. The runtime
-does have node executors now — `Validate`, `Normalize`, `StopCondition`,
-`WaitUntil` and `HumanReview` — so a published workflow follows those nodes
-automatically. Qualification and the remaining node types (`ResolveContact`,
-`Qualify`, `CRMUpsert`, `SendEmail`) have no executor yet and fail permanently
-with `node_executor_not_implemented` instead of being skipped; see §8.7 when a
-run looks stuck.
+does have six node executors now — `Validate`, `Normalize`, `StopCondition`,
+`WaitUntil`, `HumanReview` and `ResolveContact` — so a published workflow
+follows those nodes automatically. `ResolveContact` matches the run to a single
+contact by email/phone; when two contacts share the identifier it parks the run
+in `waiting_for_review` instead of silently choosing one. The remaining node
+types (`Qualify`, `CRMUpsert`, `SendEmail`) have no executor yet and fail
+permanently with `node_executor_not_implemented` instead of being skipped; see
+§8.7 when a run looks stuck.
 
 ### 8.3 "The review queue is empty"
 
@@ -778,14 +780,16 @@ runbook.
    connection plus a green synthetic test as the CRM evidence; treat email and
    qualification as not enabled and do not tell a customer the workspace is
    production ready.
-2. **Only five workflow nodes execute.** An accepted webhook now projects a
+2. **Only six workflow nodes execute.** An accepted webhook now projects a
    contact, lead and `created` activity in the ingest transaction (CF-127), so
    the lead is visible in the inbox. CF-128 added the runtime executor: a run
    created with `materialise_steps=True` gets one step per graph node and
    `workflow_step.execute` runs `Validate`, `Normalize`, `StopCondition`,
-   `WaitUntil` and `HumanReview`. `ResolveContact`, `Qualify`, `CRMUpsert` and
-   `SendEmail` have no executor and fail permanently with
-   `node_executor_not_implemented` rather than being recorded as successful.
+   `WaitUntil`, `HumanReview` and `ResolveContact`. `ResolveContact` (CF-141)
+   reads `contact`/`contact_identifier` and parks an ambiguous match for
+   review; `Qualify`, `CRMUpsert` and `SendEmail` still have no executor and
+   fail permanently with `node_executor_not_implemented` rather than being
+   recorded as successful.
    CF-133 makes the run follow the graph: edges are persisted as
    `workflow_step_dependency`, a `pending` step is enqueued only while its run
    is `running` and every predecessor has reached `succeeded`/`skipped`, a

@@ -2,10 +2,11 @@
 
 **Status:** complete for the four gaps that CF-102 §6 identified. One class
 cannot be tested yet on purpose: the implemented node executors (`Validate`,
-`Normalize`, `StopCondition`, `WaitUntil`, `HumanReview`) never call a
-provider, and the provider-calling nodes (`ResolveContact`, `Qualify`,
-`CRMUpsert`, `SendEmail`) have no executor, so a node cannot be killed *inside
-a provider call*. This document states that boundary instead of faking it.
+`Normalize`, `StopCondition`, `WaitUntil`, `HumanReview`, `ResolveContact`)
+never call a provider — `ResolveContact` only reads `contact`/`contact_identifier`
+— and the provider-calling nodes (`Qualify`, `CRMUpsert`, `SendEmail`) have no
+executor, so a node cannot be killed *inside a provider call*. This document
+states that boundary instead of faking it.
 
 - **Card:** CF-125 (follows the CF-102 no-go, known issue K-3)
 - **Marker:** every test below carries `@pytest.mark.reliability`; the ones that

@@ -499,6 +499,34 @@ export interface RetryPreviewRequest {
   step_run_id?: string;
 }
 
+/* ---------------------------------------------------------------------------
+ * 工作流步骤的人工复核（CF-137）
+ *
+ * 与线索路由覆盖（`/reviews`）是两套不同的东西：这里处理的是停在
+ * ``needs_review`` 的工作流步骤，接口为 ``POST /api/v1/runs/{run_id}/review``。
+ * 字段名与后端 ``ReviewDecisionRequest`` / ``ReviewDecisionResponse`` 一致。
+ * ------------------------------------------------------------------------- */
+
+/** 人工复核的两种结论，与后端 ``WorkflowStepReviewDecision`` 对齐。 */
+export type StepReviewDecision = "continue" | "terminate";
+
+/** ``POST /api/v1/runs/{run_id}/review`` 的请求体。 */
+export interface StepReviewDecisionRequest {
+  step_run_id: string;
+  decision: StepReviewDecision;
+  /** 必填，去空白后 1–2000 字符（与后端一致）。 */
+  reason: string;
+}
+
+/** ``POST /api/v1/runs/{run_id}/review`` 的响应体。 */
+export interface StepReviewDecisionResponse {
+  run_id: string;
+  step_run_id: string;
+  step_state: WorkflowStepRunState;
+  run_state: WorkflowRunState;
+  decided_at: string;
+}
+
 /** ``GET /api/v1/overview/summary`` 中单个资格状态的计数（CF-071）。 */
 export interface QualificationCount {
   state: QualificationState;

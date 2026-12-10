@@ -563,15 +563,26 @@ def build_onboarding_status(
     endpoints: Sequence[WebhookEndpoint],
     *,
     crm_configured: bool = False,
-    qualification_configured: bool = False,
+    qualification_workflow_configured: bool = False,
+    qualification_extraction_configured: bool = False,
     email_delivery_configured: bool = False,
 ) -> OnboardingStatus:
     """Derive onboarding readiness from endpoint rows and configuration flags.
 
-    M2 does not implement CRM, AI qualification or email delivery, so callers
-    pass ``False`` and the workspace is reported as ``review_only`` with
-    ``follow_up_disabled``. The flags exist so later cards can flip a check
-    without changing the response shape.
+    The qualification check is reported as ready only when the capability can
+    actually run end to end, which needs two independent facts:
+
+    * an active published workflow contains a ``Qualify`` node (the runtime
+      chain is configured), and
+    * something in production writes ``lead_extraction_result`` (the input the
+      node reads).
+
+    Today the first can be true and the second cannot: ``Qualify`` has an
+    executor (CF-145) but no production caller produces extractions, so a
+    configured workflow still fails every lead with
+    ``node_qualify_extraction_missing``.  Reporting readiness from the workflow
+    alone would tell an operator qualification works when no lead can be
+    qualified.  The blockers therefore distinguish the two gaps.
     """
     active = [e for e in endpoints if e.status is WebhookEndpointStatus.ACTIVE]
     readiness = [endpoint_readiness(e) for e in active]
@@ -585,6 +596,13 @@ def build_onboarding_status(
         for result in readiness:
             intake_blockers.extend(result.blockers)
 
+    if qualification_workflow_configured and qualification_extraction_configured:
+        qualification_blockers: tuple[str, ...] = ()
+    elif qualification_workflow_configured:
+        qualification_blockers = ("qualification_extraction_source_missing",)
+    else:
+        qualification_blockers = ("qualification_not_configured",)
+
     checks: dict[str, ReadinessCheck] = {
         "crm": ReadinessCheck(
             state="ready" if crm_configured else "blocked",
@@ -595,8 +613,8 @@ def build_onboarding_status(
             blockers=tuple(dict.fromkeys(intake_blockers)),
         ),
         "qualification": ReadinessCheck(
-            state="ready" if qualification_configured else "blocked",
-            blockers=(() if qualification_configured else ("qualification_not_configured",)),
+            state="ready" if not qualification_blockers else "blocked",
+            blockers=qualification_blockers,
         ),
         "follow_up": ReadinessCheck(
             state="ready" if email_delivery_configured else "blocked",

@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import backend.leads.contacts.models  # noqa: F401  (registers contact tables)
@@ -32,7 +33,7 @@ import backend.leads.qualification.models  # noqa: F401  (registers extraction)
 import backend.workflows.runtime.jobs  # noqa: F401  (registers durable_job)
 import backend.workflows.runtime.models  # noqa: F401  (registers runtime tables)
 from backend.leads.contacts.models import Contact
-from backend.leads.domain.models import Lead
+from backend.leads.domain.models import Lead, QualificationState
 from backend.leads.qualification.mock import synthetic_extraction_payload
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.policy import QUALIFICATION_POLICY_V1
@@ -43,6 +44,7 @@ from backend.workflows.runtime.executor import (
     NODE_QUALIFY_EXTRACTION_MISSING,
     NODE_QUALIFY_INPUT_INVALID,
     NODE_QUALIFY_POLICY_UNKNOWN,
+    QualifyExecutor,
 )
 from backend.workflows.runtime.jobs import DurableJobType
 from backend.workflows.runtime.leasing import ClaimedWork, WorkSource
@@ -225,6 +227,16 @@ async def _step_after(
         )
 
 
+async def _lead_state(
+    session_factory: async_sessionmaker[AsyncSession],
+    lead_id: UUID,
+) -> QualificationState:
+    async with session_factory() as session:
+        state = await session.scalar(select(Lead.qualification_state).where(Lead.id == lead_id))
+    assert state is not None
+    return state
+
+
 async def _run_qualify(
     session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,
@@ -261,6 +273,7 @@ async def test_qualified_extraction_succeeds_and_records_the_verdict(
     assert summary["policy_version"] == QUALIFICATION_POLICY_V1
     assert summary["deciding_rule_id"] == "qualified_demo_or_pricing_request"
     assert summary["extraction_version"] == 1
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
 
 
 async def test_negative_intent_is_not_qualified(
@@ -283,6 +296,9 @@ async def test_negative_intent_is_not_qualified(
     assert summary["outcome"] == "not_qualified"
     assert summary["qualified"] is False
     assert summary["deciding_rule_id"] == "not_qualified_negative_intent"
+    # The policy's vocabulary is not the lead's: ``not_qualified`` must land as
+    # the lead's ``unqualified``.
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.UNQUALIFIED
 
 
 async def test_low_confidence_parks_the_step_and_is_not_qualified(
@@ -310,6 +326,9 @@ async def test_low_confidence_parks_the_step_and_is_not_qualified(
     assert summary["outcome"] == "needs_review"
     assert summary["qualified"] is False
     assert summary["deciding_rule_id"] == "review_low_overall_confidence"
+    # Operators find the lead through the review queue, so the lead row must
+    # carry the park rather than remaining ``not_started``.
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NEEDS_REVIEW
 
 
 async def test_the_newest_live_extraction_wins(
@@ -382,11 +401,15 @@ async def test_a_missing_lead_reference_fails_permanently(
     tenants: TenantDataFactory,
     tenant,
 ) -> None:
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+
     result, step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=None)
 
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_INPUT_INVALID
+    # No verdict was reached, so no state may be projected.
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
 
 
 async def test_no_extraction_fails_permanently(
@@ -401,6 +424,8 @@ async def test_no_extraction_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_EXTRACTION_MISSING
+    # "No extraction" is missing information, not a negative verdict.
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
 
 
 async def test_an_unregistered_policy_fails_permanently(
@@ -427,6 +452,7 @@ async def test_an_unregistered_policy_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_POLICY_UNKNOWN
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
 
 
 async def test_a_corrupt_stored_extraction_fails_permanently(
@@ -448,3 +474,45 @@ async def test_a_corrupt_stored_extraction_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_EXTRACTION_INVALID
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
+
+
+async def test_repeated_qualification_is_idempotent(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """Re-running the same verdict converges on the same lead state."""
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    first, _ = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    second, _ = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    assert first.outcome is HandlerOutcome.SUCCEEDED
+    assert second.outcome is HandlerOutcome.SUCCEEDED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
+
+
+async def test_projection_cannot_write_another_tenants_lead(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """The write predicate is tenant-scoped, not just the read.
+
+    The read already ignores another tenant's extraction. This exercises the
+    write directly: mixing a tenant with another workspace's lead id must update
+    zero rows instead of reaching that lead.
+    """
+    other = await tenants.create_tenant()
+    other_lead = await _seed_lead(auth_session_factory, tenant_id=other.id)
+
+    executor = QualifyExecutor(auth_session_factory)
+    await executor._project_qualification_state(
+        tenant.id,
+        other_lead,
+        QualificationState.QUALIFIED,
+    )
+
+    assert await _lead_state(auth_session_factory, other_lead) is QualificationState.NOT_STARTED

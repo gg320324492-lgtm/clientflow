@@ -587,21 +587,30 @@ parks the run in `waiting_for_review` instead of silently choosing one.
 deterministic policy named by the node's `rules_ref`; it calls no model, so a
 verdict is reproducible from the stored row. A `needs_review` verdict parks the
 run the same way, and an unregistered `rules_ref` fails the step permanently
-rather than quietly using the default policy. `QualifyConfig` is strict
-(`extra="forbid"`) and the worker re-validates a node's config on every
-execution, so a graph that still carries the removed `min_score` field fails
-with `node_config_invalid` rather than being silently ignored — edit the draft
-and republish, since a published version is immutable. No graph in the database
-carries that field today. The remaining node types
+rather than quietly using the default policy. A verdict is also projected onto
+`lead.qualification_state` (CF-146) so the inbox badges, filters and overview
+distribution reflect it: `qualified` → `qualified`, `not_qualified` →
+`unqualified`, `needs_review` → `needs_review`. A permanent failure writes no
+lead state — "we could not decide" is not "we decided the lead is unqualified".
+`QualifyConfig` is strict (`extra="forbid"`) and the worker re-validates a
+node's config on every execution, so a graph that still carries the removed
+`min_score` field fails with `node_config_invalid` rather than being silently
+ignored — edit the draft and republish, since a published version is immutable.
+No graph in the database carries that field today. The remaining node types
 (`CRMUpsert`, `SendEmail`) have no executor yet and fail permanently with
 `node_executor_not_implemented` instead of being skipped; see §8.7 when a run
 looks stuck.
 
 ### 8.3 "The review queue is empty"
 
-Also expected. `GET /api/v1/reviews/queue` is populated only when qualification
-routing runs. The runtime does not run qualification. Confirm the session has
-`review:read`; otherwise the emptiness is not meaningful (`403`).
+Also expected in this build. `GET /api/v1/reviews/queue` is populated only when
+a `Qualify` or `ResolveContact` step parks a `needs_review` verdict. The runtime
+does execute `Qualify`, and CF-146 projects a parked verdict onto
+`lead.qualification_state = needs_review` so the review queue can find it. But no
+production path writes `lead_extraction_result` yet, so a live workspace's
+`Qualify` step fails with `node_qualify_extraction_missing` instead of reaching a
+verdict; nothing parks. Confirm the session has `review:read`; otherwise the
+emptiness is not meaningful (`403`).
 
 ### 8.4 "A send was rejected"
 
@@ -780,26 +789,33 @@ runbook.
    `GET /api/v1/onboarding/status` derives `crm_configured` from the stored
    GoHighLevel connections, so an active connection reports
    `checks.crm.state: "ready"`. The `qualification` and `follow_up` checks
-   cannot become ready: `qualification` has no configuration source (OD-16's
-   *path* is decided, but no provider is deployed, so there is nothing to
-   probe), and `follow_up` is derived from `send_readiness`, which fails closed
-   because the default sender verifier rejects with `verification_disabled`.
-   Consequently
+   cannot become ready in this build. `qualification` is no longer hard-coded:
+   CF-146 derives it from an active published workflow containing a `Qualify`
+   node, and that half can be ready. The check also requires a production source
+   for the `lead_extraction_result` rows `Qualify` reads, and none exists yet
+   (`LeadExtractionService` has no production caller). A workspace with a
+   Qualify workflow therefore reports
+   `qualification_extraction_source_missing`; without one it reports
+   `qualification_not_configured`. The earlier "OD-16 provider undecided" reason
+   is obsolete — `Qualify` calls no model. `follow_up` is derived from
+   `send_readiness`, which fails closed because the default sender verifier
+   rejects with `verification_disabled`. Consequently
    `production_ready` is always `false`, `mode` is always `review_only` and
    `follow_up_mode` is always `follow_up_disabled`. **Impact:** use the CRM
    connection plus a green synthetic test as the CRM evidence; treat email and
    qualification as not enabled and do not tell a customer the workspace is
    production ready.
-2. **Only six workflow nodes execute.** An accepted webhook now projects a
+2. **Only seven workflow nodes execute.** An accepted webhook now projects a
    contact, lead and `created` activity in the ingest transaction (CF-127), so
    the lead is visible in the inbox. CF-128 added the runtime executor: a run
    created with `materialise_steps=True` gets one step per graph node and
    `workflow_step.execute` runs `Validate`, `Normalize`, `StopCondition`,
-   `WaitUntil`, `HumanReview` and `ResolveContact`. `ResolveContact` (CF-141)
-   reads `contact`/`contact_identifier` and parks an ambiguous match for
-   review; `Qualify`, `CRMUpsert` and `SendEmail` still have no executor and
-   fail permanently with `node_executor_not_implemented` rather than being
-   recorded as successful.
+   `WaitUntil`, `HumanReview`, `ResolveContact` and `Qualify`. `ResolveContact`
+   (CF-141) reads `contact`/`contact_identifier` and parks an ambiguous match
+   for review. `Qualify` (CF-145/CF-146) reads the newest live extraction, runs
+   the stored policy and projects the verdict onto `lead.qualification_state`.
+   `CRMUpsert` and `SendEmail` still have no executor and fail permanently with
+   `node_executor_not_implemented` rather than being recorded as successful.
    CF-133 makes the run follow the graph: edges are persisted as
    `workflow_step_dependency`, a `pending` step is enqueued only while its run
    is `running` and every predecessor has reached `succeeded`/`skipped`, a

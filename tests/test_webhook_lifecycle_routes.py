@@ -25,6 +25,7 @@ from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
 from apps.api.routers.email_connections import get_email_connection_service
 from apps.api.routers.highlevel_connections import get_highlevel_connection_service
+from apps.api.routers.onboarding import get_qualification_readiness_probe
 from apps.api.routers.webhook_endpoints import get_webhook_lifecycle_service
 from apps.api.settings import Settings
 from backend.identity.authorization.service import AuthorizationService
@@ -68,6 +69,9 @@ from backend.leads.intake.models import (
     WebhookEndpointStatus,
     WebhookIdempotencyMode,
 )
+from backend.leads.qualification.policy import QUALIFICATION_POLICY_V1
+from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
+from backend.workflows.definitions.service import WorkflowDefinitionService
 from tests.fixtures.tenants import (
     SyntheticMembership,
     SyntheticTenant,
@@ -212,6 +216,11 @@ class FakeEmailConnections:
         return [item for item in self.senders if item.tenant_id == tenant_id]
 
 
+class _NoQualifyWorkflow:
+    async def has_active_qualify_workflow(self, tenant_id: UUID) -> bool:
+        return False
+
+
 def _build_app(
     *,
     role: MembershipRole = MembershipRole.OWNER,
@@ -225,6 +234,7 @@ def _build_app(
     app.dependency_overrides[get_webhook_lifecycle_service] = lambda: service
     app.dependency_overrides[get_highlevel_connection_service] = lambda: FakeHighLevelConnections()
     app.dependency_overrides[get_email_connection_service] = lambda: FakeEmailConnections()
+    app.dependency_overrides[get_qualification_readiness_probe] = _NoQualifyWorkflow
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(context)
     return app, service
 
@@ -639,9 +649,92 @@ async def test_onboarding_follow_up_ready_when_readiness_gate_passes(
     # The route must reach the same verified readiness the service reports.
     assert body["checks"]["follow_up"] == {"state": "ready", "blockers": []}
     assert "email_delivery_not_configured" not in body["blockers"]
-    # Qualification still has no configuration source (OD-16 is open).
+    # No active workflow contains a Qualify node, so the runtime chain itself is
+    # not configured.
     assert body["checks"]["qualification"] == {
         "state": "blocked",
         "blockers": ["qualification_not_configured"],
     }
     assert body["production_ready"] is False
+
+
+def _qualify_graph() -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "nodes": [
+            {"id": "trigger", "type": "InboundWebhookTrigger", "version": 1},
+            {
+                "id": "qualify",
+                "type": "Qualify",
+                "version": 1,
+                "config": {"rules_ref": QUALIFICATION_POLICY_V1},
+            },
+        ],
+        "edges": [{"from": "trigger", "to": "qualify"}],
+    }
+
+
+async def _publish_qualify_workflow(
+    session: AsyncSession,
+    tenant,
+    membership,
+) -> None:
+    service = WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
+    definition, draft = await service.create_workflow(
+        tenant.id,
+        actor_membership_id=membership.id,
+        key=f"cf146-{uuid4().hex[:10]}",
+        name="CF-146 readiness probe",
+        graph=_qualify_graph(),
+    )
+    await service.publish(
+        tenant.id,
+        definition.id,
+        draft.id,
+        actor_membership_id=membership.id,
+    )
+
+
+@pytest.mark.integration
+async def test_onboarding_qualification_reports_missing_extraction_source(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    tenant, membership = await _create_workspace(tenants)
+    async with auth_session_factory() as session:
+        await _publish_qualify_workflow(session, tenant, membership)
+
+    app = _database_app(auth_session_factory, _tenant_context(tenant, membership))
+    body = await _onboarding_body(app)
+
+    # The workflow half is configured, but nothing in production writes the
+    # extraction rows the Qualify node reads. The check must stay blocked and
+    # name that exact gap rather than the obsolete "provider undecided" reason.
+    assert body["checks"]["qualification"] == {
+        "state": "blocked",
+        "blockers": ["qualification_extraction_source_missing"],
+    }
+    assert "qualification_extraction_source_missing" in body["blockers"]
+    assert body["production_ready"] is False
+
+
+@pytest.mark.integration
+async def test_onboarding_qualification_ignores_another_tenants_workflow(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    caller_tenant, caller_membership = await _create_workspace(tenants)
+    other_tenant, other_membership = await _create_workspace(tenants)
+    async with auth_session_factory() as session:
+        await _publish_qualify_workflow(session, other_tenant, other_membership)
+
+    app = _database_app(
+        auth_session_factory,
+        _tenant_context(caller_tenant, caller_membership),
+    )
+    body = await _onboarding_body(app)
+
+    assert body["checks"]["qualification"] == {
+        "state": "blocked",
+        "blockers": ["qualification_not_configured"],
+    }

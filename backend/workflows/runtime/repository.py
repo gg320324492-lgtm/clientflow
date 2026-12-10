@@ -12,6 +12,7 @@ from ``started`` to a terminal result; it never deletes or renumbers one.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -20,6 +21,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.identity.models import Membership, User
 from backend.shared.database.clock import due_reference
 from backend.workflows.definitions.models import WorkflowDefinition, WorkflowVersion
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
@@ -32,6 +34,35 @@ from backend.workflows.runtime.models import (
     WorkflowStepReview,
     WorkflowStepRun,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class StepReviewRecord:
+    """One append-only review row plus the human label of its actor (CF-140).
+
+    ``actor_label`` is resolved at the persistence boundary because only the
+    SQL session can join ``membership`` and ``app_user``. The label rule is:
+    the user's ``display_name`` when it is non-empty, otherwise their login
+    ``email``. This is intentionally the *only* place where an operator's
+    email is projected into the run activity API:
+
+    * a name is what an audit reader needs to answer "who decided this?";
+    * provider summaries elsewhere are redacted, but an actor label is not a
+      payload — it identifies the authenticated person who took the action;
+    * accounts created before ``display_name`` was populated have no name to
+      show, and a raw UUID would make the audit trail unreadable, so the email
+      (already the login the operator uses for this workspace) is the fallback.
+    """
+
+    id: UUID
+    tenant_id: UUID
+    run_id: UUID
+    step_id: UUID
+    actor_membership_id: UUID
+    actor_label: str
+    decision: str
+    reason: str
+    created_at: datetime
 
 
 class WorkflowRuntimeRepository(Protocol):
@@ -180,6 +211,21 @@ class WorkflowRuntimeRepository(Protocol):
 
     async def add_step_review(self, review: WorkflowStepReview) -> None:
         """Stage one append-only human review decision (CF-134)."""
+        ...
+
+    async def list_step_reviews(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[StepReviewRecord]:
+        """Return the run's decisions oldest first, tenant-scoped (CF-140).
+
+        The read joins ``membership``/``app_user`` so the audit projection can
+        answer "who" without a second query per row. A review can only exist
+        for a step of the same tenant (composite foreign key), and a membership
+        cannot be deleted while a review references it (``ON DELETE RESTRICT``),
+        so the inner join always finds exactly one actor.
+        """
         ...
 
     async def enqueue_retry_job(
@@ -429,6 +475,57 @@ class SqlWorkflowRuntimeRepository:
 
     async def add_step_review(self, review: WorkflowStepReview) -> None:
         self._session.add(review)
+
+    async def list_step_reviews(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[StepReviewRecord]:
+        statement = (
+            select(
+                WorkflowStepReview.id,
+                WorkflowStepReview.tenant_id,
+                WorkflowStepReview.run_id,
+                WorkflowStepReview.step_id,
+                WorkflowStepReview.actor_membership_id,
+                WorkflowStepReview.decision,
+                WorkflowStepReview.reason,
+                WorkflowStepReview.created_at,
+                User.display_name,
+                User.email,
+            )
+            .join(
+                Membership,
+                and_(
+                    Membership.tenant_id == WorkflowStepReview.tenant_id,
+                    Membership.id == WorkflowStepReview.actor_membership_id,
+                ),
+            )
+            .join(User, User.id == Membership.user_id)
+            .where(
+                WorkflowStepReview.tenant_id == tenant_id,
+                WorkflowStepReview.run_id == run_id,
+            )
+            .order_by(
+                WorkflowStepReview.created_at.asc(),
+                WorkflowStepReview.id.asc(),
+            )
+        )
+        rows = (await self._session.execute(statement)).all()
+        return [
+            StepReviewRecord(
+                id=row.id,
+                tenant_id=row.tenant_id,
+                run_id=row.run_id,
+                step_id=row.step_id,
+                actor_membership_id=row.actor_membership_id,
+                actor_label=((row.display_name or "").strip() or row.email),
+                decision=row.decision,
+                reason=row.reason,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ]
 
     async def list_step_dependencies(
         self,

@@ -38,9 +38,13 @@ from backend.workflows.runtime.models import (
     WorkflowStepAttempt,
     WorkflowStepRun,
 )
-from backend.workflows.runtime.repository import WorkflowRuntimeRepository
+from backend.workflows.runtime.repository import StepReviewRecord, WorkflowRuntimeRepository
 
 _MAX_LIMIT = 200
+#: ``workflow_step_review.reason`` is bounded to this length on write by the
+#: runtime service; the projection bounds it again so a legacy row can never
+#: make an activity response oversized.
+_MAX_REVIEW_REASON_LENGTH = 2000
 _EVENT_ORDER: dict[str, int] = {
     "run.created": 0,
     "run.started": 2,
@@ -50,6 +54,14 @@ _EVENT_ORDER: dict[str, int] = {
     "operation.state_changed": 15,
     "attempt.finished": 20,
     "step.finished": 25,
+    # 26 sorts *after* ``step.finished`` (25) on purpose. ``resolve_review``
+    # writes the decision in the same transaction that moves the step to its
+    # terminal state, so the two events usually share one ``occurred_at``
+    # value; putting the human record second keeps the step's trace closing on
+    # "who decided and why" rather than appearing to precede the outcome it
+    # caused. Each decision is a distinct append-only row, so ordering between
+    # two decisions never relies on this constant.
+    "review.decided": 26,
     "run.finished": 30,
 }
 _SYSTEM_ACTOR_LABEL = "workflow_runtime"
@@ -58,6 +70,12 @@ _SYSTEM_ACTORS = frozenset({"system", "workflow_runtime", "worker"})
 
 def _utc(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _bounded(value: str, limit: int) -> str:
+    """Trim and cap a stored string before it enters an audit summary."""
+    text = (value or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _system_actor() -> ActivityActor:
@@ -154,6 +172,7 @@ def _step_events(
     run: WorkflowRun,
     step: WorkflowStepRun,
     attempts: Sequence[WorkflowStepAttempt],
+    reviews: Sequence[StepReviewRecord] = (),
 ) -> list[ActivityEvent]:
     step_label = f"{step.node_id} ({step.node_type})"
     events = [
@@ -226,7 +245,52 @@ def _step_events(
                 safe_error=summarize_error(step.error_code),
             )
         )
+    events.extend(_review_events(run, step, reviews))
     return events
+
+
+def _review_events(
+    run: WorkflowRun,
+    step: WorkflowStepRun,
+    reviews: Sequence[StepReviewRecord],
+) -> list[ActivityEvent]:
+    """Project append-only human decisions into ``review.decided`` events.
+
+    The table holds one row per decision and nothing else; a correction appends
+    a new row, so replaying the list in ``created_at`` order reproduces the
+    full audit trail. The reason is a stored free-text value the author
+    explicitly wrote, so it is passed through (trimmed and length-bounded)
+    rather than run through the generic summary redactor, which is tuned for
+    provider payloads rather than operator statements.
+    """
+    step_label = f"{step.node_id} ({step.node_type})"
+    events: list[ActivityEvent] = []
+    for review in sorted(reviews, key=lambda item: _utc(item.created_at)):
+        events.append(
+            _event(
+                event_id=review.id,
+                event_type="review.decided",
+                occurred_at=_utc(review.created_at),
+                actor=ActivityActor(
+                    type="user",
+                    id=str(review.actor_membership_id),
+                    label=review.actor_label,
+                ),
+                run_id=run.id,
+                step_run_id=step.id,
+                state=review.decision,
+                summary=_review_summary(step_label, review),
+            )
+        )
+    return events
+
+
+def _review_summary(step_label: str, review: StepReviewRecord) -> str:
+    """One bounded, human sentence describing a single review decision."""
+    reason = _bounded(review.reason, _MAX_REVIEW_REASON_LENGTH)
+    verdict = "continued" if review.decision == "continue" else "terminated the branch"
+    base = f"A reviewer {verdict} step {step_label}."
+    return f"{base} Reason: {reason}" if reason else base
 
 
 def _operation_events(
@@ -278,12 +342,25 @@ def build_timeline(
     operations: Sequence[ExternalOperation],
     operation_attempts: Mapping[UUID, Sequence[ExternalOperationAttempt]],
     *,
+    reviews_by_step: Mapping[UUID, Sequence[StepReviewRecord]] | None = None,
     generated_at: datetime | None = None,
 ) -> RunTimeline:
-    """Build a deterministically ordered timeline from read-only rows."""
+    """Build a deterministically ordered timeline from read-only rows.
+
+    ``reviews_by_step`` is optional so a caller without review access degrades
+    to the pre-CF-140 timeline instead of failing; every production caller
+    supplies it.
+    """
     events = _run_events(run)
     for step in steps:
-        events.extend(_step_events(run, step, attempts_by_step.get(step.id, ())))
+        events.extend(
+            _step_events(
+                run,
+                step,
+                attempts_by_step.get(step.id, ()),
+                (reviews_by_step or {}).get(step.id, ()),
+            )
+        )
     for operation in operations:
         events.extend(
             _operation_events(
@@ -452,12 +529,14 @@ class RunHistoryService:
         run, steps, attempts_by_step, operations, operation_attempts = await self._load_run_graph(
             tenant_id, run_id
         )
+        reviews_by_step = await self._load_reviews(tenant_id, run_id=run_id)
         timeline = build_timeline(
             run,
             steps,
             attempts_by_step,
             operations,
             operation_attempts,
+            reviews_by_step=reviews_by_step,
             generated_at=self._clock(),
         )
         summary = _run_summary(run)
@@ -475,14 +554,34 @@ class RunHistoryService:
         run, steps, attempts_by_step, operations, operation_attempts = await self._load_run_graph(
             tenant_id, run_id
         )
+        reviews_by_step = await self._load_reviews(tenant_id, run_id=run_id)
         return build_timeline(
             run,
             steps,
             attempts_by_step,
             operations,
             operation_attempts,
+            reviews_by_step=reviews_by_step,
             generated_at=self._clock(),
         )
+
+    async def _load_reviews(
+        self,
+        tenant_id: UUID,
+        *,
+        run_id: UUID,
+    ) -> dict[UUID, list[StepReviewRecord]]:
+        """Group this tenant's review rows by the step they decided.
+
+        The read is tenant-scoped in the repository; a run with no decisions
+        yields no extra events, so its timeline is identical to the pre-CF-140
+        one.
+        """
+        reviews = await self._runtime.list_step_reviews(tenant_id, run_id)
+        reviews_by_step: dict[UUID, list[StepReviewRecord]] = {}
+        for review in reviews:
+            reviews_by_step.setdefault(review.step_id, []).append(review)
+        return reviews_by_step
 
     async def _load_run_graph(
         self,

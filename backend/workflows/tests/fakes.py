@@ -32,6 +32,7 @@ from backend.workflows.runtime.models import (
     WorkflowStepReview,
     WorkflowStepRun,
 )
+from backend.workflows.runtime.repository import StepReviewRecord
 
 
 class FakeOperationRepository:
@@ -254,6 +255,8 @@ class FakeRuntimeRepository:
         self.attempts: dict[UUID, WorkflowStepAttempt] = {}
         self.dependencies: list[WorkflowStepDependency] = []
         self.reviews: list[WorkflowStepReview] = []
+        #: Test-supplied membership id -> display label for audit projections.
+        self.review_actor_labels: dict[UUID, str] = {}
         self.versions = {version.id: version for version in (versions or ())}
         self.definitions = {definition.id: definition for definition in (definitions or ())}
         self.retry_jobs: list[dict[str, object]] = []
@@ -466,7 +469,40 @@ class FakeRuntimeRepository:
         self.dependencies.append(dependency)
 
     async def add_step_review(self, review: WorkflowStepReview) -> None:
+        # PostgreSQL fills ``created_at`` from ``now()``; the fake mirrors that
+        # so audit projections can order the row.
+        if review.created_at is None:
+            review.created_at = datetime.now(UTC)
         self.reviews.append(review)
+
+    async def list_step_reviews(
+        self,
+        tenant_id: UUID,
+        run_id: UUID,
+    ) -> Sequence[StepReviewRecord]:
+        matches = [
+            review
+            for review in self.reviews
+            if review.tenant_id == tenant_id and review.run_id == run_id
+        ]
+        matches.sort(key=lambda review: (review.created_at, str(review.id)))
+        return [
+            StepReviewRecord(
+                id=review.id,
+                tenant_id=review.tenant_id,
+                run_id=review.run_id,
+                step_id=review.step_id,
+                actor_membership_id=review.actor_membership_id,
+                actor_label=self.review_actor_labels.get(
+                    review.actor_membership_id,
+                    f"membership {str(review.actor_membership_id)[:8]}",
+                ),
+                decision=review.decision,
+                reason=review.reason,
+                created_at=review.created_at,
+            )
+            for review in matches
+        ]
 
     async def list_step_dependencies(
         self,

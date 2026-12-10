@@ -33,6 +33,7 @@ function makeSummary(overrides: Partial<OverviewSummary> = {}): OverviewSummary 
       { state: "error" as const, count: 0 },
     ],
     pending_review_count: 1,
+    runs_awaiting_review: 4,
     run_failures_last_24h: 2,
     generated_at: "2026-12-07T12:00:00.123456+00:00",
     window_hours: 24,
@@ -65,9 +66,20 @@ describe("总览指标渲染", () => {
 
     expect(within(metricCard("线索总数")).getByText("3")).toBeInTheDocument();
     expect(within(metricCard("待复核")).getByText("1")).toBeInTheDocument();
+    expect(within(metricCard("等待复核的运行")).getByText("4")).toBeInTheDocument();
     expect(
       within(metricCard("最近 24 小时内永久失败")).getByText("2"),
     ).toBeInTheDocument();
+    // CF-139: the two review numbers are separate metrics with separate
+    // destinations; the lead one must keep pointing at the review queue.
+    expect(within(metricCard("待复核")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/reviews",
+    );
+    expect(within(metricCard("等待复核的运行")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/activity?state=waiting_for_review",
+    );
 
     const counts = within(
       screen.getByRole("list", { name: "资格状态计数" }),
@@ -95,6 +107,7 @@ describe("总览指标渲染", () => {
               total_leads: 0,
               qualification_counts: zeroCounts(),
               pending_review_count: 0,
+              runs_awaiting_review: 0,
               run_failures_last_24h: 0,
             }),
           ),

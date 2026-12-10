@@ -1,8 +1,8 @@
 """事件驱动的总览指标只读 API（CF-106）。
 
 ``GET /api/v1/overview/summary`` 返回当前租户的少量真实计数：线索总数、
-各资格状态计数、待复核数量与近 24 小时运行失败数。指标定义、时区与新鲜度
-写在 ``docs/engineering/cf-106-lead-read-api.md``。
+各资格状态计数、待复核数量、等待人工复核的运行数与近 24 小时运行失败数。
+指标定义、时区与新鲜度写在 ``docs/engineering/cf-106-lead-read-api.md``。
 
 租户范围只取自服务端派生的 ``TenantContext``。请求参数、请求头与请求体都
 不能指定 ``tenant_id``。读取需要 ``dashboard:read``。
@@ -45,6 +45,7 @@ class OverviewSummaryResponse(BaseModel):
     total_leads: int
     qualification_counts: list[QualificationCountView]
     pending_review_count: int
+    runs_awaiting_review: int
     run_failures_last_24h: int
     generated_at: datetime
     window_hours: int
@@ -65,6 +66,7 @@ def _to_response(summary: OverviewSummary) -> OverviewSummaryResponse:
             for item in summary.qualification_counts
         ],
         pending_review_count=summary.pending_review_count,
+        runs_awaiting_review=summary.runs_awaiting_review,
         run_failures_last_24h=summary.run_failures_last_24h,
         generated_at=summary.generated_at,
         window_hours=summary.window_hours,

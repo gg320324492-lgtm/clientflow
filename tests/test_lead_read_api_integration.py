@@ -267,6 +267,48 @@ async def _seed_failed_run(
     await runtime.transition_run(tenant_id, run.id, WorkflowRunState.PERMANENTLY_FAILED)
 
 
+async def _seed_run_in_state(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    membership_id: UUID,
+    state: WorkflowRunState,
+    lead_id: UUID | None = None,
+) -> None:
+    """Create one run and move it to ``state`` through the state machine.
+
+    Every transition goes through ``transition_run`` so the seeded row is one
+    the runtime could actually produce; writing ``state`` directly would let
+    the test pass on a row the system can never create.
+    """
+    definitions = WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
+    definition, draft = await definitions.create_workflow(
+        tenant_id,
+        actor_membership_id=membership_id,
+        key=f"read-api-{uuid4().hex[:10]}",
+        name="Read API test",
+        graph=_graph(),
+    )
+    published = await definitions.publish(
+        tenant_id,
+        definition.id,
+        draft.id,
+        actor_membership_id=membership_id,
+    )
+    runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+    run = await runtime.create_run(
+        tenant_id,
+        workflow_version_id=published.id,
+        lead_id=lead_id,
+    )
+    if state is WorkflowRunState.QUEUED:
+        return
+    await runtime.transition_run(tenant_id, run.id, WorkflowRunState.RUNNING)
+    if state is WorkflowRunState.RUNNING:
+        return
+    await runtime.transition_run(tenant_id, run.id, state)
+
+
 async def test_lead_detail_and_activity_timeline(
     read_app: FastAPI,
     auth_session_factory: async_sessionmaker[AsyncSession],
@@ -458,6 +500,7 @@ async def test_overview_summary_counts_only_real_rows(
         body = response.json()
         assert body["total_leads"] == 3
         assert body["pending_review_count"] == 1
+        assert body["runs_awaiting_review"] == 0
         assert body["run_failures_last_24h"] == 1
         assert body["window_hours"] == 24
         counts = {item["state"]: item["count"] for item in body["qualification_counts"]}
@@ -465,3 +508,69 @@ async def test_overview_summary_counts_only_real_rows(
         assert counts["needs_review"] == 2
         assert counts["not_started"] == 0
         assert body["generated_at"].endswith(("Z", "+00:00"))
+
+
+async def test_overview_counts_parked_runs_separately_from_lead_reviews(
+    read_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-139: a parked run is visible, and it does not pollute the lead metric.
+
+    Before this card the overview's only review number was the lead routing
+    count, which stays at zero while ``Qualify`` has no executor. A run parked
+    by ``HumanReview`` was therefore invisible: an operator read "no review
+    pending" while a run sat waiting for them.
+    """
+    tenants = TenantDataFactory(auth_session_factory)
+    async with _client(read_app) as client:
+        tenant, membership_id = await _login_and_tenant(client, tenants)
+
+        async with auth_session_factory() as session:
+            # A second tenant with a parked run must never leak into the count.
+            other_tenant = await tenants.create_tenant()
+            await _seed_run_in_state(
+                session,
+                tenant_id=other_tenant.id,
+                membership_id=membership_id,
+                state=WorkflowRunState.WAITING_FOR_REVIEW,
+            )
+
+            await _seed_run_in_state(
+                session,
+                tenant_id=tenant.id,
+                membership_id=membership_id,
+                state=WorkflowRunState.WAITING_FOR_REVIEW,
+            )
+            # A terminal run must not be counted, and neither must one that is
+            # merely running: only ``waiting_for_review`` means "a person is
+            # needed". The running and succeeded runs deliberately outnumber
+            # the parked one, so a filter that counts any other state changes
+            # the number instead of coincidentally matching it.
+            await _seed_run_in_state(
+                session,
+                tenant_id=tenant.id,
+                membership_id=membership_id,
+                state=WorkflowRunState.SUCCEEDED,
+            )
+            await _seed_run_in_state(
+                session,
+                tenant_id=tenant.id,
+                membership_id=membership_id,
+                state=WorkflowRunState.RUNNING,
+            )
+            await _seed_run_in_state(
+                session,
+                tenant_id=tenant.id,
+                membership_id=membership_id,
+                state=WorkflowRunState.RUNNING,
+            )
+            await session.commit()
+
+        response = await client.get("/api/v1/overview/summary")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["runs_awaiting_review"] == 1
+        # The two review numbers are independent: no lead routing decision was
+        # seeded here, so the lead count must stay at zero.
+        assert body["pending_review_count"] == 0
+        assert body["run_failures_last_24h"] == 0

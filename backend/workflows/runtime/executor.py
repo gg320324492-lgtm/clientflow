@@ -19,13 +19,15 @@ The remaining approved nodes (``CRMUpsert``, ``SendEmail``) deliberately have
 ``node_executor_not_implemented``; it must never record a success for work that
 did not happen.
 
-Five executors are pure functions.  ``ResolveContact`` and ``Qualify`` are the
-two that read the database: each opens its own short read-only session rather
-than receiving the worker's session through ``NodeExecutionContext``, so the
-shared executor contract stays free of database state and every other executor
-remains provably side-effect free.  ``ResolveContact`` reads ``contact`` and
-``contact_identifier``; ``Qualify`` reads ``lead_extraction_result``.  Neither
-writes.
+Five executors are pure functions.  ``ResolveContact`` and ``Qualify`` touch the
+database through their own short sessions rather than receiving the worker's
+session through ``NodeExecutionContext``, so the shared executor contract stays
+free of database state and every other executor remains provably side-effect
+free.  ``ResolveContact`` only reads ``contact`` and ``contact_identifier``.
+``Qualify`` reads ``lead_extraction_result`` and, once a verdict exists, projects
+it onto ``lead.qualification_state`` in its own committed transaction (CF-146).
+A failed qualification writes no state: "we could not decide" is not "we decided
+the lead is unqualified".
 
 Nothing in this module calls a provider, sends email, invokes AI, reads a
 credential or performs an external side effect.
@@ -42,7 +44,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import and_, select
+from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.communication.suppression import normalize_recipient_identifier
@@ -51,6 +53,7 @@ from backend.leads.contacts.models import (
     ContactIdentifier,
     ContactIdentifierType,
 )
+from backend.leads.domain.models import Lead, QualificationState
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.policy import (
     QualificationOutcome,
@@ -471,6 +474,16 @@ class ResolveContactExecutor:
         return await session.scalar(statement) is not None
 
 
+#: The policy engine and the lead dimension use different vocabularies.  Map
+#: explicitly instead of relying on the strings coinciding: the policy's
+#: ``not_qualified`` is the lead's ``unqualified`` (CF-146).
+_LEAD_STATE_BY_OUTCOME: dict[QualificationOutcome, QualificationState] = {
+    QualificationOutcome.QUALIFIED: QualificationState.QUALIFIED,
+    QualificationOutcome.NOT_QUALIFIED: QualificationState.UNQUALIFIED,
+    QualificationOutcome.NEEDS_REVIEW: QualificationState.NEEDS_REVIEW,
+}
+
+
 class QualifyExecutor:
     """Evaluate one versioned qualification policy against the lead's extraction.
 
@@ -500,8 +513,19 @@ class QualifyExecutor:
     version all fail the step. Treating "no extraction" as "not qualified"
     would read downstream as "we looked and found nothing", which is false.
 
-    Like ``ResolveContact`` this opens its own short read-only session, so the
-    executor contract still carries no database state.
+    Like ``ResolveContact`` this opens its own short session, so the executor
+    contract still carries no database state.  The extraction read and the lead
+    projection are separate commits: the read is finished before the verdict is
+    known, and the projection is a single tenant-scoped ``UPDATE`` committed on
+    its own.  That keeps a write failure from leaving a half-applied step and
+    makes the worker's later attempt record a second, independent commit.  A
+    retry re-runs the same deterministic policy and writes the same state, so
+    the projection is idempotent.
+
+    A *permanent* failure never touches the lead.  No extraction, a corrupted
+    payload or an unknown policy means "there is no verdict"; recording
+    ``unqualified`` or ``error`` would turn missing information into a negative
+    decision that operators and dashboards would read as fact.
     """
 
     node_type = NodeKind.QUALIFY.value
@@ -547,9 +571,38 @@ class QualifyExecutor:
             deciding_rule_id=decision.deciding_rule_id,
             extraction_version=record.version,
         )
+        # A verdict exists, so it is safe to project it.  This includes
+        # ``needs_review``: the review queue is where an operator must see the
+        # lead, so the lead carries the same state as the parked step.
+        await self._project_qualification_state(
+            context.tenant_id,
+            lead_id,
+            _LEAD_STATE_BY_OUTCOME[decision.outcome],
+        )
         if decision.outcome is QualificationOutcome.NEEDS_REVIEW:
             return NodeExecutionResult.needs_review(output)
         return NodeExecutionResult.succeeded(output)
+
+    async def _project_qualification_state(
+        self,
+        tenant_id: UUID,
+        lead_id: UUID,
+        state: QualificationState,
+    ) -> None:
+        """Project one verdict onto the lead row operators read.
+
+        The composite predicate is the write half of tenant isolation: a caller
+        that mixes a tenant with another workspace's lead id updates nothing
+        instead of reaching that row.  The ``UPDATE`` is idempotent for a given
+        verdict, so a retried attempt converges on the same state.
+        """
+        async with self._session_factory() as session:
+            await session.execute(
+                update(Lead)
+                .where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
+                .values(qualification_state=state)
+            )
+            await session.commit()
 
     @staticmethod
     async def _latest_extraction(

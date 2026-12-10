@@ -1,21 +1,29 @@
-"""Onboarding readiness API (CF-105, CF-126).
+"""Onboarding readiness API (CF-105, CF-126, CF-146).
 
 ``GET /api/v1/onboarding/status`` reports the workspace's intake readiness with
 explicit blockers. CRM readiness comes from an active GoHighLevel connection and
-follow-up readiness from a send-ready email sender identity. AI qualification
-has no configuration source yet (OD-16 is still open), so that check stays
-blocked and the workspace is reported as ``review_only`` instead of pretending
-the capability is live.
+follow-up readiness from a send-ready email sender identity.
+
+Qualification readiness is derived from stored facts, not a hard-coded flag: it
+requires an active published workflow that contains a ``Qualify`` node *and* a
+production source for the extraction rows that node reads. The first is measured
+from the workflow tables; the second is still absent (no production code writes
+``lead_extraction_result``). A configured workflow therefore reports
+``qualification_extraction_source_missing``, not a misleading "ready".
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import require_permission
+from apps.api.dependencies import get_db_session, require_permission
 from apps.api.routers.email_connections import get_email_connection_service
 from apps.api.routers.highlevel_connections import get_highlevel_connection_service
 from apps.api.routers.webhook_endpoints import get_webhook_lifecycle_service
@@ -28,10 +36,67 @@ from backend.leads.intake.lifecycle import (
     WebhookEndpointLifecycleService,
     build_onboarding_status,
 )
+from backend.workflows.definitions.models import (
+    WorkflowDefinition,
+    WorkflowDefinitionStatus,
+    WorkflowVersion,
+    WorkflowVersionStatus,
+)
+from backend.workflows.nodes.registry import NodeKind
 
 router = APIRouter(tags=["onboarding"])
 
 require_integration_read = require_permission(Permission.INTEGRATION_READ)
+
+
+def _graph_has_qualify_node(graph: Mapping[str, object]) -> bool:
+    """True when a stored graph snapshot contains a ``Qualify`` node."""
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list):
+        return False
+    return any(
+        isinstance(node, Mapping) and node.get("type") == NodeKind.QUALIFY.value for node in nodes
+    )
+
+
+class QualificationReadinessProbe:
+    """Measure whether a tenant has a runnable ``Qualify`` chain configured.
+
+    "Configured" here means an active definition whose currently active version
+    is published and contains a ``Qualify`` node. Whether extractions exist is a
+    separate fact the caller adds; see :func:`build_onboarding_status`.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def has_active_qualify_workflow(self, tenant_id: UUID) -> bool:
+        statement = (
+            select(WorkflowVersion.graph_json)
+            .join(
+                WorkflowDefinition,
+                and_(
+                    WorkflowDefinition.tenant_id == WorkflowVersion.tenant_id,
+                    WorkflowDefinition.active_version_id == WorkflowVersion.id,
+                ),
+            )
+            .where(
+                WorkflowDefinition.tenant_id == tenant_id,
+                WorkflowDefinition.status == WorkflowDefinitionStatus.ACTIVE,
+                WorkflowVersion.status == WorkflowVersionStatus.PUBLISHED,
+            )
+        )
+        for graph in await self._session.scalars(statement):
+            if _graph_has_qualify_node(graph):
+                return True
+        return False
+
+
+def get_qualification_readiness_probe(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> QualificationReadinessProbe:
+    """Build the probe against the request's database session."""
+    return QualificationReadinessProbe(db)
 
 
 class ReadinessCheckResponse(BaseModel):
@@ -71,6 +136,10 @@ async def get_onboarding_status(
         Depends(get_highlevel_connection_service),
     ],
     email: Annotated[EmailConnectionService, Depends(get_email_connection_service)],
+    qualification: Annotated[
+        QualificationReadinessProbe,
+        Depends(get_qualification_readiness_probe),
+    ],
 ) -> OnboardingStatusResponse:
     tenant_id = authz.context.tenant_id
     endpoints = await service.list(tenant_id=tenant_id)
@@ -86,12 +155,20 @@ async def get_onboarding_status(
         if (await email.send_readiness(tenant_id, sender.id)).ready:
             email_delivery_configured = True
             break
+    # Two independent facts gate qualification. The workflow half is measured
+    # from the stored published graph. The extraction half has no configuration
+    # to probe: ``LeadExtractionService``/``LeadRoutingService`` have no
+    # production caller, so nothing writes ``lead_extraction_result`` and every
+    # ``Qualify`` step fails with ``node_qualify_extraction_missing``. Keep this
+    # false until the extraction-source card lands; the blocker reports that
+    # exact gap instead of the obsolete "AI provider undecided" reason.
+    qualification_workflow_configured = await qualification.has_active_qualify_workflow(tenant_id)
+    qualification_extraction_configured = False
     status = build_onboarding_status(
         endpoints,
         crm_configured=crm_configured,
-        # No configuration source exists: the AI model provider is undecided
-        # (OD-16) and qualification ships with the M5 extraction card.
-        qualification_configured=False,
+        qualification_workflow_configured=qualification_workflow_configured,
+        qualification_extraction_configured=qualification_extraction_configured,
         email_delivery_configured=email_delivery_configured,
     )
     return OnboardingStatusResponse(

@@ -99,3 +99,4 @@ OD-05a,269,https://github.com/gg320324492-lgtm/clientflow/issues/269,Soft delete
 OD-05b,272,https://github.com/gg320324492-lgtm/clientflow/issues/272,Retention purge job with controlled trigger bypass,E10,M9,P0,completed,
 OD-05d,276,https://github.com/gg320324492-lgtm/clientflow/issues/276,Soft-delete producer: mark rows past their retention period,E10,M9,P0,completed,
 OD-05e,280,https://github.com/gg320324492-lgtm/clientflow/issues/280,Schedule the retention commands and record each run,E10,M9,P0,completed,
+CF-144,350,https://github.com/gg320324492-lgtm/clientflow/issues/350,Close the unclosed 720px media query in globals.css,E07,M7,P0,completed,

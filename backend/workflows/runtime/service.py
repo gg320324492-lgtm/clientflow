@@ -38,6 +38,7 @@ from backend.workflows.runtime.errors import (
     InvalidRuntimeInputError,
     InvalidStepTransitionError,
     NoActiveAttemptError,
+    ResolvedContactNotCandidateError,
     WorkflowNotActiveError,
     WorkflowRunNotActiveError,
     WorkflowRunNotFoundError,
@@ -196,6 +197,29 @@ def _normalize_node_value(value: str, field: str, pattern: re.Pattern[str]) -> s
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise InvalidRuntimeInputError(f"{field} is not a valid node identifier.")
     return value
+
+
+def _candidate_contact_ids(summary: dict[str, Any] | None) -> set[UUID]:
+    """Parse the flat candidate list a parked step stored (CF-142).
+
+    ``summarise_output`` joins a list into one comma-separated string, so this
+    reverses that. A missing or unparseable value yields no candidates, which
+    means ``continue`` may not assign a contact.
+    """
+    raw = (summary or {}).get("candidate_contact_ids")
+    if not isinstance(raw, str) or not raw:
+        return set()
+    candidates: set[UUID] = set()
+    for token in raw.split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            candidates.add(UUID(token))
+        except ValueError:
+            # An unparseable stored value must never authorise an assignment.
+            continue
+    return candidates
 
 
 def _normalize_summary(value: Any, field: str) -> dict[str, Any] | None:
@@ -867,6 +891,7 @@ class WorkflowRuntimeService:
         decision: WorkflowStepReviewDecision,
         reason: str,
         actor_membership_id: UUID,
+        resolved_contact_id: UUID | None = None,
     ) -> WorkflowStepRun:
         """Apply one human decision to a ``needs_review`` step (CF-134).
 
@@ -893,6 +918,18 @@ class WorkflowRuntimeService:
         if step.state is not WorkflowStepRunState.NEEDS_REVIEW:
             raise InvalidStepTransitionError(step.state, STEP_SUCCEEDED)
 
+        if resolved_contact_id is not None:
+            # CF-142: a chosen contact is only meaningful for ``continue`` and
+            # must be one the ambiguous step actually surfaced. Rejecting an
+            # out-of-set id (including another tenant's, since candidates were
+            # looked up under this tenant) is the security boundary.
+            if decision is not WorkflowStepReviewDecision.CONTINUE:
+                raise InvalidRuntimeInputError(
+                    "resolved_contact_id is only valid when decision is 'continue'."
+                )
+            if resolved_contact_id not in _candidate_contact_ids(step.output_summary):
+                raise ResolvedContactNotCandidateError(resolved_contact_id)
+
         now = self._clock()
         target = (
             STEP_SUCCEEDED
@@ -912,10 +949,20 @@ class WorkflowRuntimeService:
         # the summary already carries ``review_task_id``; merge rather than
         # replace so that (and any other node output) survives.
         disposition = "approved" if decision is WorkflowStepReviewDecision.CONTINUE else "rejected"
-        step.output_summary = _normalize_summary(
-            {**(step.output_summary or {}), "disposition": disposition},
-            "output_summary",
-        )
+        merged_summary: dict[str, Any] = {
+            **(step.output_summary or {}),
+            "disposition": disposition,
+        }
+        if resolved_contact_id is not None:
+            # CF-142: the operator chose the real contact. Rewrite the parked
+            # output so downstream steps receive it (``_merge_input_summary``
+            # copies ``contact_id`` onward) and clear the ambiguity.
+            merged_summary.update(
+                contact_id=str(resolved_contact_id),
+                ambiguous=False,
+                confidence=1.0,
+            )
+        step.output_summary = _normalize_summary(merged_summary, "output_summary")
         if decision is WorkflowStepReviewDecision.TERMINATE:
             await self._skip_descendants_locked(
                 tenant_id,

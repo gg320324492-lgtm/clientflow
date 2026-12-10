@@ -90,6 +90,13 @@ class ResolveContactOutput(NodeOutput):
     contact_id: UUID | None = None
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     ambiguous: bool = False
+    # CF-142: when the match is parked, the operator needs the candidates to
+    # choose from. The run history rejects nested payloads, so this is a flat
+    # list that ``summarise_output`` joins into one comma-separated string
+    # (plus an automatic ``*_count``); ``candidate_count`` keeps an explicit
+    # integer alongside it.
+    candidate_contact_ids: list[UUID] = Field(default_factory=list)
+    candidate_count: int = 0
 
 
 class QualifyConfig(NodeConfig):

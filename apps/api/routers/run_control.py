@@ -203,11 +203,17 @@ class CancelRequest(BaseModel):
 
 
 class ReviewDecisionRequest(BaseModel):
-    """Resolve one ``needs_review`` step (CF-134)."""
+    """Resolve one ``needs_review`` step (CF-134, CF-142).
+
+    ``resolved_contact_id`` is optional and only meaningful for an ambiguous
+    ``ResolveContact`` step: it names the candidate the operator chose, and the
+    service rejects any id outside that step's candidate set.
+    """
 
     step_run_id: UUID
     decision: WorkflowStepReviewDecision
     reason: str = Field(min_length=1, max_length=2000)
+    resolved_contact_id: UUID | None = None
 
 
 class ReviewDecisionResponse(BaseModel):
@@ -453,6 +459,7 @@ async def resolve_review(
         decision=body.decision,
         reason=body.reason,
         actor_membership_id=authz.context.membership_id,
+        resolved_contact_id=body.resolved_contact_id,
     )
     run = await service.get_run(authz.context.tenant_id, run_id)
     return ReviewDecisionResponse(

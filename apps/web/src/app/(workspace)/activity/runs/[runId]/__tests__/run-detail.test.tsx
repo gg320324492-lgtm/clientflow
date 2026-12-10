@@ -235,6 +235,34 @@ describe("运行详情", () => {
     expect(screen.getByText("外部写入结果未知")).toBeInTheDocument();
   });
 
+  it("时间线渲染人工复核决策：决策者、决策与理由（CF-140）", async () => {
+    const detail = makeDetail();
+    detail.timeline.push({
+      event_id: "review-1",
+      event_type: "review.decided",
+      occurred_at: "2026-12-07T02:00:20Z",
+      actor: { type: "user", id: "membership-1", label: "Ada Reviewer" },
+      run_id: "run-1",
+      step_run_id: "step-1",
+      step_attempt_id: null,
+      operation_id: null,
+      operation_attempt_id: null,
+      state: "continue",
+      summary:
+        "A reviewer continued step write_crm (action). Reason: 已核对原咨询内容，继续执行",
+      safe_error: null,
+    });
+    const client = makeClient({
+      getRunActivity: vi.fn().mockResolvedValue(detail),
+    });
+
+    render(<RunDetailView runId="run-1" client={client} />);
+
+    expect(await screen.findByText("复核决策：继续")).toBeInTheDocument();
+    expect(screen.getByText("Ada Reviewer（user）")).toBeInTheDocument();
+    expect(screen.getByText(/已核对原咨询内容，继续执行/)).toBeInTheDocument();
+  });
+
   it("重试预览如实展示安全与不安全步骤，且不提供可点击的执行入口", async () => {
     const user = userEvent.setup();
     const client = makeClient({

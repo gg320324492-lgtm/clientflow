@@ -31,6 +31,7 @@ from backend.workflows.runtime.models import (
     WorkflowRunState,
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
+    WorkflowStepReview,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -275,3 +276,46 @@ async def test_cross_tenant_run_returns_not_found() -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "workflow_run_not_found"
+
+
+async def test_both_run_activity_endpoints_project_the_review_decision() -> None:
+    runtime = FakeRuntimeRepository()
+    operations = FakeOperationRepository()
+    run = _seed_run(runtime, created_at=_at(0))
+    step = next(iter(runtime.steps.values()))
+    review = WorkflowStepReview(
+        id=uuid4(),
+        tenant_id=TENANT_ID,
+        run_id=run.id,
+        step_id=step.id,
+        actor_membership_id=MEMBERSHIP_ID,
+        decision="continue",
+        reason="Confirmed from the original enquiry",
+        created_at=_at(5),
+    )
+    runtime.reviews.append(review)
+    runtime.review_actor_labels[MEMBERSHIP_ID] = "Ada Reviewer"
+    service = RunHistoryService(runtime, operations)
+
+    async with _client(_build_app(service)) as client:
+        detail_response = await client.get(f"/api/v1/activity/runs/{run.id}")
+        timeline_response = await client.get(f"/api/v1/activity/runs/{run.id}/timeline")
+
+    assert detail_response.status_code == 200
+    assert timeline_response.status_code == 200
+    for events in (
+        detail_response.json()["timeline"],
+        timeline_response.json()["events"],
+    ):
+        review_events = [event for event in events if event["event_type"] == "review.decided"]
+        assert len(review_events) == 1
+        event = review_events[0]
+        assert event["event_id"] == str(review.id)
+        assert event["step_run_id"] == str(step.id)
+        assert event["state"] == "continue"
+        assert event["actor"] == {
+            "type": "user",
+            "id": str(MEMBERSHIP_ID),
+            "label": "Ada Reviewer",
+        }
+        assert "Confirmed from the original enquiry" in event["summary"]

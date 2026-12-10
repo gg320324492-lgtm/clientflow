@@ -266,6 +266,16 @@ export function RunOperations({
   );
 }
 
+/** 复核决策的中文文案（CF-140）。 */
+const REVIEW_DECISION_LABELS: Record<string, string> = {
+  continue: "继续",
+  terminate: "终止分支",
+};
+
+function reviewDecisionLabel(state: string | null): string {
+  return (state && REVIEW_DECISION_LABELS[state]) || state || "未知";
+}
+
 /** 有序时间线。 */
 export function RunTimeline({ events }: { events: ActivityEvent[] }) {
   return (
@@ -287,7 +297,11 @@ export function RunTimeline({ events }: { events: ActivityEvent[] }) {
                   <span className="run-timeline-actor">
                     {event.actor.label}（{event.actor.type}）
                   </span>
-                  {event.state ? (
+                  {event.event_type === "review.decided" ? (
+                    <span className="run-timeline-review">
+                      复核决策：{reviewDecisionLabel(event.state)}
+                    </span>
+                  ) : event.state ? (
                     <span className="run-timeline-state">{event.state}</span>
                   ) : null}
                 </div>

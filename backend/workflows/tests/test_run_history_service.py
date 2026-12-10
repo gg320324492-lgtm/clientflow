@@ -28,6 +28,7 @@ from backend.workflows.runtime.models import (
     WorkflowRunState,
     WorkflowStepAttempt,
     WorkflowStepAttemptState,
+    WorkflowStepReview,
     WorkflowStepRun,
     WorkflowStepRunState,
 )
@@ -157,6 +158,28 @@ def _operation(
         submitted_at=None,
         last_attempt_at=None,
         completed_at=None,
+    )
+
+
+def _review(
+    run: WorkflowRun,
+    step: WorkflowStepRun,
+    *,
+    decision: str = "continue",
+    reason: str = "Confirmed from the original enquiry",
+    created_at: datetime,
+    tenant_id: UUID | None = None,
+    actor_membership_id: UUID | None = None,
+) -> WorkflowStepReview:
+    return WorkflowStepReview(
+        id=uuid4(),
+        tenant_id=tenant_id or run.tenant_id,
+        run_id=run.id,
+        step_id=step.id,
+        actor_membership_id=actor_membership_id or uuid4(),
+        decision=decision,
+        reason=reason,
+        created_at=created_at,
     )
 
 
@@ -420,3 +443,121 @@ async def test_timeline_is_ordered_and_has_safe_operation_error() -> None:
 
 def test_error_class_values_are_stable() -> None:
     assert OperationErrorClass.UNKNOWN.value == "unknown"
+
+
+def _review_run(
+    service: RunHistoryService,
+    runtime: FakeRuntimeRepository,
+    *,
+    step_state: WorkflowStepRunState = WorkflowStepRunState.SUCCEEDED,
+    review_tenant_id: UUID | None = None,
+    decision: str = "continue",
+    reason: str = "Confirmed from the original enquiry",
+) -> tuple[WorkflowRun, WorkflowStepRun, WorkflowStepReview]:
+    actor_membership_id = uuid4()
+    runtime.review_actor_labels[actor_membership_id] = "Ada Reviewer"
+    run = _run(
+        created_at=_at(0),
+        started_at=_at(1),
+        finished_at=_at(30),
+        state=WorkflowRunState.SUCCEEDED,
+    )
+    runtime.runs[run.id] = run
+    step = _step(
+        run,
+        created_at=_at(2),
+        started_at=_at(3),
+        finished_at=_at(20),
+        state=step_state,
+    )
+    runtime.steps[step.id] = step
+    review = _review(
+        run,
+        step,
+        decision=decision,
+        reason=reason,
+        created_at=_at(20),
+        tenant_id=review_tenant_id,
+        actor_membership_id=actor_membership_id,
+    )
+    runtime.reviews.append(review)
+    return run, step, review
+
+
+async def test_timeline_projects_a_continue_review_decision() -> None:
+    service, runtime, _ = _service()
+    run, step, review = _review_run(service, runtime)
+
+    timeline = await service.get_timeline(TENANT_ID, run.id)
+
+    review_events = [event for event in timeline.events if event.event_type == "review.decided"]
+    assert len(review_events) == 1
+    event = review_events[0]
+    assert event.event_id == review.id
+    assert event.run_id == run.id
+    assert event.step_run_id == step.id
+    assert event.state == "continue"
+    assert event.occurred_at == review.created_at
+    assert event.actor.type == "user"
+    assert event.actor.label == "Ada Reviewer"
+    assert event.actor.id == str(review.actor_membership_id)
+    assert review.reason in event.summary
+    # The decision closes the step's trace: it sorts after ``step.finished``
+    # even though both rows share one timestamp in the write transaction.
+    types = [item.event_type for item in timeline.events]
+    assert types.index("review.decided") > types.index("step.finished")
+
+
+async def test_timeline_projects_a_terminate_review_decision() -> None:
+    service, runtime, _ = _service()
+    run, _, review = _review_run(
+        service,
+        runtime,
+        step_state=WorkflowStepRunState.PERMANENTLY_FAILED,
+        decision="terminate",
+        reason="Duplicate enquiry; stop this branch",
+    )
+
+    timeline = await service.get_timeline(TENANT_ID, run.id)
+
+    event = next(item for item in timeline.events if item.event_type == "review.decided")
+    assert event.state == "terminate"
+    assert "Duplicate enquiry" in event.summary
+
+
+async def test_timeline_ignores_reviews_owned_by_another_tenant() -> None:
+    service, runtime, _ = _service()
+    run, _, _ = _review_run(service, runtime, review_tenant_id=OTHER_TENANT_ID)
+
+    timeline = await service.get_timeline(TENANT_ID, run.id)
+
+    assert "review.decided" not in [event.event_type for event in timeline.events]
+    foreign = await runtime.list_step_reviews(OTHER_TENANT_ID, run.id)
+    assert len(foreign) == 1, "the fake keeps the row; only the tenant projection hides it"
+
+
+async def test_timeline_without_reviews_keeps_the_pre_cf140_events() -> None:
+    service, runtime, _ = _service()
+    run = _run(
+        created_at=_at(0), started_at=_at(1), finished_at=_at(30), state=WorkflowRunState.SUCCEEDED
+    )
+    runtime.runs[run.id] = run
+    step = _step(
+        run,
+        created_at=_at(2),
+        started_at=_at(3),
+        finished_at=_at(20),
+        state=WorkflowStepRunState.SUCCEEDED,
+    )
+    runtime.steps[step.id] = step
+
+    timeline = await service.get_timeline(TENANT_ID, run.id)
+
+    assert [event.event_type for event in timeline.events] == [
+        "run.created",
+        "run.started",
+        "step.created",
+        "step.started",
+        "step.finished",
+        "run.finished",
+    ]

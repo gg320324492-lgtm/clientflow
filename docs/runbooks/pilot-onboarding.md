@@ -847,9 +847,16 @@ runbook.
    contact instead of failing at that node. It only reads `contact` and
    `contact_identifier`: one matching contact resolves the run, and two live
    contacts sharing the identifier park it in `waiting_for_review` rather than
-   silently picking one (the lookup index is deliberately non-unique). A
-   `continue` decision accepts that *unresolved* outcome, so the run carries on
-   with no contact chosen — resolve the duplicate contacts before deciding.
+   silently picking one (the lookup index is deliberately non-unique). CF-142
+   gives that park a resolution path: the step output now carries the candidate
+   contact ids, and `continue` accepts an optional `resolved_contact_id` that
+   must be one of them (anything else is a 422
+   `resolved_contact_not_candidate`, including another tenant's contact). The
+   chosen id rewrites the step output so downstream steps receive it. A plain
+   `continue` without the field still accepts the *unresolved* outcome and
+   carries on with no contact chosen. The stored candidate list is capped at
+   ten with the true total in `candidate_count` and `candidates_truncated`
+   set, because the summary layer truncates any string at 512 characters.
    **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time, resolve the
    contact and stop for a person at `HumanReview`, but a run still stops at the

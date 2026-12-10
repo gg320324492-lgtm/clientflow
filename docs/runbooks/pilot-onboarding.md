@@ -785,7 +785,11 @@ runbook.
    `waiting_for_review`) instead of failing as unimplemented, the parked step
    carries `review_task_id` (its own id) and `disposition: pending`, and the
    decision rewrites `disposition` to `approved`/`rejected`. Parking is not an
-   error, so the step's `error_code` stays `null`.
+   error, so the step's `error_code` stays `null`. CF-137 gives that a face: the
+   run detail page now shows a review panel for every `needs_review` step, with
+   a reason field and *continue* / *terminate* actions, gated on
+   `review:resolve`; a 409 says the step was already decided instead of
+   pretending success. An operator no longer needs curl to advance a parked run.
    CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
    (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
    delivery starts that automation in the *same* transaction as the lead. The

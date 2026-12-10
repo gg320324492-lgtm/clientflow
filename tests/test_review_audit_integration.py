@@ -218,6 +218,37 @@ async def test_terminate_decision_falls_back_to_the_actor_email(
     assert "Duplicate enquiry" in event.summary
 
 
+async def test_review_reason_is_redacted_before_it_reaches_the_timeline(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """Contact details a reviewer typed into the reason never surface raw."""
+    tenant = await tenants.create_tenant()
+    reviewer = await tenants.create_user(display_name="Ada Reviewer")
+    membership = await tenants.create_membership(tenant=tenant, user=reviewer)
+    version_id = await _publish(auth_session_factory, tenant.id, membership.id)
+    run_id, step = await _create_running_run(auth_session_factory, tenant.id, version_id)
+    await _park_for_review(auth_session_factory, tenant.id, step.id)
+    email = "jane.doe@example.test"
+    phone = "+447700900123"
+    await _resolve(
+        auth_session_factory,
+        tenant.id,
+        step.id,
+        decision=WorkflowStepReviewDecision.CONTINUE,
+        reason=f"Called the customer at {phone} and emailed them at {email}",
+        actor_membership_id=membership.id,
+    )
+
+    timeline = await _timeline(auth_session_factory, tenant.id, run_id)
+
+    summary = _review_events(timeline.events)[0].summary
+    assert "[redacted-email]" in summary
+    assert "[redacted-phone]" in summary
+    assert email not in summary
+    assert phone not in summary
+
+
 async def test_review_read_is_tenant_scoped(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,

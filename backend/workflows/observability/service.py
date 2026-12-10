@@ -28,7 +28,7 @@ from backend.workflows.observability.models import (
     StepActivity,
     StepAttemptActivity,
 )
-from backend.workflows.observability.redaction import redact_mapping
+from backend.workflows.observability.redaction import redact_mapping, redact_text
 from backend.workflows.operations.models import ExternalOperation, ExternalOperationAttempt
 from backend.workflows.operations.repository import ExternalOperationRepository
 from backend.workflows.runtime.errors import InvalidRuntimeInputError, WorkflowRunNotFoundError
@@ -258,10 +258,10 @@ def _review_events(
 
     The table holds one row per decision and nothing else; a correction appends
     a new row, so replaying the list in ``created_at`` order reproduces the
-    full audit trail. The reason is a stored free-text value the author
-    explicitly wrote, so it is passed through (trimmed and length-bounded)
-    rather than run through the generic summary redactor, which is tuned for
-    provider payloads rather than operator statements.
+    full audit trail. The reason is operator-typed free text — the only such
+    value on any timeline summary — and reviewers naturally paste contact
+    details into it, so it is redacted at this projection boundary like every
+    other summary (see ``_review_summary``).
     """
     step_label = f"{step.node_id} ({step.node_type})"
     events: list[ActivityEvent] = []
@@ -286,8 +286,21 @@ def _review_events(
 
 
 def _review_summary(step_label: str, review: StepReviewRecord) -> str:
-    """One bounded, human sentence describing a single review decision."""
-    reason = _bounded(review.reason, _MAX_REVIEW_REASON_LENGTH)
+    """One bounded, human sentence describing a single review decision.
+
+    The reason is the only operator-typed free text that enters a timeline
+    ``summary``, and the activity API's contract is that responses redact
+    personal attributes from stored summaries. A reviewer writing "called the
+    customer at +44… or emailed jane@…" is the expected use of the reason box,
+    not an edge case, so the same ``redact_text`` used for every other stored
+    summary runs here too.
+
+    Order: trim and cap to the write-side 2000-character bound first so a
+    legacy oversized row never reaches the regexes; ``redact_text`` then masks
+    email/phone/token patterns and applies its own 500-character output bound,
+    which is the effective length of a projected summary.
+    """
+    reason = redact_text(_bounded(review.reason, _MAX_REVIEW_REASON_LENGTH))
     verdict = "continued" if review.decision == "continue" else "terminated the branch"
     base = f"A reviewer {verdict} step {step_label}."
     return f"{base} Reason: {reason}" if reason else base

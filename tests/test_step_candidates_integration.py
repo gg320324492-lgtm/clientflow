@@ -289,6 +289,48 @@ async def test_a_step_without_candidates_returns_an_empty_page(
     assert page.candidates_truncated is False
 
 
+async def test_a_candidate_deleted_after_parking_is_reported_as_truncation(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A candidate that disappears after the park is dropped *and* announced.
+
+    The step stored two ids, so ``candidate_count`` stays 2; the page now holds
+    one row. The operator must be told a candidate is missing rather than shown
+    a silently shorter list that looks complete.
+    """
+    first = await _seed_contact(
+        auth_session_factory,
+        tenant_id=tenant.id,
+        display_name="Ada Lovelace",
+        email="shared@example.test",
+    )
+    second = await _seed_contact(
+        auth_session_factory,
+        tenant_id=tenant.id,
+        display_name="Grace Hopper",
+        email="shared@example.test",
+    )
+    run_id, step_id = await _park_ambiguous(
+        auth_session_factory, tenants, tenant, email="shared@example.test"
+    )
+
+    # Soft-delete one candidate after the step parked on both.
+    async with auth_session_factory() as session:
+        contact = await session.get(Contact, second)
+        assert contact is not None
+        contact.deleted_at = datetime.now(UTC)
+        await session.commit()
+
+    async with auth_session_factory() as session:
+        page = await _candidate_service(session).list_candidates(tenant.id, run_id, step_id)
+
+    assert [candidate.id for candidate in page.candidates] == [first]
+    assert page.candidate_count == 2
+    assert page.candidates_truncated is True
+
+
 async def test_contact_summary_repository_never_crosses_tenants(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,

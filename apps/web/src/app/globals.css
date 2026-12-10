@@ -1885,6 +1885,69 @@ code {
   color: var(--text-muted);
 }
 
+/* 模糊联系人复核的候选列表（CF-143） */
+
+.run-review-candidates {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.run-review-candidates legend {
+  padding: 0 4px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.run-review-candidates-status,
+.run-review-candidates-truncated,
+.run-review-candidates-empty,
+.run-review-candidates-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.run-review-candidates-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.run-review-candidate {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.run-review-candidate:hover {
+  background: var(--surface-muted);
+}
+
+.run-review-candidate-name {
+  font-weight: 500;
+}
+
+.run-review-candidate-company {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.run-review-candidate-id {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 @media (max-width: 720px) {
   .activity-run-row {
     grid-template-columns: 1fr;

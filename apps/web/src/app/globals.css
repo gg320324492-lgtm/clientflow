@@ -1961,6 +1961,8 @@ code {
   .run-timeline-item {
     grid-template-columns: 1fr;
   }
+}
+
 /* ---------- 总览 ---------- */
 
 .page-overview .overview-section {

@@ -90,6 +90,16 @@ class ResolveContactOutput(NodeOutput):
     contact_id: UUID | None = None
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     ambiguous: bool = False
+    # CF-142: when the match is parked, the operator needs the candidates to
+    # choose from. The run history rejects nested payloads and truncates any
+    # string at 512 characters, so this flat list is capped (see
+    # ``ResolveContactExecutor._MAX_STORED_CANDIDATES``). ``candidate_count``
+    # is the true number of matches; when it exceeds the stored list,
+    # ``candidates_truncated`` is set so a caller never mistakes an omitted
+    # candidate for "does not exist".
+    candidate_contact_ids: list[UUID] = Field(default_factory=list)
+    candidate_count: int = 0
+    candidates_truncated: bool = False
 
 
 class QualifyConfig(NodeConfig):

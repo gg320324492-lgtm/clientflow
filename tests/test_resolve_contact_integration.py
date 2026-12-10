@@ -33,9 +33,23 @@ from backend.leads.contacts.models import (
 )
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from backend.workflows.nodes.schemas import ValidateOutput
+from backend.workflows.runtime.errors import (
+    InvalidRuntimeInputError,
+    ResolvedContactNotCandidateError,
+)
+from backend.workflows.runtime.executor import (
+    ExecutorRegistry,
+    NodeExecutionContext,
+    NodeExecutionResult,
+)
 from backend.workflows.runtime.jobs import DurableJobType
 from backend.workflows.runtime.leasing import ClaimedWork, WorkSource
-from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
+from backend.workflows.runtime.models import (
+    WorkflowRunState,
+    WorkflowStepReviewDecision,
+    WorkflowStepRunState,
+)
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.worker import (
@@ -225,8 +239,10 @@ async def _execute(
     session_factory: async_sessionmaker[AsyncSession],
     tenant_id: UUID,
     step_id: UUID,
+    *,
+    executors=None,
 ):
-    handler = WorkflowStepExecuteHandler(session_factory)
+    handler = WorkflowStepExecuteHandler(session_factory, executors=executors)
     work = ClaimedWork(
         source=WorkSource.JOB,
         id=uuid4(),
@@ -585,3 +601,372 @@ async def test_upstream_resolve_output_conflicts_with_this_steps_match(
     assert second.output_summary["ambiguous"] is True
     run = await _get_run(auth_session_factory, tenant.id, run_id)
     assert run.state is WorkflowRunState.WAITING_FOR_REVIEW
+
+
+# -- CF-142: resolving an ambiguous park ------------------------------------
+
+
+class _CapturingValidateExecutor:
+    """A Validate stand-in that records the input the worker assembled."""
+
+    node_type = "Validate"
+
+    def __init__(self) -> None:
+        self.inputs: list[dict[str, object]] = []
+
+    async def execute(self, context: NodeExecutionContext) -> NodeExecutionResult:
+        self.inputs.append(dict(context.input_summary))
+        return NodeExecutionResult.succeeded(ValidateOutput(accepted=True))
+
+
+def _resolve_then_validate_graph() -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "nodes": [
+            _trigger(),
+            {"id": "resolve", "type": "ResolveContact", "version": 1, "config": {}},
+            {
+                "id": "after",
+                "type": "Validate",
+                "version": 1,
+                "config": {"required_fields": ["email"]},
+            },
+        ],
+        "edges": [
+            {"from": "trigger", "to": "resolve"},
+            {"from": "resolve", "to": "after"},
+        ],
+    }
+
+
+async def _publish_with_membership(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+    graph: dict[str, object],
+) -> tuple[UUID, UUID]:
+    user = await tenants.create_user()
+    membership = await tenants.create_membership(tenant=tenant, user=user)
+    async with session_factory() as session:
+        service = WorkflowDefinitionService(SqlWorkflowDefinitionRepository(session))
+        definition, draft = await service.create_workflow(
+            tenant.id,
+            actor_membership_id=membership.id,
+            key=f"cf142-{uuid4().hex[:10]}",
+            name="CF-142 ambiguity resolution test",
+            graph=graph,
+        )
+        published = await service.publish(
+            tenant.id,
+            definition.id,
+            draft.id,
+            actor_membership_id=membership.id,
+        )
+    return published.id, membership.id
+
+
+async def _review(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    step_id: UUID,
+    *,
+    decision: WorkflowStepReviewDecision,
+    membership_id: UUID,
+    resolved_contact_id: UUID | None = None,
+    reason: str = "operator chose the correct contact",
+):
+    async with session_factory() as session:
+        service = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session))
+        step = await service.resolve_review(
+            tenant_id,
+            step_id,
+            decision=decision,
+            reason=reason,
+            actor_membership_id=membership_id,
+            resolved_contact_id=resolved_contact_id,
+        )
+        await session.refresh(step)
+        session.expunge(step)
+        return step
+
+
+def _candidates_from(step) -> set[str]:
+    raw = step.output_summary["candidate_contact_ids"]
+    return {token for token in raw.split(",") if token}
+
+
+async def _park_ambiguous_run(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+    *,
+    graph=None,
+) -> tuple[UUID, UUID, UUID, UUID, UUID, UUID]:
+    """Seed two contacts sharing an email, park the resolve step, return ids.
+
+    Returns ``(run_id, resolve_step_id, after_step_id, first, second, membership_id)``.
+    """
+    first = await _seed_contact(session_factory, tenant_id=tenant.id, email="shared@example.test")
+    second = await _seed_contact(session_factory, tenant_id=tenant.id, email="shared@example.test")
+    assert first != second
+    version_id, membership_id = await _publish_with_membership(
+        session_factory, tenants, tenant, graph or _resolve_then_validate_graph()
+    )
+    run_id, steps = await _create_run(
+        session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "shared@example.test"},
+    )
+    await _dispatch(session_factory, tenant.id, run_id)
+    resolve_step_id = _step_for(steps, "resolve").id
+    after_step_id = _step_for(steps, "after").id
+    await _execute(session_factory, tenant.id, resolve_step_id)
+    step, _ = await _step_and_attempts(session_factory, tenant.id, resolve_step_id)
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    return run_id, resolve_step_id, after_step_id, first, second, membership_id
+
+
+async def test_ambiguous_park_exposes_the_candidates(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: the operator must see who they are choosing between."""
+    _, step_id, _, first, second, _ = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+
+    assert step.output_summary["ambiguous"] is True
+    assert step.output_summary["contact_id"] is None
+    assert step.output_summary["candidate_count"] == 2
+    assert step.output_summary["candidate_contact_ids_count"] == 2
+    assert _candidates_from(step) == {str(first), str(second)}
+
+
+async def test_continue_with_chosen_contact_rewrites_output_and_feeds_downstream(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: the chosen candidate lands in the output and reaches the next step."""
+    run_id, step_id, after_step_id, first, second, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+
+    step = await _review(
+        auth_session_factory,
+        tenant.id,
+        step_id,
+        decision=WorkflowStepReviewDecision.CONTINUE,
+        membership_id=membership_id,
+        resolved_contact_id=first,
+    )
+
+    assert step.state is WorkflowStepRunState.SUCCEEDED
+    assert step.output_summary["contact_id"] == str(first)
+    assert step.output_summary["ambiguous"] is False
+    assert step.output_summary["confidence"] == 1.0
+    assert step.output_summary["disposition"] == "approved"
+
+    capture = _CapturingValidateExecutor()
+    result = await _execute(
+        auth_session_factory,
+        tenant.id,
+        after_step_id,
+        executors=ExecutorRegistry().register(capture),
+    )
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    assert capture.inputs[-1]["contact_id"] == str(first)
+    assert capture.inputs[-1]["contact_id"] != str(second)
+
+    run = await _get_run(auth_session_factory, tenant.id, run_id)
+    assert run.state is WorkflowRunState.SUCCEEDED
+
+
+async def test_continue_without_a_contact_keeps_the_old_behaviour(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """Backward compatibility: a bare ``continue`` still leaves the match open."""
+    _, step_id, _, _, _, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+
+    step = await _review(
+        auth_session_factory,
+        tenant.id,
+        step_id,
+        decision=WorkflowStepReviewDecision.CONTINUE,
+        membership_id=membership_id,
+    )
+
+    assert step.state is WorkflowStepRunState.SUCCEEDED
+    assert step.output_summary["contact_id"] is None
+    assert step.output_summary["ambiguous"] is True
+    assert step.output_summary["disposition"] == "approved"
+
+
+async def test_continue_rejects_a_contact_outside_the_candidates(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """The chosen id must be one the executor surfaced, not any contact."""
+    stranger = await _seed_contact(
+        auth_session_factory, tenant_id=tenant.id, email="stranger@example.test"
+    )
+    _, step_id, _, first, second, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+    assert stranger not in {first, second}
+
+    with pytest.raises(ResolvedContactNotCandidateError):
+        await _review(
+            auth_session_factory,
+            tenant.id,
+            step_id,
+            decision=WorkflowStepReviewDecision.CONTINUE,
+            membership_id=membership_id,
+            resolved_contact_id=stranger,
+        )
+
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    assert step.output_summary["contact_id"] is None
+
+
+async def test_continue_rejects_another_tenants_contact(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """Candidate membership is tenant-scoped, so a foreign id cannot be chosen."""
+    other_tenant = await tenants.create_tenant()
+    foreign = await _seed_contact(
+        auth_session_factory, tenant_id=other_tenant.id, email="foreign@example.test"
+    )
+    _, step_id, _, _, _, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+
+    with pytest.raises(ResolvedContactNotCandidateError):
+        await _review(
+            auth_session_factory,
+            tenant.id,
+            step_id,
+            decision=WorkflowStepReviewDecision.CONTINUE,
+            membership_id=membership_id,
+            resolved_contact_id=foreign,
+        )
+
+
+async def test_terminate_still_writes_no_contact(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """Terminate is unchanged: it rejects the match and never names a contact."""
+    _, step_id, _, _, _, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+
+    step = await _review(
+        auth_session_factory,
+        tenant.id,
+        step_id,
+        decision=WorkflowStepReviewDecision.TERMINATE,
+        membership_id=membership_id,
+    )
+
+    assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
+    assert step.output_summary["contact_id"] is None
+    assert step.output_summary["disposition"] == "rejected"
+
+
+async def test_terminate_rejects_a_resolved_contact(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A chosen contact only makes sense with ``continue``; reject it explicitly."""
+    _, step_id, _, first, _, membership_id = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+
+    with pytest.raises(InvalidRuntimeInputError):
+        await _review(
+            auth_session_factory,
+            tenant.id,
+            step_id,
+            decision=WorkflowStepReviewDecision.TERMINATE,
+            membership_id=membership_id,
+            resolved_contact_id=first,
+        )
+
+
+async def test_many_candidates_are_capped_but_the_total_is_reported(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: a long candidate list must never silently lose a contact.
+
+    The stored list is one comma-separated string, and the summary layer
+    truncates any string at 512 characters. With 37 characters per joined
+    UUID, 14 candidates would push the last one past the cut and
+    ``_candidate_contact_ids`` would drop the half-written token without a
+    word — the operator would see it in ``candidate_count`` and then be told
+    it is not a candidate. Seed more than the 512-character capacity and
+    assert the stored list is capped, the true total survives, and the
+    truncation is flagged.
+    """
+    seeded = [
+        await _seed_contact(auth_session_factory, tenant_id=tenant.id, email="crowd@example.test")
+        for _ in range(14)
+    ]
+    assert len(set(seeded)) == 14
+    version_id, membership_id = await _publish_with_membership(
+        auth_session_factory, tenants, tenant, _resolve_then_validate_graph()
+    )
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "crowd@example.test"},
+    )
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+    step_id = _step_for(steps, "resolve").id
+
+    await _execute(auth_session_factory, tenant.id, step_id)
+
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    # The true total is never the truncated one.
+    assert step.output_summary["candidate_count"] == 14
+    assert step.output_summary["candidates_truncated"] is True
+    stored = _candidates_from(step)
+    assert len(stored) == 10
+    # Every stored token is a whole UUID, so nothing was cut mid-value.
+    for token in stored:
+        assert UUID(token) in set(seeded)
+    # And the stored list stays inside the summary's own limit.
+    assert len(step.output_summary["candidate_contact_ids"]) <= 512
+
+
+async def test_short_candidate_list_is_not_flagged_as_truncated(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: the normal two-candidate park is complete, not truncated."""
+    _, step_id, _, first, second, _ = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+
+    assert step.output_summary["candidate_count"] == 2
+    assert step.output_summary["candidates_truncated"] is False
+    assert _candidates_from(step) == {str(first), str(second)}

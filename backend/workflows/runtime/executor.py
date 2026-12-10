@@ -318,6 +318,16 @@ class ResolveContactExecutor:
 
     node_type = NodeKind.RESOLVE_CONTACT.value
 
+    # CF-142: the parked step stores its candidates as one comma-separated
+    # string in the flat output summary, and ``_summarise_value`` truncates any
+    # string at 512 characters. A UUID costs 37 characters joined (36 + comma),
+    # so 13 fit (481) and the 14th would be cut mid-value and then silently
+    # dropped by ``_candidate_contact_ids``. Cap the stored list below that and
+    # report the true total in ``candidate_count`` plus
+    # ``candidates_truncated``, so an omitted candidate is never mistaken for
+    # one that does not exist.
+    _MAX_STORED_CANDIDATES = 10
+
     _IDENTIFIER_TYPES: Mapping[str, ContactIdentifierType] = {
         "email": ContactIdentifierType.EMAIL,
         "phone": ContactIdentifierType.PHONE,
@@ -333,7 +343,7 @@ class ResolveContactExecutor:
                 session, context.tenant_id, config, context.input_summary
             )
             if len(matched) > 1:
-                return self._ambiguous()
+                return self._ambiguous(matched)
             if len(matched) == 1:
                 resolved = next(iter(matched))
                 # The flat input can name a contact that is *not* the one this
@@ -354,7 +364,9 @@ class ResolveContactExecutor:
                     and referenced != resolved
                     and await self._contact_is_live(session, context.tenant_id, referenced)
                 ):
-                    return self._ambiguous()
+                    # Both contacts are live and implicated; the operator must
+                    # choose, so both are candidates (CF-142).
+                    return self._ambiguous({resolved, referenced})
                 return NodeExecutionResult.succeeded(
                     ResolveContactOutput(
                         contact_id=resolved,
@@ -369,9 +381,18 @@ class ResolveContactExecutor:
         )
 
     @staticmethod
-    def _ambiguous() -> NodeExecutionResult:
+    def _ambiguous(candidates: set[UUID] | None = None) -> NodeExecutionResult:
+        ordered = sorted(candidates or set())
+        stored = ordered[: ResolveContactExecutor._MAX_STORED_CANDIDATES]
         return NodeExecutionResult.needs_review(
-            ResolveContactOutput(contact_id=None, confidence=0.0, ambiguous=True)
+            ResolveContactOutput(
+                contact_id=None,
+                confidence=0.0,
+                ambiguous=True,
+                candidate_contact_ids=stored,
+                candidate_count=len(ordered),
+                candidates_truncated=len(stored) < len(ordered),
+            )
         )
 
     async def _match_identifiers(

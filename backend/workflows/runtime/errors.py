@@ -96,6 +96,22 @@ class InvalidAttemptTransitionError(WorkflowRuntimeError):
         self.target = target
 
 
+class ResolvedContactNotCandidateError(WorkflowRuntimeError):
+    """A review chose a contact that is not among the parked step's candidates.
+
+    CF-142: ``continue`` may name the contact an ambiguous ``ResolveContact``
+    step should resolve to, but only one the executor actually surfaced. This
+    keeps a caller from pointing the run at any contact in the tenant.
+    """
+
+    status_code = 422
+    code = "resolved_contact_not_candidate"
+
+    def __init__(self, contact_id: object) -> None:
+        super().__init__(f"Contact {contact_id} is not a candidate for this review.")
+        self.contact_id = contact_id
+
+
 class WorkflowVersionNotRunnableError(WorkflowRuntimeError):
     """The version is missing for this tenant or has not been published."""
 

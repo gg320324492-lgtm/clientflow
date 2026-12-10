@@ -8,6 +8,8 @@ Usage::
     python -m apps.worker.main soft-delete --apply
     python -m apps.worker.main purge --dry-run
     python -m apps.worker.main purge --apply
+    python -m apps.worker.main stuck-runs
+    python -m apps.worker.main stuck-runs --tenant-id <uuid> --limit 500
 
 ``run-once`` is the default and exits after one tick, which keeps CI and local
 verification offline. ``--forever`` is an explicit opt-in and is intended for a
@@ -37,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.api.settings import Settings
 from apps.worker.purge import build_purge_parser, purge_main
 from apps.worker.soft_delete import build_soft_delete_parser, soft_delete_main
+from apps.worker.stuck_runs import build_stuck_runs_parser, stuck_runs_main
 from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
@@ -92,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(soft_delete_main(build_soft_delete_parser().parse_args(arguments[1:])))
     if arguments and arguments[0] == "purge":
         return asyncio.run(purge_main(build_purge_parser().parse_args(arguments[1:])))
+    if arguments and arguments[0] == "stuck-runs":
+        return asyncio.run(stuck_runs_main(build_stuck_runs_parser().parse_args(arguments[1:])))
     parser = argparse.ArgumentParser(prog="clientflow-worker")
     parser.add_argument("command", nargs="?", choices=["run-once"], default="run-once")
     parser.add_argument("--worker-id", default=None)

@@ -274,8 +274,11 @@ drives a synthetic widget module.
 Evidence: `backend/integrations/tests/test_highlevel_adapter.py::
 test_deferred_writes_and_webhooks_fail_closed`; the default email transport
 refuses real sending (`test_email_sparkpost.py::
-test_default_transport_refuses_real_sending`); no runtime node executor calls
-CRM or email adapters; authorization suites pass.
+test_default_transport_refuses_real_sending`); none of the five runtime node
+executors (`Validate`, `Normalize`, `StopCondition`, `WaitUntil`,
+`HumanReview`) calls CRM or email adapters, and the provider-calling nodes
+(`ResolveContact`, `Qualify`, `CRMUpsert`, `SendEmail`) have no executor;
+authorization suites pass.
 
 This is clear **because the external-effect path is not wired**, not because a
 live write/send was attempted and denied. Re-verify when CF-104 enables

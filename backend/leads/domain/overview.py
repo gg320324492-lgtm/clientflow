@@ -16,6 +16,19 @@ Metric definitions (all scoped to one tenant):
   soft-deleted leads so a metric never counts hidden rows.
 * ``run_failures_last_24h`` — ``workflow_run`` rows in
   ``permanently_failed`` whose ``finished_at`` falls inside the window.
+* ``runs_awaiting_review`` — ``workflow_run`` rows in ``waiting_for_review``.
+
+``pending_review_count`` and ``runs_awaiting_review`` are deliberately two
+separate numbers. The first counts *leads* whose routing decision asked for a
+person; the second counts *workflow runs* parked by a ``HumanReview`` node
+(CF-136). Collapsing them would make one number mean two things, and before
+CF-139 the only visible one was the lead count — which is always zero while
+``Qualify`` has no executor, so an operator reading the overview was told
+"nothing awaits review" while a run sat parked. See CF-139.
+
+``workflow_run`` has no ``deleted_at``: OD-05 purges runs by cascading from the
+lead they belong to, so a parked run of a purged lead cannot outlive it. The
+count therefore needs no soft-delete filter of its own.
 
 Time and freshness: every comparison uses the database clock through
 :func:`due_reference`, never the application host clock. ``generated_at`` is
@@ -60,6 +73,7 @@ class OverviewSummary:
     total_leads: int
     qualification_counts: Sequence[QualificationCount]
     pending_review_count: int
+    runs_awaiting_review: int
     run_failures_last_24h: int
     generated_at: datetime
     window_hours: int
@@ -103,12 +117,14 @@ class SqlOverviewRepository:
         )
         qualification_counts = await self._qualification_counts(tenant_id)
         pending_review_count = await self._pending_review_count(tenant_id)
+        runs_awaiting_review = await self._runs_awaiting_review(tenant_id)
         run_failures = await self._run_failures(tenant_id, window_hours=window_hours)
         generated_at = await self._generated_at()
         return OverviewSummary(
             total_leads=total_leads,
             qualification_counts=qualification_counts,
             pending_review_count=pending_review_count,
+            runs_awaiting_review=runs_awaiting_review,
             run_failures_last_24h=run_failures,
             generated_at=generated_at,
             window_hours=window_hours,
@@ -174,6 +190,23 @@ class SqlOverviewRepository:
             ),
         )
         return int(pending or 0)
+
+    async def _runs_awaiting_review(self, tenant_id: UUID) -> int:
+        """Count runs parked by a human-review node (CF-139).
+
+        One run may park several steps, but the operator acts on the run, so
+        the run is the unit. ``workflow_run`` has no ``deleted_at``; a purged
+        lead cascades its runs away (OD-05), so no extra filter is needed.
+        """
+        awaiting = await self._session.scalar(
+            select(func.count())
+            .select_from(WorkflowRun)
+            .where(
+                WorkflowRun.tenant_id == tenant_id,
+                WorkflowRun.state == WorkflowRunState.WAITING_FOR_REVIEW.value,
+            ),
+        )
+        return int(awaiting or 0)
 
     async def _run_failures(self, tenant_id: UUID, *, window_hours: int) -> int:
         cutoff = due_reference(None) - timedelta(hours=window_hours)

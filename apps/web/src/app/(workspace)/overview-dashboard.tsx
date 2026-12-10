@@ -43,6 +43,8 @@ export interface OverviewDashboardProps {
  *
  * - 只展示 `GET /api/v1/overview/summary` 真实返回的计数，不推导任何指标；
  * - 六个资格状态始终全部展示（含 0），与待复核数量分开呈现；
+ * - 「待复核」（线索路由判定）与「等待复核的运行」（`waiting_for_review`
+ *   的运行）是两个独立指标，各有自己的链接，不合并（CF-139）；
  * - 明确展示 `generated_at` 与 `window_hours`，让用户知道数据新鲜度；
  * - 每次进入页面重新请求：响应序号不匹配的迟到结果直接丢弃。
  */
@@ -159,6 +161,22 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
             </p>
             <Link className="overview-metric-link" href="/reviews">
               前往复核队列
+            </Link>
+          </article>
+
+          <article className="overview-metric">
+            <h3>等待复核的运行</h3>
+            <p className="overview-metric-value">
+              {formatCount(summary.runs_awaiting_review)}
+            </p>
+            <p className="overview-metric-definition">
+              {OVERVIEW_METRIC_DEFINITIONS.runs_awaiting_review}
+            </p>
+            <Link
+              className="overview-metric-link"
+              href="/activity?state=waiting_for_review"
+            >
+              查看停住的运行
             </Link>
           </article>
 

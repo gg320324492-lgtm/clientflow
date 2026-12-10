@@ -20,6 +20,7 @@ const ZERO_SUMMARY: OverviewSummary = {
     { state: "error", count: 0 },
   ],
   pending_review_count: 0,
+  runs_awaiting_review: 0,
   run_failures_last_24h: 0,
   generated_at: "2026-12-07T12:00:00.123456+00:00",
   window_hours: 24,

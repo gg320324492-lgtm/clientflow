@@ -28,6 +28,7 @@ describe("ApiClient.getOverviewSummary", () => {
         { state: "error", count: 0 },
       ],
       pending_review_count: 1,
+      runs_awaiting_review: 0,
       run_failures_last_24h: 1,
       generated_at: "2026-12-07T12:00:00.123456+00:00",
       window_hours: 24,

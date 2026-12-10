@@ -138,6 +138,7 @@
 | `total_leads` | 当前租户 `lead` 行数。 |
 | `qualification_counts` | `lead` 按 `qualification_state` 分组计数；六个状态全部返回（含 0），顺序与枚举定义一致。 |
 | `pending_review_count` | 每个线索只看**最新**一条路由决策（按 `created_at`、`id` 降序取第一条，窗口函数 `row_number()` 实现）；最新决策为 `needs_review` 且尚未被 `lead_review_resolution` 覆盖的线索数。与 CF-054 复核队列的「最新决策优先、已覆盖即出队」语义一致。 |
+| `runs_awaiting_review` | 当前租户 `workflow_run` 中状态为 `waiting_for_review` 的运行数（CF-139）。按**运行**计数而非步骤：一个运行可能停多个 `needs_review` 步骤，但运维处理的是运行。`workflow_run` 没有 `deleted_at`；OD-05 通过 lead 级联删除运行，因此不需要额外的软删除过滤。与 `pending_review_count` 是两个不同的数字，不可合并。 |
 | `run_failures_last_24h` | `workflow_run` 中状态为 `permanently_failed` 且 `finished_at` 落在最近 24 小时内的运行数。`cancelled` 与 `retryable_failed` 不计入。 |
 | `generated_at` | 本次请求从数据库 `now()` 读取的时间戳。 |
 | `window_hours` | 固定为 24，与 `run_failures_last_24h` 的统计窗口一致。 |

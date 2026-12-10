@@ -545,6 +545,13 @@ export interface OverviewSummary {
   qualification_counts: QualificationCount[];
   /** 最新路由判定为 ``needs_review`` 且尚未被人工复核覆盖的线索数。 */
   pending_review_count: number;
+  /**
+   * 停在 ``waiting_for_review`` 的运行数（CF-139）。
+   *
+   * 与 ``pending_review_count`` 是两个不同的数字：前者数线索的路由判定，
+   * 后者数被 ``HumanReview`` 节点停下的运行。合并会让一个数字有两种含义。
+   */
+  runs_awaiting_review: number;
   /** 最近 ``window_hours`` 小时内 ``permanently_failed`` 的运行数。 */
   run_failures_last_24h: number;
   generated_at: string;

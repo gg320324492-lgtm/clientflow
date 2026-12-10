@@ -578,14 +578,19 @@ contact, lead and `created` activity — so the lead must be in
 
 If the lead is still absent after those checks, capture the `event_id`, the
 response status and the `lead_id` (when present) and escalate. The runtime
-does have six node executors now — `Validate`, `Normalize`, `StopCondition`,
-`WaitUntil`, `HumanReview` and `ResolveContact` — so a published workflow
-follows those nodes automatically. `ResolveContact` matches the run to a single
-contact by email/phone; when two contacts share the identifier it parks the run
-in `waiting_for_review` instead of silently choosing one. The remaining node
-types (`Qualify`, `CRMUpsert`, `SendEmail`) have no executor yet and fail
-permanently with `node_executor_not_implemented` instead of being skipped; see
-§8.7 when a run looks stuck.
+does have seven node executors now — `Validate`, `Normalize`, `StopCondition`,
+`WaitUntil`, `HumanReview`, `ResolveContact` and `Qualify` — so a published
+workflow follows those nodes automatically. `ResolveContact` matches the run to
+a single contact by email/phone; when two contacts share the identifier it
+parks the run in `waiting_for_review` instead of silently choosing one.
+`Qualify` reads the lead's newest live `lead_extraction_result` and runs the
+deterministic policy named by the node's `rules_ref`; it calls no model, so a
+verdict is reproducible from the stored row. A `needs_review` verdict parks the
+run the same way, and an unregistered `rules_ref` fails the step permanently
+rather than quietly using the default policy. The remaining node types
+(`CRMUpsert`, `SendEmail`) have no executor yet and fail permanently with
+`node_executor_not_implemented` instead of being skipped; see §8.7 when a run
+looks stuck.
 
 ### 8.3 "The review queue is empty"
 

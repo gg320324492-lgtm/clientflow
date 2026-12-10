@@ -591,12 +591,12 @@ rather than quietly using the default policy. A verdict is also projected onto
 `lead.qualification_state` (CF-146) so the inbox badges, filters and overview
 distribution reflect it: `qualified` → `qualified`, `not_qualified` →
 `unqualified`, `needs_review` → `needs_review`. A permanent failure writes no
-lead state — "we could not decide" is not "we decided the lead is unqualified". `QualifyConfig` is strict
-(`extra="forbid"`) and the worker re-validates a node's config on every
-execution, so a graph that still carries the removed `min_score` field fails
-with `node_config_invalid` rather than being silently ignored — edit the draft
-and republish, since a published version is immutable. No graph in the database
-carries that field today. The remaining node types
+lead state — "we could not decide" is not "we decided the lead is unqualified".
+`QualifyConfig` is strict (`extra="forbid"`) and the worker re-validates a
+node's config on every execution, so a graph that still carries the removed
+`min_score` field fails with `node_config_invalid` rather than being silently
+ignored — edit the draft and republish, since a published version is immutable.
+No graph in the database carries that field today. The remaining node types
 (`CRMUpsert`, `SendEmail`) have no executor yet and fail permanently with
 `node_executor_not_implemented` instead of being skipped; see §8.7 when a run
 looks stuck.

@@ -831,7 +831,10 @@ runbook.
    visible: `python -m apps.worker.main stuck-runs` reports every non-terminal
    run that no sweep and no operator can advance, and exits non-zero when it
    finds one, so a monitor can alert on it instead of waiting for the next hand
-   written probe (section 8.7). **Impact:** a bound endpoint now starts a run
+   written probe (section 8.7). CF-139 puts that run on the dashboard: the
+   overview page now shows 「等待复核的运行」 next to 「待复核」, because the latter
+   counts lead routing decisions and stays at zero while `Qualify` has no
+   executor. **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time and stop for a
    person at `HumanReview`, but a run still stops at the first node without an
    executor, so qualification and delivery remain unimplemented.

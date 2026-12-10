@@ -101,3 +101,4 @@ OD-05d,276,https://github.com/gg320324492-lgtm/clientflow/issues/276,Soft-delete
 OD-05e,280,https://github.com/gg320324492-lgtm/clientflow/issues/280,Schedule the retention commands and record each run,E10,M9,P0,completed,
 CF-144,350,https://github.com/gg320324492-lgtm/clientflow/issues/350,Close the unclosed 720px media query in globals.css,E07,M7,P0,completed,
 CF-145,353,https://github.com/gg320324492-lgtm/clientflow/issues/353,Implement the Qualify executor from the stored extraction,E05,M9,P0,completed,
+CF-146,357,https://github.com/gg320324492-lgtm/clientflow/issues/357,Project the Qualify verdict onto lead qualification state,E05,M9,P0,completed,

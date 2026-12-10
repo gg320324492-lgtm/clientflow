@@ -827,11 +827,14 @@ runbook.
    soft-delete check. A lead that is missing, purged or owned by another tenant
    skips the run with `lead_unavailable` instead of starting it with an empty
    input. The run and step read APIs redact `email`, `phone` and `name` in
-   their summaries; the stored value stays exact. **Impact:** a bound endpoint
-   now starts a run that can pass `Validate`, anchor `WaitUntil` to the event
-   time and stop for a person at `HumanReview`, but a run still stops at the
-   first node without an executor, so qualification and delivery remain
-   unimplemented.
+   their summaries; the stored value stays exact. CF-138 makes a dead run
+   visible: `python -m apps.worker.main stuck-runs` reports every non-terminal
+   run that no sweep and no operator can advance, and exits non-zero when it
+   finds one, so a monitor can alert on it instead of waiting for the next hand
+   written probe (section 8.7). **Impact:** a bound endpoint now starts a run
+   that can pass `Validate`, anchor `WaitUntil` to the event time and stop for a
+   person at `HumanReview`, but a run still stops at the first node without an
+   executor, so qualification and delivery remain unimplemented.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

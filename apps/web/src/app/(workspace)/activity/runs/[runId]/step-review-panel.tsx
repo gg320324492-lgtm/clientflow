@@ -155,8 +155,10 @@ function StepReviewForm({
   const fieldId = `step-review-${step.id}`;
 
   async function submit(decision: StepReviewDecision) {
-    // 权限门：按钮被禁用时不会走到这里；即便被强行启用也不发请求。
-    if (!canResolve || submitting || refreshing) {
+    // ``canResolve`` 只由按钮的 ``disabled`` 表达：React 不会在禁用按钮上
+    // 触发 ``onClick``，所以这里再查一次权限是永远不会执行的死代码（变异
+    // 验证时删掉它没有任何测试变红）。真正的安全边界在服务端。
+    if (submitting || refreshing) {
       return;
     }
     const error = validateStepReviewReason(reason);

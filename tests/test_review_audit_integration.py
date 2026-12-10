@@ -12,6 +12,7 @@ Synthetic values only; no real CRM/email/AI provider is contacted.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -291,3 +292,48 @@ async def test_run_without_decisions_has_no_review_event(
     timeline = await _timeline(auth_session_factory, tenant.id, run_id)
 
     assert "review.decided" not in [event.event_type for event in timeline.events]
+
+
+async def test_decision_is_stamped_with_the_step_finish_time(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """The review row shares the step's finish time, not the transaction start.
+
+    ``workflow_step_review.created_at`` used to fall back to its ``now()``
+    server default, which is PostgreSQL's ``transaction_timestamp()``: frozen
+    when the transaction *began*. ``step.finished_at`` is stamped later in that
+    same transaction from the application clock. On a slow transaction the
+    review row therefore carried an earlier timestamp than the step it
+    resolved, and the timeline rendered the decision before the outcome it
+    caused. A fixed clock makes this deterministic: both values must be exactly
+    the injected instant, which the server default can never satisfy.
+    """
+    # A future instant: the step was created from the real clock, and
+    # ``finished_at`` may not precede ``started_at``.
+    fixed = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
+    tenant = await tenants.create_tenant()
+    reviewer = await tenants.create_user()
+    membership = await tenants.create_membership(tenant=tenant, user=reviewer)
+    version_id = await _publish(auth_session_factory, tenant.id, membership.id)
+    run_id, step = await _create_running_run(auth_session_factory, tenant.id, version_id)
+    await _park_for_review(auth_session_factory, tenant.id, step.id)
+
+    async with auth_session_factory() as session:
+        runtime = WorkflowRuntimeService(SqlWorkflowRuntimeRepository(session), clock=lambda: fixed)
+        await runtime.resolve_review(
+            tenant.id,
+            step.id,
+            decision=WorkflowStepReviewDecision.CONTINUE,
+            reason="Confirmed",
+            actor_membership_id=membership.id,
+        )
+
+    async with auth_session_factory() as session:
+        rows = await SqlWorkflowRuntimeRepository(session).list_step_reviews(tenant.id, run_id)
+        stored_step = await session.get(WorkflowStepRun, step.id)
+
+    assert len(rows) == 1
+    assert stored_step is not None
+    assert rows[0].created_at == fixed
+    assert stored_step.finished_at == fixed

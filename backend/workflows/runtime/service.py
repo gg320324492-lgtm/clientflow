@@ -991,6 +991,17 @@ class WorkflowRuntimeService:
                 actor_membership_id=actor_membership_id,
                 decision=decision.value,
                 reason=normalized_reason,
+                # CF-145: stamp the decision with the same application clock as
+                # ``step.finished_at`` above. The column's ``server_default`` is
+                # ``now()``, i.e. PostgreSQL's ``transaction_timestamp()``, which
+                # is frozen when the transaction *began*; the step is stamped
+                # later in that same transaction. On a slow transaction the
+                # review row would then carry an earlier time than the step it
+                # resolved, and the CF-140 timeline would render the decision
+                # *before* the outcome it caused. Passing ``now`` makes both
+                # values identical, so the timeline's tie-break decides the
+                # order deterministically instead of by transaction latency.
+                created_at=now,
             )
         )
         if run.state is RUN_WAITING_FOR_REVIEW:

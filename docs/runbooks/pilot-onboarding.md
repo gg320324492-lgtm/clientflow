@@ -455,8 +455,11 @@ closed in this build (`verification_disabled`), so the check stays blocked
 
 You can prove that intake works and that an accepted delivery reaches the
 inbox. Since CF-127 an accepted delivery projects a contact and one lead in the
-same database transaction (§6.2). What you cannot prove here is qualification
-or any workflow run: neither starts from an inbound delivery yet.
+same database transaction (§6.2). Since CF-130 it also starts the automation the
+endpoint is bound to, in that same transaction; an endpoint with no binding still
+projects the lead only. What you cannot prove here is that a run reaches a
+verdict: `Qualify` fails with `node_qualify_extraction_missing` until something
+produces extraction rows, and `CRMUpsert` / `SendEmail` have no executor.
 
 ### 6.1 Prove the endpoint accepts deliveries
 
@@ -894,9 +897,11 @@ runbook.
    is never mistaken for a complete one.
    **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time, resolve the
-   contact and stop for a person at `HumanReview`, but a run still stops at the
-   first node without an executor, so qualification and delivery remain
-   unimplemented.
+   contact and stop for a person at `HumanReview`, and since CF-145/CF-146 it
+   also reaches `Qualify` — though that node still fails with
+   `node_qualify_extraction_missing` until something produces extraction rows.
+   Delivery remains unimplemented: `CRMUpsert` and `SendEmail` have no executor,
+   so a run stops at the first of those nodes.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

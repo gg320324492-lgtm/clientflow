@@ -1,19 +1,28 @@
 """Node executor protocol and the registry of implemented nodes (CF-128).
 
 The typed node registry (CF-043) declares *what* a node is; this module
-declares *how* a node runs once a ``workflow_step.execute`` job fires.  Five
-side-effect-free nodes are implemented:
+declares *how* a node runs once a ``workflow_step.execute`` job fires.  Six
+nodes are implemented:
 
 * ``Validate`` -- checks required fields in the assembled input;
 * ``Normalize`` -- canonicalises email/phone values;
 * ``StopCondition`` -- emits a terminal output and names the run state;
 * ``WaitUntil`` -- computes a durable due time (never sleeps in-process);
-* ``HumanReview`` -- parks the step for a human instead of guessing (CF-136).
+* ``HumanReview`` -- parks the step for a human instead of guessing (CF-136);
+* ``ResolveContact`` -- matches the run to a contact or parks an ambiguous
+  match for review (CF-141).
 
-Every other approved node (``ResolveContact``, ``Qualify``, ``CRMUpsert``,
-``SendEmail``) deliberately has **no** executor here.  The worker must fail
-such a step permanently with ``node_executor_not_implemented``; it must never
-record a success for work that did not happen.
+The remaining approved nodes (``Qualify``, ``CRMUpsert``, ``SendEmail``)
+deliberately have **no** executor here.  The worker must fail such a step
+permanently with ``node_executor_not_implemented``; it must never record a
+success for work that did not happen.
+
+Five executors are pure functions.  ``ResolveContact`` is the only one that
+reads the database: it opens its own short read-only session rather than
+receiving the worker's session through ``NodeExecutionContext``, so the shared
+executor contract stays free of database state and every other executor remains
+provably side-effect free.  The lookup only reads ``contact`` and
+``contact_identifier``; it never writes.
 
 Nothing in this module calls a provider, sends email, invokes AI, reads a
 credential or performs an external side effect.
@@ -30,13 +39,23 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.communication.suppression import normalize_recipient_identifier
+from backend.leads.contacts.models import (
+    Contact,
+    ContactIdentifier,
+    ContactIdentifierType,
+)
 from backend.workflows.nodes.registry import NodeKind
 from backend.workflows.nodes.schemas import (
     HumanReviewConfig,
     HumanReviewOutput,
     NormalizeConfig,
     NormalizeOutput,
+    ResolveContactConfig,
+    ResolveContactOutput,
     StopConditionConfig,
     StopConditionOutput,
     ValidateConfig,
@@ -47,6 +66,7 @@ from backend.workflows.nodes.schemas import (
 from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRun
 
 Clock = Callable[[], datetime]
+SessionFactory = async_sessionmaker[AsyncSession]
 
 #: Error code recorded when no executor exists for a node type.
 NODE_EXECUTOR_NOT_IMPLEMENTED = "node_executor_not_implemented"
@@ -269,9 +289,158 @@ class WaitUntilExecutor:
         )
 
 
-def build_default_registry(*, clock: Clock | None = None) -> ExecutorRegistry:
-    """Register every side-effect-free node the runtime implements."""
-    return (
+class ResolveContactExecutor:
+    """Resolve a run to exactly one contact, or park an ambiguous match.
+
+    ``ix_contact_identifier_lookup`` is deliberately non-unique, so one
+    normalized email/phone can belong to several contacts in a tenant.  This
+    executor surfaces that instead of silently choosing one:
+
+    * exactly one matching contact -> ``succeeded`` with its id;
+    * more than one -> ``needs_review`` so a person decides the merge;
+    * one match that contradicts a different *live* ``contact_id`` already in
+      the flat input -> ``needs_review`` as well (see the comment at the
+      reference check for how that reference arrives);
+    * none -> ``succeeded`` with ``contact_id=None`` (this node never creates
+      a contact; creation belongs to ingest).
+
+    ``ResolveContactConfig.ambiguous_policy`` only allows ``"human_review"``,
+    so an ambiguous result is always parked.  An exact identifier match has
+    full confidence (``1.0``), which can never fall below ``min_confidence``
+    (bounded to ``[0, 1]``) -- the config is validated here but needs no
+    separate branch.
+
+    This is the first executor that reads the database.  It opens its own
+    short read-only session rather than receiving the worker's session through
+    ``NodeExecutionContext``, so the shared contract stays free of database
+    state and the other five executors remain provably side-effect free.
+    """
+
+    node_type = NodeKind.RESOLVE_CONTACT.value
+
+    _IDENTIFIER_TYPES: Mapping[str, ContactIdentifierType] = {
+        "email": ContactIdentifierType.EMAIL,
+        "phone": ContactIdentifierType.PHONE,
+    }
+
+    def __init__(self, session_factory: SessionFactory) -> None:
+        self._session_factory = session_factory
+
+    async def execute(self, context: NodeExecutionContext) -> NodeExecutionResult:
+        config = _as_config(context.config, ResolveContactConfig)
+        async with self._session_factory() as session:
+            matched = await self._match_identifiers(
+                session, context.tenant_id, config, context.input_summary
+            )
+            if len(matched) > 1:
+                return self._ambiguous()
+            if len(matched) == 1:
+                resolved = next(iter(matched))
+                # The flat input can name a contact that is *not* the one this
+                # lookup just resolved, and two live contacts are then in play.
+                # The reachable source is an upstream ``ResolveContact`` step:
+                # ``_merge_input_summary`` merges ancestor outputs *over* the
+                # run input, so a node that resolved A leaves ``contact_id=A``
+                # for the next one. A lead-bound run also carries ingest's own
+                # ``contact_id``, but ingest derives it from the same contact
+                # as the identifiers, so on its own it cannot conflict. Either
+                # way, park rather than let one side silently overwrite the
+                # other. The reference only conflicts while it is still live: a
+                # soft-deleted contact is past retention (OD-05) and must not
+                # block the match.
+                referenced = _as_uuid(context.input_summary.get("contact_id"))
+                if (
+                    referenced is not None
+                    and referenced != resolved
+                    and await self._contact_is_live(session, context.tenant_id, referenced)
+                ):
+                    return self._ambiguous()
+                return NodeExecutionResult.succeeded(
+                    ResolveContactOutput(
+                        contact_id=resolved,
+                        confidence=1.0,
+                        ambiguous=False,
+                    )
+                )
+        # No identifier matched. This node never creates or guesses a contact:
+        # creating one is ingest's job, so the run simply proceeds unresolved.
+        return NodeExecutionResult.succeeded(
+            ResolveContactOutput(contact_id=None, confidence=0.0, ambiguous=False)
+        )
+
+    @staticmethod
+    def _ambiguous() -> NodeExecutionResult:
+        return NodeExecutionResult.needs_review(
+            ResolveContactOutput(contact_id=None, confidence=0.0, ambiguous=True)
+        )
+
+    async def _match_identifiers(
+        self,
+        session: AsyncSession,
+        tenant_id: UUID,
+        config: ResolveContactConfig,
+        input_summary: Mapping[str, Any],
+    ) -> set[UUID]:
+        """Return contacts matching the first identifier that yields any.
+
+        ``match_on`` decides which identifier kinds participate and in what
+        order; the first kind with a match is the deciding one, mirroring
+        ingest (email first, then phone).
+        """
+        for field in config.match_on:
+            raw = _as_text(input_summary.get(field))
+            if raw is None or not raw.strip():
+                continue
+            normalized = normalize_recipient_identifier(raw)
+            statement = (
+                select(ContactIdentifier.contact_id)
+                .join(
+                    Contact,
+                    and_(
+                        Contact.tenant_id == ContactIdentifier.tenant_id,
+                        Contact.id == ContactIdentifier.contact_id,
+                    ),
+                )
+                .where(
+                    ContactIdentifier.tenant_id == tenant_id,
+                    ContactIdentifier.identifier_type == self._IDENTIFIER_TYPES[field],
+                    ContactIdentifier.normalized_value == normalized,
+                    # A soft-deleted contact is past retention (OD-05); ingest
+                    # skips it too, so reusing it here would resolve to a
+                    # contact the operator can no longer see.
+                    Contact.deleted_at.is_(None),
+                )
+                .distinct()
+            )
+            matched = {row for row in await session.scalars(statement)}
+            if matched:
+                return matched
+        return set()
+
+    @staticmethod
+    async def _contact_is_live(session: AsyncSession, tenant_id: UUID, contact_id: UUID) -> bool:
+        """True only for a live contact in this tenant."""
+        statement = select(Contact.id).where(
+            Contact.tenant_id == tenant_id,
+            Contact.id == contact_id,
+            Contact.deleted_at.is_(None),
+        )
+        return await session.scalar(statement) is not None
+
+
+def build_default_registry(
+    *,
+    clock: Clock | None = None,
+    session_factory: SessionFactory | None = None,
+) -> ExecutorRegistry:
+    """Register every implemented node.
+
+    ``session_factory`` is optional so tests and callers that only exercise the
+    five pure executors need no database.  When it is absent, ``ResolveContact``
+    is left unregistered and the worker fails it like any other unimplemented
+    node; the runtime's own assembly always passes one.
+    """
+    registry = (
         ExecutorRegistry()
         .register(ValidateExecutor())
         .register(NormalizeExecutor())
@@ -279,6 +448,9 @@ def build_default_registry(*, clock: Clock | None = None) -> ExecutorRegistry:
         .register(WaitUntilExecutor(clock))
         .register(HumanReviewExecutor())
     )
+    if session_factory is not None:
+        registry.register(ResolveContactExecutor(session_factory))
+    return registry
 
 
 def summarise_output(output: BaseModel) -> dict[str, Any]:
@@ -326,6 +498,18 @@ def _has_value(value: Any) -> bool:
 
 def _as_text(value: Any) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _as_uuid(value: Any) -> UUID | None:
+    """Parse a reference that the flat summary carries as a string."""
+    if isinstance(value, UUID):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
 
 
 def _normalise_phone(value: str) -> str:

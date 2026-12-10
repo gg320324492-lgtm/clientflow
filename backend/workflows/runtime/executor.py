@@ -520,7 +520,7 @@ class QualifyExecutor:
         # a configuration error and must fail the same way whether or not the
         # lead happens to have an extraction.
         try:
-            policy = resolve_policy("qualification_policy.v1")
+            policy = resolve_policy(config.rules_ref)
         except UnknownQualificationPolicyError:
             return NodeExecutionResult.permanent(NODE_QUALIFY_POLICY_UNKNOWN)
 

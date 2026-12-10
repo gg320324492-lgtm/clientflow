@@ -587,7 +587,12 @@ parks the run in `waiting_for_review` instead of silently choosing one.
 deterministic policy named by the node's `rules_ref`; it calls no model, so a
 verdict is reproducible from the stored row. A `needs_review` verdict parks the
 run the same way, and an unregistered `rules_ref` fails the step permanently
-rather than quietly using the default policy. The remaining node types
+rather than quietly using the default policy. `QualifyConfig` is strict
+(`extra="forbid"`) and the worker re-validates a node's config on every
+execution, so a graph that still carries the removed `min_score` field fails
+with `node_config_invalid` rather than being silently ignored — edit the draft
+and republish, since a published version is immutable. No graph in the database
+carries that field today. The remaining node types
 (`CRMUpsert`, `SendEmail`) have no executor yet and fail permanently with
 `node_executor_not_implemented` instead of being skipped; see §8.7 when a run
 looks stuck.

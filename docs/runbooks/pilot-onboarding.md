@@ -857,6 +857,15 @@ runbook.
    carries on with no contact chosen. The stored candidate list is capped at
    ten with the true total in `candidate_count` and `candidates_truncated`
    set, because the summary layer truncates any string at 512 characters.
+   CF-143 puts that choice in the review panel: the step now shows each
+   candidate by display name, company and an id suffix, read from
+   `GET /api/v1/runs/{run_id}/steps/{step_run_id}/candidates` under the same
+   `review:resolve` permission. The endpoint is tenant-scoped, looks up only
+   the ids the step itself stored (it takes no id list), and never returns
+   email or phone. 「继续」 stays disabled until a candidate is chosen, and
+   「终止该分支」 never sends one. Truncation is surfaced in both cases — the
+   storage cap and a candidate soft-deleted after the park — so a shorter list
+   is never mistaken for a complete one.
    **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time, resolve the
    contact and stop for a person at `HumanReview`, but a run still stops at the

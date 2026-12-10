@@ -905,3 +905,68 @@ async def test_terminate_rejects_a_resolved_contact(
             membership_id=membership_id,
             resolved_contact_id=first,
         )
+
+
+async def test_many_candidates_are_capped_but_the_total_is_reported(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: a long candidate list must never silently lose a contact.
+
+    The stored list is one comma-separated string, and the summary layer
+    truncates any string at 512 characters. With 37 characters per joined
+    UUID, 14 candidates would push the last one past the cut and
+    ``_candidate_contact_ids`` would drop the half-written token without a
+    word — the operator would see it in ``candidate_count`` and then be told
+    it is not a candidate. Seed more than the 512-character capacity and
+    assert the stored list is capped, the true total survives, and the
+    truncation is flagged.
+    """
+    seeded = [
+        await _seed_contact(auth_session_factory, tenant_id=tenant.id, email="crowd@example.test")
+        for _ in range(14)
+    ]
+    assert len(set(seeded)) == 14
+    version_id, membership_id = await _publish_with_membership(
+        auth_session_factory, tenants, tenant, _resolve_then_validate_graph()
+    )
+    run_id, steps = await _create_run(
+        auth_session_factory,
+        tenant.id,
+        version_id,
+        input_summary={"email": "crowd@example.test"},
+    )
+    await _dispatch(auth_session_factory, tenant.id, run_id)
+    step_id = _step_for(steps, "resolve").id
+
+    await _execute(auth_session_factory, tenant.id, step_id)
+
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    # The true total is never the truncated one.
+    assert step.output_summary["candidate_count"] == 14
+    assert step.output_summary["candidates_truncated"] is True
+    stored = _candidates_from(step)
+    assert len(stored) == 10
+    # Every stored token is a whole UUID, so nothing was cut mid-value.
+    for token in stored:
+        assert UUID(token) in set(seeded)
+    # And the stored list stays inside the summary's own limit.
+    assert len(step.output_summary["candidate_contact_ids"]) <= 512
+
+
+async def test_short_candidate_list_is_not_flagged_as_truncated(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-142: the normal two-candidate park is complete, not truncated."""
+    _, step_id, _, first, second, _ = await _park_ambiguous_run(
+        auth_session_factory, tenants, tenant
+    )
+    step, _ = await _step_and_attempts(auth_session_factory, tenant.id, step_id)
+
+    assert step.output_summary["candidate_count"] == 2
+    assert step.output_summary["candidates_truncated"] is False
+    assert _candidates_from(step) == {str(first), str(second)}

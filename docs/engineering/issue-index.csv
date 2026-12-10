@@ -91,6 +91,7 @@ CF-136,323,https://github.com/gg320324492-lgtm/clientflow/issues/323,Make HumanR
 CF-137,327,https://github.com/gg320324492-lgtm/clientflow/issues/327,Give the run detail page a way to resolve a parked review,E07,M9,P0,completed,
 CF-138,331,https://github.com/gg320324492-lgtm/clientflow/issues/331,Make stuck runs observable in production,E10,M9,P1,completed,
 CF-139,335,https://github.com/gg320324492-lgtm/clientflow/issues/335,Make a parked workflow run visible on the overview page,E10,M9,P1,completed,
+CF-140,339,https://github.com/gg320324492-lgtm/clientflow/issues/339,Project human review decisions onto the run timeline,E10,M9,P1,completed,
 OD-05a,269,https://github.com/gg320324492-lgtm/clientflow/issues/269,Soft delete for lead contact and extraction results,E10,M9,P0,completed,
 OD-05b,272,https://github.com/gg320324492-lgtm/clientflow/issues/272,Retention purge job with controlled trigger bypass,E10,M9,P0,completed,
 OD-05d,276,https://github.com/gg320324492-lgtm/clientflow/issues/276,Soft-delete producer: mark rows past their retention period,E10,M9,P0,completed,

@@ -834,7 +834,12 @@ runbook.
    written probe (section 8.7). CF-139 puts that run on the dashboard: the
    overview page now shows 「等待复核的运行」 next to 「待复核」, because the latter
    counts lead routing decisions and stays at zero while `Qualify` has no
-   executor. **Impact:** a bound endpoint now starts a run
+   executor. CF-140 makes the decision itself readable: each `continue` or
+   `terminate` now appears on the run timeline as a `review.decided` event
+   naming the reviewer, the time and the reason, so the audit trail is no
+   longer write-only. The reason is operator-typed text and is redacted like
+   every other summary before it leaves the API.
+   **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time and stop for a
    person at `HumanReview`, but a run still stops at the first node without an
    executor, so qualification and delivery remain unimplemented.

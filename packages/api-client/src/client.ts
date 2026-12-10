@@ -52,6 +52,8 @@ import type {
   RotateEmailConnectionRequest,
   RotateHighLevelConnectionRequest,
   RunActivityDetail,
+  StepReviewDecisionRequest,
+  StepReviewDecisionResponse,
   CreateDraftRequest,
   CreateWorkflowRequest,
   NodeRegistryResponse,
@@ -162,6 +164,17 @@ export interface ApiClient {
     runId: string,
     request?: RetryPreviewRequest,
   ): Promise<RetryPreviewResponse>;
+  /**
+   * 记录一次工作流步骤的人工复核结论（CF-137）。
+   *
+   * 这是写入操作：后端把 `continue` 的步骤置为 `succeeded`、`terminate` 的
+   * 步骤置为 `permanently_failed` 并剪掉后继分支，随后把运行拉回 `running`。
+   * 权限不足、步骤不属于该运行、步骤已被处理等冲突一律由后端 4xx 返回。
+   */
+  resolveStepReview(
+    runId: string,
+    request: StepReviewDecisionRequest,
+  ): Promise<StepReviewDecisionResponse>;
   /** GoHighLevel 已获批的只读能力声明（CF-077）。 */
   getHighLevelCapabilities(): Promise<HighLevelCapabilities>;
   /** GoHighLevel 连接列表；读模型不含令牌。 */
@@ -393,6 +406,11 @@ export function buildRunActivityPath(runId: string): string {
 /** ``POST /api/v1/runs/{run_id}/retry-preview`` 的路径（只读）。 */
 export function buildRetryPreviewPath(runId: string): string {
   return `/api/v1/runs/${encodeURIComponent(runId)}/retry-preview`;
+}
+
+/** ``POST /api/v1/runs/{run_id}/review`` 的路径（写入）。 */
+export function buildResolveStepReviewPath(runId: string): string {
+  return `/api/v1/runs/${encodeURIComponent(runId)}/review`;
 }
 
 /*
@@ -753,6 +771,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<RunActivityDetail>(buildRunActivityPath(runId)),
     previewRetry: (runId, body = {}) =>
       request<RetryPreviewResponse>(buildRetryPreviewPath(runId), {
+        method: "POST",
+        body,
+      }),
+    resolveStepReview: (runId, body) =>
+      request<StepReviewDecisionResponse>(buildResolveStepReviewPath(runId), {
         method: "POST",
         body,
       }),

@@ -88,9 +88,7 @@ class StepCandidateService:
         by_id = {item.id: item for item in summaries}
         # Preserve the stored candidate order. An id whose contact was deleted
         # after the step parked is dropped so the UI never offers a hidden row.
-        candidates = [
-            by_id[contact_id] for contact_id in candidate_ids if contact_id in by_id
-        ]
+        candidates = [by_id[contact_id] for contact_id in candidate_ids if contact_id in by_id]
 
         stored_truncated = summary.get("candidates_truncated") is True
         candidate_count = _stored_int(summary, "candidate_count") or len(candidate_ids)

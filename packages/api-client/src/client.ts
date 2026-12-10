@@ -52,6 +52,7 @@ import type {
   RotateEmailConnectionRequest,
   RotateHighLevelConnectionRequest,
   RunActivityDetail,
+  StepContactCandidates,
   StepReviewDecisionRequest,
   StepReviewDecisionResponse,
   CreateDraftRequest,
@@ -175,6 +176,16 @@ export interface ApiClient {
     runId: string,
     request: StepReviewDecisionRequest,
   ): Promise<StepReviewDecisionResponse>;
+  /**
+   * 读取某个复核步骤的候选联系人（CF-143）。
+   *
+   * 只返回该步骤实际存下的候选，包含姓名与公司，不含 email/phone；用于
+   * 让运营在提交 ``continue`` 前挑一个 ``resolved_contact_id``。
+   */
+  getStepContactCandidates(
+    runId: string,
+    stepRunId: string,
+  ): Promise<StepContactCandidates>;
   /** GoHighLevel 已获批的只读能力声明（CF-077）。 */
   getHighLevelCapabilities(): Promise<HighLevelCapabilities>;
   /** GoHighLevel 连接列表；读模型不含令牌。 */
@@ -411,6 +422,13 @@ export function buildRetryPreviewPath(runId: string): string {
 /** ``POST /api/v1/runs/{run_id}/review`` 的路径（写入）。 */
 export function buildResolveStepReviewPath(runId: string): string {
   return `/api/v1/runs/${encodeURIComponent(runId)}/review`;
+}
+
+/** ``GET /api/v1/runs/{run_id}/steps/{step_run_id}/candidates`` 的路径。 */
+export function buildStepCandidatesPath(runId: string, stepRunId: string): string {
+  return `/api/v1/runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(
+    stepRunId,
+  )}/candidates`;
 }
 
 /*
@@ -779,6 +797,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         method: "POST",
         body,
       }),
+    getStepContactCandidates: (runId, stepRunId) =>
+      request<StepContactCandidates>(buildStepCandidatesPath(runId, stepRunId)),
     getHighLevelCapabilities: () =>
       request<HighLevelCapabilities>(buildHighLevelCapabilitiesPath()),
     listHighLevelConnections: () =>

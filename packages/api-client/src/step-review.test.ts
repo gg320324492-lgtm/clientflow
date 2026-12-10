@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   buildResolveStepReviewPath,
+  buildStepCandidatesPath,
   createApiClient,
 } from "./index";
 
@@ -154,5 +155,64 @@ describe("ApiClient.resolveStepReview", () => {
         reason: "继续",
       }),
     ).rejects.toMatchObject({ name: "ApiError", status: 403, code: "permission_denied" });
+  });
+
+  it("continue 携带 resolved_contact_id 时原样发送", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, {
+        run_id: "run-1",
+        step_run_id: "step-1",
+        step_state: "succeeded",
+        run_state: "running",
+        decided_at: "2026-12-10T02:00:00Z",
+      }),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl });
+
+    await client.resolveStepReview("run-1", {
+      step_run_id: "step-1",
+      decision: "continue",
+      reason: "选这个联系人",
+      resolved_contact_id: "contact-1",
+    });
+
+    const [, init] = vi.mocked(fetchImpl).mock.calls[0]!;
+    expect(JSON.parse(String(init?.body))).toEqual({
+      step_run_id: "step-1",
+      decision: "continue",
+      reason: "选这个联系人",
+      resolved_contact_id: "contact-1",
+    });
+  });
+});
+
+describe("buildStepCandidatesPath", () => {
+  it("拼出 /api/v1/runs/{run_id}/steps/{step_run_id}/candidates 并编码两个 id", () => {
+    expect(buildStepCandidatesPath("run-1", "step 2/x")).toBe(
+      "/api/v1/runs/run-1/steps/step%202%2Fx/candidates",
+    );
+  });
+});
+
+describe("ApiClient.getStepContactCandidates", () => {
+  it("GET 候选联系人并原样返回响应", async () => {
+    const response = {
+      candidates: [
+        { id: "contact-1", display_name: "Ada Lovelace", company: "Analytical Engines" },
+        { id: "contact-2", display_name: "Grace Hopper", company: null },
+      ],
+      candidate_count: 2,
+      candidates_truncated: false,
+    };
+    const fetchImpl = vi.fn(async () => jsonResponse(200, response)) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl });
+
+    const result = await client.getStepContactCandidates("run-1", "step-1");
+
+    expect(result).toEqual(response);
+    const [url, init] = vi.mocked(fetchImpl).mock.calls[0]!;
+    expect(url).toBe("/api/v1/runs/run-1/steps/step-1/candidates");
+    expect(init?.method ?? "GET").toBe("GET");
+    expect(init?.credentials).toBe("include");
   });
 });

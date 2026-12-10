@@ -842,11 +842,19 @@ runbook.
    `terminate` now appears on the run timeline as a `review.decided` event
    naming the reviewer, the time and the reason, so the audit trail is no
    longer write-only. The reason is operator-typed text and is redacted like
-   every other summary before it leaves the API.
+   every other summary before it leaves the API. CF-141 adds the sixth
+   executor, `ResolveContact`, so a published graph can now match the run to a
+   contact instead of failing at that node. It only reads `contact` and
+   `contact_identifier`: one matching contact resolves the run, and two live
+   contacts sharing the identifier park it in `waiting_for_review` rather than
+   silently picking one (the lookup index is deliberately non-unique). A
+   `continue` decision accepts that *unresolved* outcome, so the run carries on
+   with no contact chosen — resolve the duplicate contacts before deciding.
    **Impact:** a bound endpoint now starts a run
-   that can pass `Validate`, anchor `WaitUntil` to the event time and stop for a
-   person at `HumanReview`, but a run still stops at the first node without an
-   executor, so qualification and delivery remain unimplemented.
+   that can pass `Validate`, anchor `WaitUntil` to the event time, resolve the
+   contact and stop for a person at `HumanReview`, but a run still stops at the
+   first node without an executor, so qualification and delivery remain
+   unimplemented.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
    DPA and a concrete sender domain, neither of which is settled. In addition,
    the default email transport and sender verifier fail closed

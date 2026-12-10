@@ -93,6 +93,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-138 | [#331](https://github.com/gg320324492-lgtm/clientflow/issues/331) | E10 | M9 | P1 | completed | — |
 | CF-139 | [#335](https://github.com/gg320324492-lgtm/clientflow/issues/335) | E10 | M9 | P1 | completed | — |
 | CF-140 | [#339](https://github.com/gg320324492-lgtm/clientflow/issues/339) | E10 | M9 | P1 | completed | — |
+| CF-141 | [#341](https://github.com/gg320324492-lgtm/clientflow/issues/341) | E04 | M9 | P0 | completed | — |
 | OD-05a | [#269](https://github.com/gg320324492-lgtm/clientflow/issues/269) | E10 | M9 | P0 | completed | — |
 | OD-05b | [#272](https://github.com/gg320324492-lgtm/clientflow/issues/272) | E10 | M9 | P0 | completed | — |
 | OD-05d | [#276](https://github.com/gg320324492-lgtm/clientflow/issues/276) | E10 | M9 | P0 | completed | — |

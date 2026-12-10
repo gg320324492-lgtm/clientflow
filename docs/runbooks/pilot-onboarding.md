@@ -577,9 +577,13 @@ contact, lead and `created` activity — so the lead must be in
    design (CF-023).
 
 If the lead is still absent after those checks, capture the `event_id`, the
-response status and the `lead_id` (when present) and escalate. There is still
-no runtime node executor, so qualification and workflows do not follow
-automatically (CF-102 K-4).
+response status and the `lead_id` (when present) and escalate. The runtime
+does have node executors now — `Validate`, `Normalize`, `StopCondition`,
+`WaitUntil` and `HumanReview` — so a published workflow follows those nodes
+automatically. Qualification and the remaining node types (`ResolveContact`,
+`Qualify`, `CRMUpsert`, `SendEmail`) have no executor yet and fail permanently
+with `node_executor_not_implemented` instead of being skipped; see §8.7 when a
+run looks stuck.
 
 ### 8.3 "The review queue is empty"
 
@@ -612,6 +616,25 @@ none, create a new connection (section 3).
   Compare with `GET /auth/permissions`.
 - A write rejected with `csrf_failed` — the `X-CSRF-Token` header is missing or
   does not match the `cf_csrf` cookie.
+
+### 8.7 "A run looks stuck"
+
+A run can stay non-terminal while nothing can advance it: every step is
+terminal but the run is still `running`, or a step waits on a job that no
+worker owns. The read-only diagnostic is:
+
+```bash
+python -m apps.worker.main stuck-runs
+python -m apps.worker.main stuck-runs --tenant-id <tenant-uuid> --limit 500
+```
+
+Without `--tenant-id` it scans every tenant that owns a workflow run and prints
+JSON with each stuck run's `tenant_id`, `run_id`, `run_state` and
+`step_states`, plus the totals. It never changes a row.
+
+Exit codes: `0` means every non-terminal run has a path forward; `1` means at
+least one stuck run was found (usable directly from cron or monitoring); `2`
+means the database could not be reached or queried, and no report was printed.
 
 ## 9. Data export and deletion
 

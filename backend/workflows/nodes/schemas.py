@@ -103,13 +103,31 @@ class ResolveContactOutput(NodeOutput):
 
 
 class QualifyConfig(NodeConfig):
+    """Qualification policy selection.
+
+    ``rules_ref`` is the registered policy version handed to
+    ``resolve_policy``. An unknown version fails the step permanently; it never
+    falls back to the default policy, because a silent fallback would qualify
+    leads under rules the graph author did not choose (CF-145).
+    """
+
     rules_ref: str = Field(min_length=1, max_length=120)
-    min_score: int = Field(default=0, ge=0, le=100)
 
 
 class QualifyOutput(NodeOutput):
+    """The verdict of one deterministic qualification policy evaluation.
+
+    ``outcome`` is the policy engine's three-state answer. ``qualified`` is the
+    boolean a downstream branch reads, and it is true only for
+    ``outcome == "qualified"``: a ``needs_review`` verdict is *not* qualified,
+    so a branch can never treat "a person must look at this" as a yes.
+    """
+
+    outcome: Literal["qualified", "not_qualified", "needs_review"]
     qualified: bool
-    score: int = Field(default=0, ge=0, le=100)
+    policy_version: str
+    deciding_rule_id: str
+    extraction_version: int
 
 
 class HumanReviewConfig(NodeConfig):

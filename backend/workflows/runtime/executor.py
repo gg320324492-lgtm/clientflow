@@ -1,7 +1,7 @@
 """Node executor protocol and the registry of implemented nodes (CF-128).
 
 The typed node registry (CF-043) declares *what* a node is; this module
-declares *how* a node runs once a ``workflow_step.execute`` job fires.  Six
+declares *how* a node runs once a ``workflow_step.execute`` job fires.  Seven
 nodes are implemented:
 
 * ``Validate`` -- checks required fields in the assembled input;
@@ -10,19 +10,22 @@ nodes are implemented:
 * ``WaitUntil`` -- computes a durable due time (never sleeps in-process);
 * ``HumanReview`` -- parks the step for a human instead of guessing (CF-136);
 * ``ResolveContact`` -- matches the run to a contact or parks an ambiguous
-  match for review (CF-141).
+  match for review (CF-141);
+* ``Qualify`` -- runs the stored extraction through the versioned policy
+  engine, or parks a ``needs_review`` verdict (CF-145).
 
-The remaining approved nodes (``Qualify``, ``CRMUpsert``, ``SendEmail``)
-deliberately have **no** executor here.  The worker must fail such a step
-permanently with ``node_executor_not_implemented``; it must never record a
-success for work that did not happen.
+The remaining approved nodes (``CRMUpsert``, ``SendEmail``) deliberately have
+**no** executor here.  The worker must fail such a step permanently with
+``node_executor_not_implemented``; it must never record a success for work that
+did not happen.
 
-Five executors are pure functions.  ``ResolveContact`` is the only one that
-reads the database: it opens its own short read-only session rather than
-receiving the worker's session through ``NodeExecutionContext``, so the shared
-executor contract stays free of database state and every other executor remains
-provably side-effect free.  The lookup only reads ``contact`` and
-``contact_identifier``; it never writes.
+Five executors are pure functions.  ``ResolveContact`` and ``Qualify`` are the
+two that read the database: each opens its own short read-only session rather
+than receiving the worker's session through ``NodeExecutionContext``, so the
+shared executor contract stays free of database state and every other executor
+remains provably side-effect free.  ``ResolveContact`` reads ``contact`` and
+``contact_identifier``; ``Qualify`` reads ``lead_extraction_result``.  Neither
+writes.
 
 Nothing in this module calls a provider, sends email, invokes AI, reads a
 credential or performs an external side effect.
@@ -48,12 +51,22 @@ from backend.leads.contacts.models import (
     ContactIdentifier,
     ContactIdentifierType,
 )
+from backend.leads.qualification.models import LeadExtractionResult
+from backend.leads.qualification.policy import (
+    QualificationOutcome,
+    UnknownQualificationPolicyError,
+    evaluate_qualification,
+    resolve_policy,
+)
+from backend.leads.qualification.schema import validate_extraction_payload
 from backend.workflows.nodes.registry import NodeKind
 from backend.workflows.nodes.schemas import (
     HumanReviewConfig,
     HumanReviewOutput,
     NormalizeConfig,
     NormalizeOutput,
+    QualifyConfig,
+    QualifyOutput,
     ResolveContactConfig,
     ResolveContactOutput,
     StopConditionConfig,
@@ -78,6 +91,15 @@ NODE_NOT_IN_GRAPH = "node_not_in_graph"
 NODE_CONFIG_INVALID = "node_config_invalid"
 #: Error code recorded when ``Validate`` rejects the assembled input.
 NODE_VALIDATE_FAILED = "node_validate_failed"
+#: Error code recorded when ``Qualify`` cannot find a usable lead reference in
+#: the flat input (missing, or not a UUID).
+NODE_QUALIFY_INPUT_INVALID = "node_qualify_input_invalid"
+#: Error code recorded when the lead has no extraction result to qualify.
+NODE_QUALIFY_EXTRACTION_MISSING = "node_qualify_extraction_missing"
+#: Error code recorded when the stored extraction cannot be re-validated.
+NODE_QUALIFY_EXTRACTION_INVALID = "node_qualify_extraction_invalid"
+#: Error code recorded when ``rules_ref`` names an unregistered policy.
+NODE_QUALIFY_POLICY_UNKNOWN = "node_qualify_policy_unknown"
 
 
 class NodeExecutionOutcome(StrEnum):
@@ -449,6 +471,111 @@ class ResolveContactExecutor:
         return await session.scalar(statement) is not None
 
 
+class QualifyExecutor:
+    """Evaluate one versioned qualification policy against the lead's extraction.
+
+    This node deliberately does **not** call a model. CF-051 already persisted
+    the validated extraction (``lead_extraction_result``); qualifying means
+    rehydrating that stored payload through its versioned schema and running
+    the pure, replayable :func:`evaluate_qualification`. That keeps the verdict
+    reproducible from the stored row alone and keeps a workflow run free of any
+    provider call.
+
+    Three outcomes map onto the runtime like this:
+
+    * ``qualified`` / ``not_qualified`` -> ``succeeded``;
+    * ``needs_review`` -> ``needs_review``, the same park ``ResolveContact``
+      uses for an ambiguous match. A person resolves it through the review
+      panel.
+
+    ``continue`` on a parked step accepts the recorded verdict and the step
+    succeeds; downstream then reads ``qualified=False``. It does **not** let an
+    operator overturn the verdict -- that is the review queue's job
+    (``backend/leads/review``), a different subsystem. ``terminate`` fails the
+    step permanently and cuts the branch.
+
+    Every way this can go wrong is a *permanent* failure with its own code,
+    never a silent success: a missing or malformed ``lead_id``, no extraction
+    row, an extraction that no longer validates, and an unregistered policy
+    version all fail the step. Treating "no extraction" as "not qualified"
+    would read downstream as "we looked and found nothing", which is false.
+
+    Like ``ResolveContact`` this opens its own short read-only session, so the
+    executor contract still carries no database state.
+    """
+
+    node_type = NodeKind.QUALIFY.value
+
+    def __init__(self, session_factory: SessionFactory) -> None:
+        self._session_factory = session_factory
+
+    async def execute(self, context: NodeExecutionContext) -> NodeExecutionResult:
+        config = _as_config(context.config, QualifyConfig)
+
+        lead_id = _as_uuid(context.input_summary.get("lead_id"))
+        if lead_id is None:
+            return NodeExecutionResult.permanent(NODE_QUALIFY_INPUT_INVALID)
+
+        # Resolve the policy before touching the database: an unknown version is
+        # a configuration error and must fail the same way whether or not the
+        # lead happens to have an extraction.
+        try:
+            policy = resolve_policy("qualification_policy.v1")
+        except UnknownQualificationPolicyError:
+            return NodeExecutionResult.permanent(NODE_QUALIFY_POLICY_UNKNOWN)
+
+        async with self._session_factory() as session:
+            record = await self._latest_extraction(session, context.tenant_id, lead_id)
+        if record is None:
+            return NodeExecutionResult.permanent(NODE_QUALIFY_EXTRACTION_MISSING)
+
+        try:
+            extraction = validate_extraction_payload(
+                record.extraction,
+                schema_version=record.schema_version,
+            )
+        except Exception:
+            # A stored payload that no longer validates is corruption, not a
+            # verdict. Fail loudly rather than qualify against a partial object.
+            return NodeExecutionResult.permanent(NODE_QUALIFY_EXTRACTION_INVALID)
+
+        decision = evaluate_qualification(extraction, policy=policy)
+        output = QualifyOutput(
+            outcome=decision.outcome.value,
+            qualified=decision.outcome is QualificationOutcome.QUALIFIED,
+            policy_version=decision.policy_version,
+            deciding_rule_id=decision.deciding_rule_id,
+            extraction_version=record.version,
+        )
+        if decision.outcome is QualificationOutcome.NEEDS_REVIEW:
+            return NodeExecutionResult.needs_review(output)
+        return NodeExecutionResult.succeeded(output)
+
+    @staticmethod
+    async def _latest_extraction(
+        session: AsyncSession,
+        tenant_id: UUID,
+        lead_id: UUID,
+    ) -> LeadExtractionResult | None:
+        """The highest live extraction version for this tenant and lead.
+
+        Soft-deleted rows are excluded: OD-05 hides a row past retention, and
+        qualifying against data the retention policy has already removed would
+        contradict what an operator can still see.
+        """
+        statement = (
+            select(LeadExtractionResult)
+            .where(
+                LeadExtractionResult.tenant_id == tenant_id,
+                LeadExtractionResult.lead_id == lead_id,
+                LeadExtractionResult.deleted_at.is_(None),
+            )
+            .order_by(LeadExtractionResult.version.desc())
+            .limit(1)
+        )
+        return await session.scalar(statement)
+
+
 def build_default_registry(
     *,
     clock: Clock | None = None,
@@ -458,8 +585,8 @@ def build_default_registry(
 
     ``session_factory`` is optional so tests and callers that only exercise the
     five pure executors need no database.  When it is absent, ``ResolveContact``
-    is left unregistered and the worker fails it like any other unimplemented
-    node; the runtime's own assembly always passes one.
+    and ``Qualify`` are left unregistered and the worker fails them like any
+    other unimplemented node; the runtime's own assembly always passes one.
     """
     registry = (
         ExecutorRegistry()
@@ -471,6 +598,7 @@ def build_default_registry(
     )
     if session_factory is not None:
         registry.register(ResolveContactExecutor(session_factory))
+        registry.register(QualifyExecutor(session_factory))
     return registry
 
 

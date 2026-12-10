@@ -118,6 +118,21 @@ QUALIFY_GRAPH = _graph(
     [{"from": "trigger", "to": "qualify"}],
 )
 
+# CF-145: ``Qualify`` now has an executor, so the "unimplemented node" check
+# needs a node that still has none. ``CRMUpsert`` is the closest: approved and
+# publishable, but no executor until the CRM adapter card lands.
+CRM_UPSERT_GRAPH = _graph(
+    [
+        {
+            "id": "crm",
+            "type": "CRMUpsert",
+            "version": 1,
+            "config": {"connection_ref": "conn-1"},
+        }
+    ],
+    [{"from": "trigger", "to": "crm"}],
+)
+
 HUMAN_REVIEW_GRAPH = _graph(
     [
         {
@@ -479,15 +494,15 @@ async def test_unimplemented_node_fails_permanently_and_never_succeeds(
     tenants: TenantDataFactory,
     tenant,
 ) -> None:
-    version_id = await _publish(auth_session_factory, tenants, tenant, QUALIFY_GRAPH)
+    version_id = await _publish(auth_session_factory, tenants, tenant, CRM_UPSERT_GRAPH)
     _, steps = await _create_run(auth_session_factory, tenant.id, version_id)
-    qualify_id = _step_for(steps, "qualify").id
+    crm_id = _step_for(steps, "crm").id
 
-    result = await _execute(auth_session_factory, tenant.id, qualify_id)
+    result = await _execute(auth_session_factory, tenant.id, crm_id)
 
     assert result.outcome is HandlerOutcome.FAILED
     assert result.error_code == NODE_EXECUTOR_NOT_IMPLEMENTED
-    step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, qualify_id)
+    step, attempts = await _step_and_attempts(auth_session_factory, tenant.id, crm_id)
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_EXECUTOR_NOT_IMPLEMENTED
     assert attempts[0].state.value == "failed"

@@ -493,10 +493,16 @@ header.
   same database transaction; the response also carries `lead_id`, and a replay
   points at the same lead. If the projection fails the delivery returns `503`
   and nothing is stored.
-- **Cannot verify in the review queue:** `GET /api/v1/reviews/queue` stays
-  empty. Qualification does not run in the runtime.
-- **Cannot verify in activity:** `GET /api/v1/activity/runs` stays empty. No
-  workflow run is started by an inbound delivery.
+- **Can verify in the review queue only with a configured provider:** since
+  CF-148 a parked `needs_review` verdict writes the routing decision the queue
+  reads. With `AI_PROVIDER=mock` in local/test/ci the chain runs end to end, so
+  a synthetic delivery whose extraction parks a verdict appears here. With no
+  provider configured the extraction job fails and the queue stays empty by
+  design.
+- **Can verify in activity if the endpoint is bound:** since CF-130 an accepted
+  delivery starts the endpoint's bound automation in the same transaction, so
+  `GET /api/v1/activity/runs` lists the run. An endpoint with no binding starts
+  nothing.
 
 This step verifies **receipt and projection**. Say exactly that in the pilot
 log. The support consequence is section 8.2.
@@ -989,8 +995,11 @@ onboarded while any **Required** item is unticked.
 - [ ] One synthetic delivery returned `202 accepted`.
 - [ ] An identical replay returned `200 duplicate`.
 - [ ] A changed payload with the same identity returned `409`.
-- [ ] The pilot log records that inbox, review queue and activity are empty by
-      design (CF-101).
+- [ ] The pilot log records what this build does and does not produce for that
+      delivery: the inbox always lists the lead; activity lists a run only if
+      the endpoint is bound to an automation; the review queue lists an entry
+      only when a `Qualify` verdict parks and `AI_PROVIDER` is configured
+      (CF-101, CF-130, CF-147, CF-148).
 
 **Emergency pause**
 

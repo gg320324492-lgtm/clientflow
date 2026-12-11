@@ -75,11 +75,12 @@ async def _seed_extraction(
     lead: Lead,
     *,
     summary: str = "合成复核摘要",
+    version: int = 1,
 ) -> LeadExtractionResult:
     record = LeadExtractionResult(
         tenant_id=tenant.tenant_id,
         lead_id=lead.id,
-        version=1,
+        version=version,
         request_id=UUID("99999999-9999-4999-8999-999999999999"),
         provider="mock",
         model_id="mock-extraction.v1",
@@ -172,13 +173,15 @@ async def test_queue_returns_only_latest_unresolved_review(
     )
 
     # 更新的 auto_qualified 决策取代更早的 needs_review：不应进入队列。
-    superseded_lead, superseded_extraction, _ = await _pending_lead(
-        session, tenant, created_at=BASE_TIME
+    # 新决策来自*新版本*的抽取（CF-148：同一抽取结果只允许一条决策）。
+    superseded_lead, _, _ = await _pending_lead(session, tenant, created_at=BASE_TIME)
+    superseding_extraction = await _seed_extraction(
+        session, tenant, superseded_lead, version=2
     )
     await _seed_decision(
         session,
         tenant,
-        superseded_extraction,
+        superseding_extraction,
         outcome="auto_qualified",
         created_at=BASE_TIME + timedelta(minutes=10),
     )

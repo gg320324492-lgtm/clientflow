@@ -56,12 +56,18 @@ from backend.leads.contacts.models import (
 from backend.leads.domain.models import Lead, QualificationState
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.policy import (
+    QualificationDecision,
     QualificationOutcome,
     UnknownQualificationPolicyError,
     evaluate_qualification,
     resolve_policy,
 )
-from backend.leads.qualification.schema import validate_extraction_payload
+from backend.leads.qualification.routing import (
+    DEFAULT_ROUTING_POLICY,
+    route_lead,
+)
+from backend.leads.qualification.routing_models import LeadRoutingDecision
+from backend.leads.qualification.schema import LeadExtractionV1, validate_extraction_payload
 from backend.workflows.nodes.registry import NodeKind
 from backend.workflows.nodes.schemas import (
     HumanReviewConfig,
@@ -514,13 +520,18 @@ class QualifyExecutor:
     would read downstream as "we looked and found nothing", which is false.
 
     Like ``ResolveContact`` this opens its own short session, so the executor
-    contract still carries no database state.  The extraction read and the lead
-    projection are separate commits: the read is finished before the verdict is
-    known, and the projection is a single tenant-scoped ``UPDATE`` committed on
-    its own.  That keeps a write failure from leaving a half-applied step and
-    makes the worker's later attempt record a second, independent commit.  A
-    retry re-runs the same deterministic policy and writes the same state, so
-    the projection is idempotent.
+    contract still carries no database state. The extraction read is one
+    session; once a verdict exists, the routing decision and the lead
+    projection are written in **one** transaction (CF-148). Keeping them
+    together means the review queue and the lead badge can never disagree: a
+    row in ``lead_routing_decision`` with no matching ``qualification_state``
+    (or the reverse) would show an operator a lead the queue does not list.
+
+    A retry re-runs the same deterministic policy and must not append a second
+    routing decision for the same extraction. The writer therefore checks for
+    an existing decision for that extraction first and skips the insert; the
+    ``uq_lead_routing_decision_extraction`` unique constraint is the database
+    backstop. A permanent failure writes neither row.
 
     A *permanent* failure never touches the lead.  No extraction, a corrupted
     payload or an unknown policy means "there is no verdict"; recording
@@ -571,32 +582,77 @@ class QualifyExecutor:
             deciding_rule_id=decision.deciding_rule_id,
             extraction_version=record.version,
         )
-        # A verdict exists, so it is safe to project it.  This includes
+        # A verdict exists, so it is safe to record it. This includes
         # ``needs_review``: the review queue is where an operator must see the
         # lead, so the lead carries the same state as the parked step.
-        await self._project_qualification_state(
+        await self._record_verdict(
             context.tenant_id,
             lead_id,
+            record,
+            extraction,
+            decision,
             _LEAD_STATE_BY_OUTCOME[decision.outcome],
         )
         if decision.outcome is QualificationOutcome.NEEDS_REVIEW:
             return NodeExecutionResult.needs_review(output)
         return NodeExecutionResult.succeeded(output)
 
-    async def _project_qualification_state(
+    async def _record_verdict(
         self,
         tenant_id: UUID,
         lead_id: UUID,
+        record: LeadExtractionResult,
+        extraction: LeadExtractionV1,
+        decision: QualificationDecision,
         state: QualificationState,
     ) -> None:
-        """Project one verdict onto the lead row operators read.
+        """Append the routing decision and project the lead state atomically.
 
-        The composite predicate is the write half of tenant isolation: a caller
+        CF-148: routing decisions had no production writer, so
+        ``lead_routing_decision`` stayed empty and the review queue could never
+        list a lead. The decision is computed by the pure :func:`route_lead`
+        with the default policy — the same function CF-053 exposes — and
+        written here, in the same transaction as the lead projection.
+
+        Idempotency: a retried step recomputes the same deterministic decision.
+        If this extraction already has a decision row, only the projection is
+        re-applied; the insert is skipped. ``uq_lead_routing_decision_extraction``
+        backs that check at the database level, so a concurrent duplicate
+        cannot land either.
+
+        Tenant isolation is the composite predicate on both writes: a caller
         that mixes a tenant with another workspace's lead id updates nothing
-        instead of reaching that row.  The ``UPDATE`` is idempotent for a given
-        verdict, so a retried attempt converges on the same state.
+        and inserts nothing.
         """
+        routing = route_lead(extraction, decision, policy=DEFAULT_ROUTING_POLICY)
         async with self._session_factory() as session:
+            # A lead id from another tenant must write nothing at all. Checking
+            # the lead first turns that into a clean no-op instead of an FK
+            # violation surfaced from the decision insert.
+            owns_lead = await session.scalar(
+                select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
+            )
+            if owns_lead is None:
+                return
+            existing = await session.scalar(
+                select(LeadRoutingDecision.id).where(
+                    LeadRoutingDecision.tenant_id == tenant_id,
+                    LeadRoutingDecision.lead_id == lead_id,
+                    LeadRoutingDecision.extraction_result_id == record.id,
+                )
+            )
+            if existing is None:
+                session.add(
+                    LeadRoutingDecision(
+                        tenant_id=tenant_id,
+                        lead_id=lead_id,
+                        extraction_result_id=record.id,
+                        policy_version=routing.qualification_policy_version,
+                        routing_version=routing.routing_version,
+                        outcome=routing.outcome.value,
+                        reasons=[reason.model_dump(mode="json") for reason in routing.reasons],
+                    )
+                )
             await session.execute(
                 update(Lead)
                 .where(Lead.tenant_id == tenant_id, Lead.id == lead_id)

@@ -36,7 +36,13 @@ from backend.leads.contacts.models import Contact
 from backend.leads.domain.models import Lead, QualificationState
 from backend.leads.qualification.mock import synthetic_extraction_payload
 from backend.leads.qualification.models import LeadExtractionResult
-from backend.leads.qualification.policy import QUALIFICATION_POLICY_V1
+from backend.leads.qualification.policy import (
+    QUALIFICATION_POLICY_V1,
+    evaluate_qualification,
+)
+from backend.leads.qualification.routing_models import LeadRoutingDecision
+from backend.leads.qualification.schema import validate_extraction_payload
+from backend.leads.review import ReviewQueueService, SqlReviewQueueRepository
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.runtime.executor import (
@@ -503,16 +509,173 @@ async def test_projection_cannot_write_another_tenants_lead(
 
     The read already ignores another tenant's extraction. This exercises the
     write directly: mixing a tenant with another workspace's lead id must update
-    zero rows instead of reaching that lead.
+    zero rows and append nothing instead of reaching that lead.
     """
     other = await tenants.create_tenant()
     other_lead = await _seed_lead(auth_session_factory, tenant_id=other.id)
+    extraction_id = await _seed_extraction(
+        auth_session_factory, tenant_id=other.id, lead_id=other_lead
+    )
+
+    async with auth_session_factory() as session:
+        record = await session.get(LeadExtractionResult, extraction_id)
+    assert record is not None
+    extraction = validate_extraction_payload(
+        record.extraction, schema_version=record.schema_version
+    )
+    decision = evaluate_qualification(extraction)
 
     executor = QualifyExecutor(auth_session_factory)
-    await executor._project_qualification_state(
+    await executor._record_verdict(
         tenant.id,
         other_lead,
+        record,
+        extraction,
+        decision,
         QualificationState.QUALIFIED,
     )
 
     assert await _lead_state(auth_session_factory, other_lead) is QualificationState.NOT_STARTED
+    async with auth_session_factory() as session:
+        decisions = list(
+            (
+                await session.scalars(
+                    select(LeadRoutingDecision).where(
+                        LeadRoutingDecision.lead_id == other_lead,
+                    )
+                )
+            ).all()
+        )
+    assert decisions == []
+
+
+async def _decisions_for_lead(
+    session_factory: async_sessionmaker[AsyncSession],
+    lead_id: UUID,
+) -> list[LeadRoutingDecision]:
+    async with session_factory() as session:
+        return list(
+            (
+                await session.scalars(
+                    select(LeadRoutingDecision)
+                    .where(LeadRoutingDecision.lead_id == lead_id)
+                    .order_by(LeadRoutingDecision.created_at, LeadRoutingDecision.id)
+                )
+            ).all()
+        )
+
+
+async def test_qualified_verdict_appends_an_auto_qualified_decision(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-148: a verdict now reaches `lead_routing_decision`."""
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    decisions = await _decisions_for_lead(auth_session_factory, lead_id)
+    assert len(decisions) == 1
+    assert decisions[0].tenant_id == tenant.id
+    assert decisions[0].outcome == "auto_qualified"
+    assert decisions[0].policy_version == QUALIFICATION_POLICY_V1
+    assert decisions[0].routing_version == "lead_routing.v1"
+    assert decisions[0].reasons
+
+
+async def test_negative_verdict_appends_an_auto_rejected_decision(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    # Only the negative-intent rule may fire. `key_needs` must not contain a
+    # qualified keyword and the timeline stays unknown, otherwise a qualified
+    # rule fires too and the routing policy correctly forces ``needs_review``
+    # on conflicting findings instead of auto-rejecting.
+    payload = synthetic_extraction_payload(
+        intent={"value": "Please unsubscribe me, not interested", "confidence": 0.9},
+        key_needs=["account question"],
+        timeline={"value": None, "confidence": None},
+    )
+    await _seed_extraction(
+        auth_session_factory, tenant_id=tenant.id, lead_id=lead_id, payload=payload
+    )
+
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    decisions = await _decisions_for_lead(auth_session_factory, lead_id)
+    assert [decision.outcome for decision in decisions] == ["auto_rejected"]
+
+
+async def test_needs_review_verdict_enters_the_review_queue(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """A parked verdict is what actually populates `GET /reviews/queue`."""
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    payload = synthetic_extraction_payload(confidence=0.2)
+    await _seed_extraction(
+        auth_session_factory, tenant_id=tenant.id, lead_id=lead_id, payload=payload
+    )
+
+    result, step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    assert result.outcome is HandlerOutcome.SUCCEEDED
+    assert step.state is WorkflowStepRunState.NEEDS_REVIEW
+    decisions = await _decisions_for_lead(auth_session_factory, lead_id)
+    assert [decision.outcome for decision in decisions] == ["needs_review"]
+
+    async with auth_session_factory() as session:
+        page = await ReviewQueueService(SqlReviewQueueRepository(session)).list_queue(tenant.id)
+    assert page.total == 1
+    assert page.items[0].lead_id == lead_id
+    assert page.items[0].routing_decision_id == decisions[0].id
+
+
+async def test_a_qualified_verdict_is_not_listed_in_the_review_queue(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    async with auth_session_factory() as session:
+        page = await ReviewQueueService(SqlReviewQueueRepository(session)).list_queue(tenant.id)
+    assert page.total == 0
+
+
+async def test_repeated_qualification_does_not_append_a_second_decision(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """The same extraction result decides once, however often the step retries."""
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    decisions = await _decisions_for_lead(auth_session_factory, lead_id)
+    assert len(decisions) == 1
+
+
+async def test_permanent_failure_appends_no_decision(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+
+    result, step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    assert result.outcome is HandlerOutcome.FAILED
+    assert step.error_code == NODE_QUALIFY_EXTRACTION_MISSING
+    assert await _decisions_for_lead(auth_session_factory, lead_id) == []

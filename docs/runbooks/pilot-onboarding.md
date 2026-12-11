@@ -502,7 +502,10 @@ header.
 - **Can verify in activity if the endpoint is bound:** since CF-130 an accepted
   delivery starts the endpoint's bound automation in the same transaction, so
   `GET /api/v1/activity/runs` lists the run. An endpoint with no binding starts
-  nothing.
+  nothing. The lead's own timeline, `GET /api/v1/leads/{lead_id}/activity`,
+  records a `qualification_changed` entry whenever a verdict or a human
+  override actually changes `lead.qualification_state` (CF-150), so the badge
+  and the history agree.
 
 This step verifies **receipt and projection**. Say exactly that in the pilot
 log. The support consequence is section 8.2.

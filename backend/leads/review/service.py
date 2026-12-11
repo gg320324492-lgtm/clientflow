@@ -6,7 +6,10 @@
 2. 拒绝覆盖非 ``needs_review`` 的决策（那不在复核队列里）；
 3. 拒绝重复覆盖同一条决策；
 4. 追加一条 ``lead_review_resolution``，记录原结论、新结论、操作者
-   membership、理由与时间；原 ``lead_routing_decision`` 行保持不变。
+   membership、理由与时间；原 ``lead_routing_decision`` 行保持不变；
+5. 把人工最终结论投影到 ``lead.qualification_state``，与覆盖记录同一事务
+   提交（CF-149）——徽章、详情与总览只读该列，不投影它们就永远停在
+   ``needs_review``。
 
 历史查询把路由决策与覆盖记录按时间合并，返回完整时间线。跨租户的线索或
 决策与「不存在」完全一致，均抛出 :class:`ReviewTargetNotFoundError`。
@@ -20,11 +23,11 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.leads.domain.models import Lead
+from backend.leads.domain.models import Lead, QualificationState
 from backend.leads.qualification.routing import RoutingOutcome
 from backend.leads.qualification.routing_models import LeadRoutingDecision
 from backend.leads.review.errors import (
@@ -37,6 +40,16 @@ from backend.leads.review.errors import (
 from backend.leads.review.models import LeadReviewResolution, ReviewResolutionOutcome
 
 MAX_REASON_LENGTH = 2000
+
+
+#: 人工覆盖的结论是覆盖记录的词表（``qualified`` / ``not_qualified``），而
+#: lead 资格维度用的是另一套词表（``qualified`` / ``unqualified``）。两者只
+#: 在 ``qualified`` 上重合，因此必须显式映射，不能靠字符串巧合（CF-146 的
+#: ``_LEAD_STATE_BY_OUTCOME`` 使用同一张差异表）。
+_LEAD_STATE_BY_OUTCOME: dict[ReviewResolutionOutcome, QualificationState] = {
+    ReviewResolutionOutcome.QUALIFIED: QualificationState.QUALIFIED,
+    ReviewResolutionOutcome.NOT_QUALIFIED: QualificationState.UNQUALIFIED,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +117,12 @@ class ReviewResolutionRepository(Protocol):
 
     async def save(self, resolution: LeadReviewResolution) -> None:
         """暂存一条覆盖记录。"""
+        ...
+
+    async def project_lead_state(
+        self, tenant_id: UUID, lead_id: UUID, state: QualificationState
+    ) -> None:
+        """把最终结论投影到 ``lead.qualification_state``（同一事务内）。"""
         ...
 
     async def commit(self) -> None:
@@ -175,6 +194,25 @@ class SqlReviewResolutionRepository:
         self._session.add(resolution)
         await self._session.flush()
 
+    async def project_lead_state(
+        self, tenant_id: UUID, lead_id: UUID, state: QualificationState
+    ) -> None:
+        """把最终结论投影到 ``lead.qualification_state``（同一事务内）。
+
+        更新范围带 ``deleted_at IS NULL``：已软删除的线索本就不出现在复核队列，
+        对它的决策覆盖也不应把线索行重新变成可见状态（影响 0 行）。``override``
+        不因此新增拒绝逻辑——覆盖记录本身照常追加，只是投影写到 0 行。
+        """
+        await self._session.execute(
+            update(Lead)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.id == lead_id,
+                Lead.deleted_at.is_(None),
+            )
+            .values(qualification_state=state)
+        )
+
     async def commit(self) -> None:
         await self._session.commit()
 
@@ -240,9 +278,17 @@ class ReviewResolutionService:
         )
         try:
             await self._repository.save(resolution)
+            # 覆盖记录与 lead 状态必须同一次提交：否则会出现「覆盖已记录、
+            # 状态没变」或反之。人工覆盖是资格维度的最终结论（CF-146/CF-148
+            # 投影链的最后一环），徽章、详情与总览只读 lead.qualification_state。
+            await self._repository.project_lead_state(
+                tenant_id, decision.lead_id, _LEAD_STATE_BY_OUTCOME[normalized_outcome]
+            )
             await self._repository.commit()
         except IntegrityError:
-            # 唯一约束兜底并发提交：同一决策只能被覆盖一次。
+            # 唯一约束兜底并发提交：同一决策只能被覆盖一次。rollback 会同时
+            # 撤销尚未提交的 lead 更新，因此重复覆盖不会改动已投影的状态——
+            # 两者要么一起生效，要么一起消失。
             await self._repository.rollback()
             raise DuplicateReviewResolutionError() from None
 

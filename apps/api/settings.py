@@ -74,10 +74,24 @@ class Settings(BaseSettings):
     # only the per-call deadline for planning/composing.
     assistant_timeout_seconds: float = 20.0
 
+    # --- AI provider for lead extraction (CF-147) --------------------------
+    # ``unconfigured`` means no extraction can run: the worker's extraction
+    # handler fails permanently with ``ai_provider_not_configured`` instead of
+    # inventing a result. ``mock`` is a deterministic, offline adapter for
+    # local development, tests and CI; it is refused outside those environments
+    # because a synthetic extraction must never stand in for a real one.
+    ai_provider: Literal["unconfigured", "mock"] = "unconfigured"
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
             raise ValueError("AUTH_PROVIDER=mock is only allowed in local, test or ci")
+
+        if self.ai_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
+            raise ValueError(
+                "AI_PROVIDER=mock is only allowed in local, test or ci; "
+                "a synthetic extraction must never stand in for a real one"
+            )
 
         if self.auth_provider == "workos":
             missing: list[str] = []

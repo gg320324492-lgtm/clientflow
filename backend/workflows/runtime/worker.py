@@ -31,14 +31,23 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from backend.leads.domain.models import LeadSourceEvent
+from backend.leads.contacts.models import Contact, ContactIdentifier, ContactIdentifierType
+from backend.leads.domain.models import Lead, LeadSourceEvent
 from backend.leads.intake.outbox import OutboxAggregateType, OutboxEventType
+from backend.leads.qualification.errors import AiGatewayError
+from backend.leads.qualification.gateway import AiGateway
+from backend.leads.qualification.repository import SqlLeadExtractionResultRepository
+from backend.leads.qualification.service import (
+    ContactSnapshot,
+    LeadEventSnapshot,
+    LeadExtractionService,
+)
 from backend.workflows.nodes.errors import NodeRegistryError
 from backend.workflows.nodes.registry import get_node_definition
-from backend.workflows.runtime.dispatcher import DurableDispatcher
+from backend.workflows.runtime.dispatcher import DurableDispatcher, DurableJobQueue
 from backend.workflows.runtime.errors import (
     WorkflowRunNotFoundError,
     WorkflowRuntimeError,
@@ -137,7 +146,19 @@ class HandlerRegistry:
 
 
 class LeadSourceOutboxHandler:
-    """Confirms the accepted source event is still durable; no side effect."""
+    """Confirm the accepted source event and schedule its lead's extraction.
+
+    CF-147: a ``Qualify`` step reads ``lead_extraction_result``, and nothing
+    else writes it. This handler is the only production trigger: once the
+    accepted event is confirmed durable, it enqueues one extraction job keyed
+    by the lead. The durable-job unique key makes a repeated delivery converge
+    on the same job instead of appending a second extraction.
+
+    The job is enqueued even when no AI provider is configured; the extraction
+    handler then fails it permanently with ``ai_provider_not_configured``,
+    which is visible in the job history. Silently skipping the enqueue would
+    hide a workspace that cannot qualify anything.
+    """
 
     def __init__(self, session_factory: SessionFactory) -> None:
         self._session_factory = session_factory
@@ -148,15 +169,155 @@ class LeadSourceOutboxHandler:
         if work.aggregate_id is None:
             return HandlerResult.failed("missing_aggregate_id")
         async with self._session_factory() as session:
-            event_id = await session.scalar(
-                select(LeadSourceEvent.id).where(
-                    LeadSourceEvent.tenant_id == work.tenant_id,
-                    LeadSourceEvent.id == work.aggregate_id,
+            event = (
+                await session.execute(
+                    select(LeadSourceEvent.id, LeadSourceEvent.lead_id).where(
+                        LeadSourceEvent.tenant_id == work.tenant_id,
+                        LeadSourceEvent.id == work.aggregate_id,
+                    )
+                )
+            ).one_or_none()
+        if event is None:
+            return HandlerResult.failed("source_event_missing")
+        if event.lead_id is None:
+            # Durable but unprojected: an event accepted before CF-127 or a
+            # synthetic fixture. There is no lead to extract from, and the
+            # event itself is still confirmed, so this is a no-op success.
+            return HandlerResult.succeeded()
+        await DurableJobQueue(self._session_factory).enqueue(
+            tenant_id=work.tenant_id,
+            job_type=str(DurableJobType.LEAD_QUALIFICATION_EXTRACT),
+            aggregate_type="lead",
+            aggregate_id=event.lead_id,
+            payload_ref=f"lead:{event.lead_id}",
+            available_at=func.now(),
+            correlation_id=work.correlation_id,
+            request_id=work.request_id,
+        )
+        return HandlerResult.succeeded()
+
+
+#: Error code recorded when no AI provider is configured (CF-147).
+AI_PROVIDER_NOT_CONFIGURED = "ai_provider_not_configured"
+#: Error code recorded when the lead has no enquiry text to extract from.
+LEAD_TEXT_MISSING = "lead_text_missing"
+
+
+class LeadQualificationExtractHandler:
+    """Append one extraction result for a lead (CF-147).
+
+    This is the production source of ``lead_extraction_result``: the outbox
+    handler enqueues one job per lead, and this handler turns the lead's stored
+    enquiry text and contact identity into a validated extraction.
+
+    The raw inbound payload is deliberately not persisted (retention invariant),
+    so the only text available here is ``lead.message_summary`` -- the first
+    2000 characters of the original message. A lead without it fails
+    permanently instead of sending an empty document to the provider.
+
+    Idempotency: ``LeadExtractionService`` appends a version on every call, so a
+    retried attempt must not append a second row. An existing live extraction is
+    treated as success and the provider is not called again.
+
+    With no gateway configured nothing is written; the job fails permanently
+    with ``ai_provider_not_configured``. A synthetic extraction must never stand
+    in for a real one.
+    """
+
+    def __init__(
+        self,
+        session_factory: SessionFactory,
+        *,
+        gateway: AiGateway | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._gateway = gateway
+
+    async def handle(self, work: ClaimedWork) -> HandlerResult:
+        lead_id = work.aggregate_id
+        if lead_id is None:
+            return HandlerResult.failed("missing_aggregate_id")
+        if self._gateway is None:
+            return HandlerResult.failed(AI_PROVIDER_NOT_CONFIGURED)
+
+        async with self._session_factory() as session:
+            lead = await session.scalar(
+                select(Lead).where(
+                    Lead.tenant_id == work.tenant_id,
+                    Lead.id == lead_id,
+                    Lead.deleted_at.is_(None),
                 )
             )
-        if event_id is None:
-            return HandlerResult.failed("source_event_missing")
+            if lead is None:
+                # Deleted or another tenant's lead: nothing to extract, and the
+                # job must not retry forever over a row it can never read.
+                return HandlerResult.failed("lead_missing_or_deleted")
+            text = (lead.message_summary or "").strip()
+            if not text:
+                return HandlerResult.failed(LEAD_TEXT_MISSING)
+
+            contact = await session.scalar(
+                select(Contact).where(
+                    Contact.tenant_id == work.tenant_id,
+                    Contact.id == lead.contact_id,
+                    Contact.deleted_at.is_(None),
+                )
+            )
+            if contact is None:
+                return HandlerResult.failed("contact_missing_or_deleted")
+            identifiers = list(
+                (
+                    await session.scalars(
+                        select(ContactIdentifier)
+                        .where(
+                            ContactIdentifier.tenant_id == work.tenant_id,
+                            ContactIdentifier.contact_id == contact.id,
+                        )
+                        .order_by(ContactIdentifier.created_at, ContactIdentifier.id)
+                    )
+                ).all()
+            )
+
+            repository = SqlLeadExtractionResultRepository(session)
+            existing = await repository.get_latest(work.tenant_id, lead_id)
+            if existing is not None:
+                return HandlerResult.succeeded()
+
+            service = LeadExtractionService(self._gateway, repository)
+            try:
+                await service.extract(
+                    tenant_id=work.tenant_id,
+                    lead_id=lead_id,
+                    event=LeadEventSnapshot(
+                        event_id=lead.id,
+                        source=lead.source,
+                        message=text,
+                    ),
+                    contact=ContactSnapshot(
+                        display_name=contact.display_name,
+                        company=contact.company,
+                        email=_first_identifier(identifiers, ContactIdentifierType.EMAIL),
+                        phone=_first_identifier(identifiers, ContactIdentifierType.PHONE),
+                    ),
+                )
+            except AiGatewayError as error:
+                # A retryable category gets one more attempt under the lease;
+                # anything else is permanent. No row was written either way.
+                if error.retryable:
+                    return HandlerResult.retry(f"ai_extraction_{error.category.value}")
+                return HandlerResult.failed(f"ai_extraction_{error.category.value}")
         return HandlerResult.succeeded()
+
+
+def _first_identifier(
+    identifiers: list[ContactIdentifier],
+    identifier_type: ContactIdentifierType,
+) -> str | None:
+    """Return the oldest identifier of one type, if any."""
+    for identifier in identifiers:
+        if identifier.identifier_type is identifier_type:
+            return identifier.normalized_value
+    return None
 
 
 class WorkflowRunDispatchHandler:
@@ -486,8 +647,18 @@ class WorkflowStepWaitUntilHandler:
         return HandlerResult.succeeded()
 
 
-def build_default_handlers(session_factory: SessionFactory) -> HandlerRegistry:
-    """The handlers this card ships. No provider port is registered."""
+def build_default_handlers(
+    session_factory: SessionFactory,
+    *,
+    gateway: AiGateway | None = None,
+) -> HandlerRegistry:
+    """The handlers this card ships.
+
+    ``gateway`` is optional: tests and callers that exercise the run/step
+    machinery need no AI provider, and the extraction handler then fails its
+    jobs permanently with ``ai_provider_not_configured`` instead of inventing a
+    result. ``apps/worker/main.py`` passes the gateway built from settings.
+    """
     return (
         HandlerRegistry()
         .register_outbox(
@@ -505,6 +676,10 @@ def build_default_handlers(session_factory: SessionFactory) -> HandlerRegistry:
         .register_job(
             str(DurableJobType.WAIT_WORKFLOW_STEP),
             WorkflowStepWaitUntilHandler(session_factory),
+        )
+        .register_job(
+            str(DurableJobType.LEAD_QUALIFICATION_EXTRACT),
+            LeadQualificationExtractHandler(session_factory, gateway=gateway),
         )
     )
 

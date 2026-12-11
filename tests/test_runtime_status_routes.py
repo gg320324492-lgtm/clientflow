@@ -6,12 +6,13 @@ only. There is no mutation route, so an operator cannot trigger work.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import backend.leads.domain.models  # noqa: F401  (registers lead tables)
@@ -104,7 +105,11 @@ async def _seed(
                 payload_ref=f"lead_source_event:{event.id}",
                 status=OutboxStatus.PENDING,
                 attempts=0,
-                available_at=datetime.now(UTC) - timedelta(seconds=1),
+                # The status read compares against the database clock, so the
+                # due time must be written on that same clock. The application
+                # clock can fall more than a second behind the container's
+                # under load, which made this seed flaky.
+                available_at=func.now() - timedelta(seconds=1),
             )
         )
         await session.commit()
@@ -114,7 +119,7 @@ async def _seed(
         aggregate_type="workflow_run",
         aggregate_id=uuid4(),
         payload_ref="workflow_run:synthetic",
-        available_at=datetime.now(UTC) - timedelta(seconds=1),
+        available_at=func.now() - timedelta(seconds=1),
     )
 
 

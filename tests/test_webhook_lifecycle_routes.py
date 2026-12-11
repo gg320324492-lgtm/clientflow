@@ -696,7 +696,7 @@ async def _publish_qualify_workflow(
 
 
 @pytest.mark.integration
-async def test_onboarding_qualification_reports_missing_extraction_source(
+async def test_onboarding_qualification_reports_missing_ai_provider(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,
 ) -> None:
@@ -707,14 +707,15 @@ async def test_onboarding_qualification_reports_missing_extraction_source(
     app = _database_app(auth_session_factory, _tenant_context(tenant, membership))
     body = await _onboarding_body(app)
 
-    # The workflow half is configured, but nothing in production writes the
-    # extraction rows the Qualify node reads. The check must stay blocked and
-    # name that exact gap rather than the obsolete "provider undecided" reason.
+    # The workflow half is configured, but no AI provider is configured, so the
+    # extraction job cannot produce the rows the Qualify node reads. The check
+    # must stay blocked and name that exact gap rather than the obsolete
+    # "provider undecided" reason.
     assert body["checks"]["qualification"] == {
         "state": "blocked",
-        "blockers": ["qualification_extraction_source_missing"],
+        "blockers": ["ai_provider_not_configured"],
     }
-    assert "qualification_extraction_source_missing" in body["blockers"]
+    assert "ai_provider_not_configured" in body["blockers"]
     assert body["production_ready"] is False
 
 

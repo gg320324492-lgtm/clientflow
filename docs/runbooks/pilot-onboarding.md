@@ -618,8 +618,11 @@ does execute `Qualify`, and CF-146 projects a parked verdict onto
 `lead.qualification_state = needs_review` so the review queue can find it.
 Since CF-147 an accepted delivery also enqueues the extraction job those steps
 read, so with `AI_PROVIDER=mock` in local/test/ci the chain reaches a verdict
-end to end. In a workspace with no provider configured the extraction job fails
-with `ai_provider_not_configured`, the `Qualify` step then fails with
+end to end. An override from this queue now also projects its final verdict onto
+`lead.qualification_state` (CF-149), so the badge, the detail page and the
+overview distribution follow the human decision instead of staying at
+`needs_review`. In a workspace with no provider configured the extraction job
+fails with `ai_provider_not_configured`, the `Qualify` step then fails with
 `node_qualify_extraction_missing`, and nothing parks. Confirm the session has
 `review:read`; otherwise the emptiness is not meaningful (`403`).
 

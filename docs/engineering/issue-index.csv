@@ -103,3 +103,4 @@ CF-144,350,https://github.com/gg320324492-lgtm/clientflow/issues/350,Close the u
 CF-145,353,https://github.com/gg320324492-lgtm/clientflow/issues/353,Implement the Qualify executor from the stored extraction,E05,M9,P0,completed,
 CF-146,357,https://github.com/gg320324492-lgtm/clientflow/issues/357,Project the Qualify verdict onto lead qualification state,E05,M9,P0,completed,
 CF-147,364,https://github.com/gg320324492-lgtm/clientflow/issues/364,Give qualification a production extraction source,E05,M9,P0,completed,
+CF-148,367,https://github.com/gg320324492-lgtm/clientflow/issues/367,Let a qualification verdict produce a routing decision,E05,M9,P0,completed,

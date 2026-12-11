@@ -175,9 +175,7 @@ async def test_queue_returns_only_latest_unresolved_review(
     # 更新的 auto_qualified 决策取代更早的 needs_review：不应进入队列。
     # 新决策来自*新版本*的抽取（CF-148：同一抽取结果只允许一条决策）。
     superseded_lead, _, _ = await _pending_lead(session, tenant, created_at=BASE_TIME)
-    superseding_extraction = await _seed_extraction(
-        session, tenant, superseded_lead, version=2
-    )
+    superseding_extraction = await _seed_extraction(session, tenant, superseded_lead, version=2)
     await _seed_decision(
         session,
         tenant,

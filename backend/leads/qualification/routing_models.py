@@ -48,6 +48,16 @@ class LeadRoutingDecision(Base):
             "id",
             name="uq_lead_routing_decision_identity",
         ),
+        # CF-148: one routing decision per extraction result. Routing is
+        # deterministic, so a retried ``Qualify`` step recomputes the same
+        # outcome; this constraint makes the duplicate physically impossible
+        # instead of relying on the application check alone.
+        UniqueConstraint(
+            "tenant_id",
+            "lead_id",
+            "extraction_result_id",
+            name="uq_lead_routing_decision_extraction",
+        ),
         ForeignKeyConstraint(
             ["tenant_id"],
             ["tenant.id"],

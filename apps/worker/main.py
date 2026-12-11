@@ -40,6 +40,8 @@ from apps.api.settings import Settings
 from apps.worker.purge import build_purge_parser, purge_main
 from apps.worker.soft_delete import build_soft_delete_parser, soft_delete_main
 from apps.worker.stuck_runs import build_stuck_runs_parser, stuck_runs_main
+from backend.leads.qualification.factory import build_ai_gateway
+from backend.leads.qualification.gateway import AiGateway
 from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
@@ -53,16 +55,24 @@ from backend.workflows.runtime.worker import WorkflowWorker, build_default_handl
 
 
 def build_worker(
-    worker_id: str, session_factory: async_sessionmaker[AsyncSession]
+    worker_id: str,
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    gateway: AiGateway | None = None,
 ) -> WorkflowWorker:
-    """Construct a worker against an existing session factory."""
+    """Construct a worker against an existing session factory.
+
+    ``gateway`` comes from the configured AI provider (CF-147). ``None`` means
+    extraction is unconfigured: the extraction handler fails those jobs
+    permanently instead of writing a fabricated result.
+    """
     dispatcher = DurableDispatcher(
         outbox=OutboxWorkQueue(session_factory),
         jobs=DurableJobQueue(session_factory),
     )
     return WorkflowWorker(
         dispatcher=dispatcher,
-        handlers=build_default_handlers(session_factory),
+        handlers=build_default_handlers(session_factory, gateway=gateway),
         worker_id=worker_id,
     )
 
@@ -78,6 +88,7 @@ async def _run(args: argparse.Namespace) -> int:
         worker = build_worker(
             args.worker_id or _default_worker_id(),
             create_session_factory(engine),
+            gateway=build_ai_gateway(settings.ai_provider),
         )
         if args.forever:
             await worker.run_forever(limit=args.limit, idle_seconds=args.idle_seconds)

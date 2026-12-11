@@ -64,6 +64,10 @@ class DurableJobType(StrEnum):
     #: Wake a ``waiting`` workflow step whose ``due_at`` has passed. Matches
     #: ``WaitUntilConfig.scheduler_job_type`` in the node registry.
     WAIT_WORKFLOW_STEP = "workflow.step.wait_until"
+    #: Append one extraction result for a lead (CF-147). Enqueued by the
+    #: ``lead.source.received`` outbox handler so a ``Qualify`` step finds the
+    #: input it reads.
+    LEAD_QUALIFICATION_EXTRACT = "lead.qualification.extract"
     #: Reserved for a later reconciliation card. No scheduler enqueues this
     #: automatically, so an ``outcome_unknown`` operation is never re-fired.
     RECONCILE_EXTERNAL_OPERATION = "external_operation.reconcile"

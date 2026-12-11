@@ -187,3 +187,25 @@ def test_ci_environment_accepts_insecure_session_cookie() -> None:
     settings = Settings(environment="ci", session_cookie_secure=False, _env_file=None)
 
     assert settings.session_cookie_secure is False
+
+
+def test_production_rejects_the_mock_ai_provider() -> None:
+    with pytest.raises(ValidationError, match="AI_PROVIDER=mock"):
+        _staging_workos_settings(environment="production", ai_provider="mock")
+
+
+def test_staging_rejects_the_mock_ai_provider() -> None:
+    with pytest.raises(ValidationError, match="AI_PROVIDER=mock"):
+        _staging_workos_settings(ai_provider="mock")
+
+
+def test_mock_ai_provider_is_allowed_in_test_environments() -> None:
+    settings = Settings(environment="test", ai_provider="mock", _env_file=None)
+
+    assert settings.ai_provider == "mock"
+
+
+def test_ai_provider_defaults_to_unconfigured() -> None:
+    settings = Settings(environment="test", _env_file=None)
+
+    assert settings.ai_provider == "unconfigured"

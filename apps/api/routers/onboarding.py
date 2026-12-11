@@ -1,4 +1,4 @@
-"""Onboarding readiness API (CF-105, CF-126, CF-146).
+"""Onboarding readiness API (CF-105, CF-126, CF-146, CF-147).
 
 ``GET /api/v1/onboarding/status`` reports the workspace's intake readiness with
 explicit blockers. CRM readiness comes from an active GoHighLevel connection and
@@ -6,10 +6,11 @@ follow-up readiness from a send-ready email sender identity.
 
 Qualification readiness is derived from stored facts, not a hard-coded flag: it
 requires an active published workflow that contains a ``Qualify`` node *and* a
-production source for the extraction rows that node reads. The first is measured
-from the workflow tables; the second is still absent (no production code writes
-``lead_extraction_result``). A configured workflow therefore reports
-``qualification_extraction_source_missing``, not a misleading "ready".
+configured AI provider. The workflow half is measured from the workflow tables;
+the provider half comes from ``Settings.ai_provider`` because the extraction job
+the ingest outbox enqueues (CF-147) cannot produce a row without one. A
+configured workflow with no provider reports ``ai_provider_not_configured``,
+not a misleading "ready".
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from collections.abc import Mapping
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,7 @@ from apps.api.dependencies import get_db_session, require_permission
 from apps.api.routers.email_connections import get_email_connection_service
 from apps.api.routers.highlevel_connections import get_highlevel_connection_service
 from apps.api.routers.webhook_endpoints import get_webhook_lifecycle_service
+from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
 from backend.integrations.email.connection.service import EmailConnectionService
@@ -126,6 +128,7 @@ class OnboardingStatusResponse(BaseModel):
     summary="Report onboarding readiness and blockers",
 )
 async def get_onboarding_status(
+    request: Request,
     authz: Annotated[AuthorizationService, Depends(require_integration_read)],
     service: Annotated[
         WebhookEndpointLifecycleService,
@@ -156,14 +159,14 @@ async def get_onboarding_status(
             email_delivery_configured = True
             break
     # Two independent facts gate qualification. The workflow half is measured
-    # from the stored published graph. The extraction half has no configuration
-    # to probe: ``LeadExtractionService``/``LeadRoutingService`` have no
-    # production caller, so nothing writes ``lead_extraction_result`` and every
-    # ``Qualify`` step fails with ``node_qualify_extraction_missing``. Keep this
-    # false until the extraction-source card lands; the blocker reports that
-    # exact gap instead of the obsolete "AI provider undecided" reason.
+    # from the stored published graph. The extraction half is the configured AI
+    # provider (CF-147): the outbox handler enqueues one extraction job per
+    # lead, and with no provider configured that job fails permanently with
+    # ``ai_provider_not_configured``. The blocker names that exact gap instead
+    # of the obsolete "AI provider undecided" reason.
+    settings: Settings = request.app.state.settings
     qualification_workflow_configured = await qualification.has_active_qualify_workflow(tenant_id)
-    qualification_extraction_configured = False
+    qualification_extraction_configured = settings.ai_provider != "unconfigured"
     status = build_onboarding_status(
         endpoints,
         crm_configured=crm_configured,

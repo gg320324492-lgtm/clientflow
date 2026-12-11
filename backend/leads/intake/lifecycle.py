@@ -574,15 +574,14 @@ def build_onboarding_status(
 
     * an active published workflow contains a ``Qualify`` node (the runtime
       chain is configured), and
-    * something in production writes ``lead_extraction_result`` (the input the
-      node reads).
+    * an AI provider is configured, so the extraction job the ingest outbox
+      enqueues (CF-147) can append the ``lead_extraction_result`` row the node
+      reads.
 
-    Today the first can be true and the second cannot: ``Qualify`` has an
-    executor (CF-145) but no production caller produces extractions, so a
-    configured workflow still fails every lead with
-    ``node_qualify_extraction_missing``.  Reporting readiness from the workflow
-    alone would tell an operator qualification works when no lead can be
-    qualified.  The blockers therefore distinguish the two gaps.
+    Without a provider the extraction job fails permanently with
+    ``ai_provider_not_configured`` and every ``Qualify`` step then fails with
+    ``node_qualify_extraction_missing``. The blockers distinguish a missing
+    workflow from a missing provider, because they need different fixes.
     """
     active = [e for e in endpoints if e.status is WebhookEndpointStatus.ACTIVE]
     readiness = [endpoint_readiness(e) for e in active]
@@ -599,7 +598,7 @@ def build_onboarding_status(
     if qualification_workflow_configured and qualification_extraction_configured:
         qualification_blockers: tuple[str, ...] = ()
     elif qualification_workflow_configured:
-        qualification_blockers = ("qualification_extraction_source_missing",)
+        qualification_blockers = ("ai_provider_not_configured",)
     else:
         qualification_blockers = ("qualification_not_configured",)
 

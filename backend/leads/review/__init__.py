@@ -28,6 +28,7 @@ from backend.leads.review.queue import (
     SqlReviewQueueRepository,
 )
 from backend.leads.review.service import (
+    OVERRIDE_ACTIVITY_SUMMARY,
     ReviewResolutionRecord,
     ReviewResolutionService,
     ReviewTimelineEntry,
@@ -36,6 +37,7 @@ from backend.leads.review.service import (
 
 __all__ = [
     "MAX_PAGE_SIZE",
+    "OVERRIDE_ACTIVITY_SUMMARY",
     "DuplicateReviewResolutionError",
     "InvalidReviewOutcomeError",
     "InvalidReviewQueueFilterError",

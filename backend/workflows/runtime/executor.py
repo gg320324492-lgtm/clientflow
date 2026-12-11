@@ -26,6 +26,9 @@ free of database state and every other executor remains provably side-effect
 free.  ``ResolveContact`` only reads ``contact`` and ``contact_identifier``.
 ``Qualify`` reads ``lead_extraction_result`` and, once a verdict exists, projects
 it onto ``lead.qualification_state`` in its own committed transaction (CF-146).
+When that projection really changes the state, a ``qualification_changed``
+activity event is appended in the same transaction (CF-150); a retried step
+recomputes the same verdict and appends nothing.
 A failed qualification writes no state: "we could not decide" is not "we decided
 the lead is unqualified".
 
@@ -53,7 +56,13 @@ from backend.leads.contacts.models import (
     ContactIdentifier,
     ContactIdentifierType,
 )
-from backend.leads.domain.models import Lead, QualificationState
+from backend.leads.domain.models import (
+    Lead,
+    LeadActivityActorType,
+    LeadActivityEvent,
+    LeadActivityType,
+    QualificationState,
+)
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.policy import (
     QualificationDecision,
@@ -618,21 +627,30 @@ class QualifyExecutor:
         If this extraction already has a decision row, only the projection is
         re-applied; the insert is skipped. ``uq_lead_routing_decision_extraction``
         backs that check at the database level, so a concurrent duplicate
-        cannot land either.
+        cannot land either. The lead row is locked before comparing its state
+        (CF-150): two concurrent retries must not both observe the old state
+        and append two activity entries for one transition.
 
         Tenant isolation is the composite predicate on both writes: a caller
         that mixes a tenant with another workspace's lead id updates nothing
-        and inserts nothing.
+        and inserts nothing. Soft-deleted leads are excluded as well: retention
+        already hid the row, so the projection must not extend its history.
         """
         routing = route_lead(extraction, decision, policy=DEFAULT_ROUTING_POLICY)
         async with self._session_factory() as session:
-            # A lead id from another tenant must write nothing at all. Checking
-            # the lead first turns that into a clean no-op instead of an FK
-            # violation surfaced from the decision insert.
-            owns_lead = await session.scalar(
-                select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
+            # Locking the owned, live lead also serialises concurrent retries.
+            # The current state is read together with the lock so the event
+            # predicate below compares against the latest committed value.
+            current_state = await session.scalar(
+                select(Lead.qualification_state)
+                .where(
+                    Lead.tenant_id == tenant_id,
+                    Lead.id == lead_id,
+                    Lead.deleted_at.is_(None),
+                )
+                .with_for_update()
             )
-            if owns_lead is None:
+            if current_state is None:
                 return
             existing = await session.scalar(
                 select(LeadRoutingDecision.id).where(
@@ -657,6 +675,34 @@ class QualifyExecutor:
                 update(Lead)
                 .where(Lead.tenant_id == tenant_id, Lead.id == lead_id)
                 .values(qualification_state=state)
+            )
+            # CF-150: the timeline must show *when* and *why* a lead became
+            # qualified. The event is appended in this same transaction, so a
+            # crash between the state change and the history write cannot leave
+            # either one without the other. A retried step recomputes the same
+            # verdict and therefore hits the same state: no second entry. The
+            # summary is a fixed sentence — no contact field ever enters the
+            # log — and the structured fields live in ``payload_metadata``.
+            if current_state is state:
+                await session.commit()
+                return
+            session.add(
+                LeadActivityEvent(
+                    tenant_id=tenant_id,
+                    lead_id=lead_id,
+                    activity_type=LeadActivityType.QUALIFICATION_CHANGED,
+                    actor_type=LeadActivityActorType.SYSTEM,
+                    summary=(
+                        f"Qualification policy {decision.policy_version} "
+                        f"changed the state to {state.value}."
+                    ),
+                    payload_metadata={
+                        "outcome": decision.outcome.value,
+                        "policy_version": decision.policy_version,
+                        "deciding_rule_id": decision.deciding_rule_id,
+                        "extraction_version": record.version,
+                    },
+                )
             )
             await session.commit()
 

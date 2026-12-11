@@ -24,12 +24,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from backend.leads.contacts.models import Contact
-from backend.leads.domain.models import Lead, QualificationState
+from backend.leads.domain.models import (
+    Lead,
+    LeadActivityActorType,
+    QualificationState,
+)
 from backend.leads.qualification import EXTRACTION_SCHEMA_V1
 from backend.leads.qualification.mock import synthetic_extraction_payload
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.routing_models import LeadRoutingDecision
 from backend.leads.review import (
+    OVERRIDE_ACTIVITY_SUMMARY,
     DuplicateReviewResolutionError,
     InvalidReviewReasonError,
     LeadReviewResolution,
@@ -711,11 +716,30 @@ class _RecordingResolutionRepository:
 
     async def project_lead_state(
         self, tenant_id: UUID, lead_id: UUID, state: QualificationState
-    ) -> None:
+    ) -> bool:
         self.calls.append("project_lead_state")
         self.projected_state = state
         self.projected_tenant = tenant_id
         self.projected_lead = lead_id
+        # 假仓储模拟「状态确实变化」：首次投影视为变化，重复投影视为无变化。
+        self._projected = getattr(self, "_projected", None) is not state
+        return self._projected
+
+    async def record_qualification_activity(
+        self,
+        *,
+        tenant_id: UUID,
+        lead_id: UUID,
+        actor_type: LeadActivityActorType,
+        actor_id: UUID | None,
+        summary: str,
+        payload_metadata: dict[str, object] | None,
+    ) -> None:
+        self.calls.append("record_qualification_activity")
+        self.activity_actor_type = actor_type
+        self.activity_actor_id = actor_id
+        self.activity_summary = summary
+        self.activity_payload = payload_metadata
 
     async def commit(self) -> None:
         self.calls.append("commit")
@@ -756,6 +780,7 @@ async def test_override_projects_state_before_commit_in_same_session(
         "find_resolution",
         "save",
         "project_lead_state",
+        "record_qualification_activity",
         "commit",
     ]
     # 投影与覆盖记录在同一会话、且发生在 commit 之前。
@@ -763,3 +788,9 @@ async def test_override_projects_state_before_commit_in_same_session(
     assert fake.projected_tenant == tenant.tenant_id
     assert fake.projected_lead == lead.id
     assert fake.projected_state is QualificationState.QUALIFIED
+    # CF-150：事件由用户 actor 写入，且发生在 commit 之前（同一会话）。
+    assert fake.activity_actor_type is LeadActivityActorType.USER
+    assert fake.activity_actor_id == tenant.membership_id
+    assert fake.activity_summary == OVERRIDE_ACTIVITY_SUMMARY
+    assert fake.activity_payload is not None
+    assert fake.activity_payload["outcome"] == "qualified"

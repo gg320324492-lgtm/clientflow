@@ -9,7 +9,10 @@
    membership、理由与时间；原 ``lead_routing_decision`` 行保持不变；
 5. 把人工最终结论投影到 ``lead.qualification_state``，与覆盖记录同一事务
    提交（CF-149）——徽章、详情与总览只读该列，不投影它们就永远停在
-   ``needs_review``。
+   ``needs_review``；
+6. 状态确实变化时，追加一条 ``qualification_changed`` 活动事件，与覆盖
+   记录、状态投影同一次提交（CF-150）——运营在详情页要能回答「谁在什么
+   时候做了覆盖」。状态没变（软删除线索、或状态本来就相同）不追加。
 
 历史查询把路由决策与覆盖记录按时间合并，返回完整时间线。跨租户的线索或
 决策与「不存在」完全一致，均抛出 :class:`ReviewTargetNotFoundError`。
@@ -27,7 +30,13 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.leads.domain.models import Lead, QualificationState
+from backend.leads.domain.models import (
+    Lead,
+    LeadActivityActorType,
+    LeadActivityEvent,
+    LeadActivityType,
+    QualificationState,
+)
 from backend.leads.qualification.routing import RoutingOutcome
 from backend.leads.qualification.routing_models import LeadRoutingDecision
 from backend.leads.review.errors import (
@@ -40,6 +49,10 @@ from backend.leads.review.errors import (
 from backend.leads.review.models import LeadReviewResolution, ReviewResolutionOutcome
 
 MAX_REASON_LENGTH = 2000
+
+#: CF-150：人工覆盖写进活动时间线的固定一句话。不含理由（理由只保存在
+#: lead_review_resolution.reason 里），不含任何联系人字段。
+OVERRIDE_ACTIVITY_SUMMARY = "A human review overrode the qualification state."
 
 
 #: 人工覆盖的结论是覆盖记录的词表（``qualified`` / ``not_qualified``），而
@@ -121,8 +134,26 @@ class ReviewResolutionRepository(Protocol):
 
     async def project_lead_state(
         self, tenant_id: UUID, lead_id: UUID, state: QualificationState
+    ) -> bool:
+        """把最终结论投影到 ``lead.qualification_state``（同一事务内）。
+
+        返回 ``True`` 仅当确实发生变化（UPDATE 命中一行且旧状态不同）；
+        软删除的线索（影响 0 行）或状态本来就相同时返回 ``False``，调用方
+        此时不应追加活动事件。
+        """
+        ...
+
+    async def record_qualification_activity(
+        self,
+        *,
+        tenant_id: UUID,
+        lead_id: UUID,
+        actor_type: LeadActivityActorType,
+        actor_id: UUID | None,
+        summary: str,
+        payload_metadata: dict[str, object] | None,
     ) -> None:
-        """把最终结论投影到 ``lead.qualification_state``（同一事务内）。"""
+        """追加一条 ``qualification_changed`` 活动事件（同一事务内）。"""
         ...
 
     async def commit(self) -> None:
@@ -196,22 +227,57 @@ class SqlReviewResolutionRepository:
 
     async def project_lead_state(
         self, tenant_id: UUID, lead_id: UUID, state: QualificationState
-    ) -> None:
+    ) -> bool:
         """把最终结论投影到 ``lead.qualification_state``（同一事务内）。
 
-        更新范围带 ``deleted_at IS NULL``：已软删除的线索本就不出现在复核队列，
-        对它的决策覆盖也不应把线索行重新变成可见状态（影响 0 行）。``override``
-        不因此新增拒绝逻辑——覆盖记录本身照常追加，只是投影写到 0 行。
+        返回 ``True`` 仅当 UPDATE 命中一行且旧状态与新状态不同——用
+        ``WHERE qualification_state != state`` 加 ``RETURNING`` 一次判定，
+        读后写的竞态窗口不存在。返回 ``False`` 的两种情形都不应追加活动事件：
+        软删除的线索（``deleted_at IS NULL`` 把行排除，影响 0 行），以及状态
+        本来就相同（重复覆盖在服务层已被 409 拦截，这里是兜底）。``override``
+        不因此新增拒绝逻辑——覆盖记录本身照常追加。
         """
-        await self._session.execute(
+        result = await self._session.execute(
             update(Lead)
             .where(
                 Lead.tenant_id == tenant_id,
                 Lead.id == lead_id,
                 Lead.deleted_at.is_(None),
+                Lead.qualification_state != state,
             )
             .values(qualification_state=state)
+            .returning(Lead.id)
         )
+        return result.scalar_one_or_none() is not None
+
+    async def record_qualification_activity(
+        self,
+        *,
+        tenant_id: UUID,
+        lead_id: UUID,
+        actor_type: LeadActivityActorType,
+        actor_id: UUID | None,
+        summary: str,
+        payload_metadata: dict[str, object] | None,
+    ) -> None:
+        """追加一条 ``qualification_changed`` 活动事件（同一事务内）。
+
+        调用方（``override``）已确认状态确实变化；本方法只负责把事件挂到
+        当前会话，绝不自行 commit——事件与覆盖记录、状态投影必须同一次提交。
+        ``occurred_at`` 交给数据库默认值。
+        """
+        self._session.add(
+            LeadActivityEvent(
+                tenant_id=tenant_id,
+                lead_id=lead_id,
+                activity_type=LeadActivityType.QUALIFICATION_CHANGED,
+                actor_type=actor_type,
+                actor_id=actor_id,
+                summary=summary,
+                payload_metadata=payload_metadata,
+            )
+        )
+        await self._session.flush()
 
     async def commit(self) -> None:
         await self._session.commit()
@@ -281,9 +347,27 @@ class ReviewResolutionService:
             # 覆盖记录与 lead 状态必须同一次提交：否则会出现「覆盖已记录、
             # 状态没变」或反之。人工覆盖是资格维度的最终结论（CF-146/CF-148
             # 投影链的最后一环），徽章、详情与总览只读 lead.qualification_state。
-            await self._repository.project_lead_state(
-                tenant_id, decision.lead_id, _LEAD_STATE_BY_OUTCOME[normalized_outcome]
-            )
+            state = _LEAD_STATE_BY_OUTCOME[normalized_outcome]
+            changed = await self._repository.project_lead_state(tenant_id, decision.lead_id, state)
+            # CF-150：状态确实变化时，时间线要能回答「谁在什么时候做了覆盖」。
+            # 事件与覆盖记录、状态投影同一次提交；状态没变（软删除线索、
+            # 或状态本来就相同）就不追加——追加一条「没发生的变化」会让
+            # 运营以为发生过一次覆盖。reason 不进事件：它已完整保存在
+            # lead_review_resolution.reason 里，读路径会 redact，复制只会
+            # 扩大暴露面。
+            if changed:
+                await self._repository.record_qualification_activity(
+                    tenant_id=tenant_id,
+                    lead_id=decision.lead_id,
+                    actor_type=LeadActivityActorType.USER,
+                    actor_id=actor_membership_id,
+                    summary=OVERRIDE_ACTIVITY_SUMMARY,
+                    payload_metadata={
+                        "outcome": normalized_outcome.value,
+                        "resolution_id": str(resolution.id),
+                        "routing_decision_id": str(decision.id),
+                    },
+                )
             await self._repository.commit()
         except IntegrityError:
             # 唯一约束兜底并发提交：同一决策只能被覆盖一次。rollback 会同时

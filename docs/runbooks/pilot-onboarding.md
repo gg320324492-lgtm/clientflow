@@ -609,11 +609,13 @@ looks stuck.
 Also expected in this build. `GET /api/v1/reviews/queue` is populated only when
 a `Qualify` or `ResolveContact` step parks a `needs_review` verdict. The runtime
 does execute `Qualify`, and CF-146 projects a parked verdict onto
-`lead.qualification_state = needs_review` so the review queue can find it. But no
-production path writes `lead_extraction_result` yet, so a live workspace's
-`Qualify` step fails with `node_qualify_extraction_missing` instead of reaching a
-verdict; nothing parks. Confirm the session has `review:read`; otherwise the
-emptiness is not meaningful (`403`).
+`lead.qualification_state = needs_review` so the review queue can find it.
+Since CF-147 an accepted delivery also enqueues the extraction job those steps
+read, so with `AI_PROVIDER=mock` in local/test/ci the chain reaches a verdict
+end to end. In a workspace with no provider configured the extraction job fails
+with `ai_provider_not_configured`, the `Qualify` step then fails with
+`node_qualify_extraction_missing`, and nothing parks. Confirm the session has
+`review:read`; otherwise the emptiness is not meaningful (`403`).
 
 ### 8.4 "A send was rejected"
 
@@ -792,22 +794,22 @@ runbook.
    `GET /api/v1/onboarding/status` derives `crm_configured` from the stored
    GoHighLevel connections, so an active connection reports
    `checks.crm.state: "ready"`. The `qualification` and `follow_up` checks
-   cannot become ready in this build. `qualification` is no longer hard-coded:
-   CF-146 derives it from an active published workflow containing a `Qualify`
-   node, and that half can be ready. The check also requires a production source
-   for the `lead_extraction_result` rows `Qualify` reads, and none exists yet
-   (`LeadExtractionService` has no production caller). A workspace with a
-   Qualify workflow therefore reports
-   `qualification_extraction_source_missing`; without one it reports
-   `qualification_not_configured`. The earlier "OD-16 provider undecided" reason
-   is obsolete — `Qualify` calls no model. `follow_up` is derived from
-   `send_readiness`, which fails closed because the default sender verifier
-   rejects with `verification_disabled`. Consequently
-   `production_ready` is always `false`, `mode` is always `review_only` and
-   `follow_up_mode` is always `follow_up_disabled`. **Impact:** use the CRM
-   connection plus a green synthetic test as the CRM evidence; treat email and
-   qualification as not enabled and do not tell a customer the workspace is
-   production ready.
+   cannot become ready in this build. `qualification` needs two facts: an
+   active published workflow containing a `Qualify` node (CF-146), and a
+   configured AI provider (CF-147). The workflow half can be ready; the
+   provider half cannot, because this build ships no vendor adapter and
+   `AI_PROVIDER` defaults to `unconfigured`. A workspace with a Qualify
+   workflow therefore reports `ai_provider_not_configured`; without one it
+   reports `qualification_not_configured`. `AI_PROVIDER=mock` is accepted only
+   in local/test/ci and makes the chain run end to end there; the earlier
+   "OD-16 provider undecided" reason is obsolete — `Qualify` calls no model, the
+   extraction gateway does. `follow_up` is derived from `send_readiness`, which
+   fails closed because the default sender verifier rejects with
+   `verification_disabled`. Consequently `production_ready` is always `false`,
+   `mode` is always `review_only` and `follow_up_mode` is always
+   `follow_up_disabled`. **Impact:** use the CRM connection plus a green
+   synthetic test as the CRM evidence; treat email and qualification as not
+   enabled and do not tell a customer the workspace is production ready.
 2. **Only seven workflow nodes execute.** An accepted webhook now projects a
    contact, lead and `created` activity in the ingest transaction (CF-127), so
    the lead is visible in the inbox. CF-128 added the runtime executor: a run

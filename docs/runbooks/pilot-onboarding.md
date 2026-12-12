@@ -68,10 +68,12 @@ curl -sS -o /dev/null -w '%{http_code}\n' "${BASE}/health/ready"
 
 ## 2. Tenant and members
 
-**There is no tenant-creation API and no team-management API.** `GET
-/auth/tenant` and `GET /auth/permissions` only read the server-derived context.
-`POST /auth/tenant` selects one of the memberships the signed-in user already
-has; it does not create one. Adding or removing people is a database operation.
+**There is no tenant-creation API or invitation API.** `GET /auth/tenant` and
+`GET /auth/permissions` only read the server-derived context. `POST /auth/tenant`
+selects one of the memberships the signed-in user already has; it does not
+create one. Existing memberships can be listed and have their role or status
+changed through the settings team API (CF-158); adding a new person is still a
+database operation until the invitation flow exists.
 
 The supported shape is:
 
@@ -121,8 +123,17 @@ COMMIT;
   tenant is suspended.
 - `GET /auth/permissions` lists the permissions the role carries.
 
-**Known gap:** there is no invitation email and no membership API. Record who
-was added and why in the pilot log; removing a person is also direct SQL.
+**Team management (CF-158).** `GET /api/v1/settings/team` (`team:read`) lists
+the workspace's memberships joined with their user identity; `PATCH
+/api/v1/settings/team/{membership_id}` (`team:manage`) changes `role`
+(`admin`/`operator`/`viewer`) or `status` (`active`/`suspended`). The owner role
+cannot be assigned here (ownership transfer is a separate flow), an owner's role
+is immutable, you cannot modify your own membership, and the last active owner
+cannot be suspended. The same operations are available at `/settings/team`.
+
+**Known gap:** there is no invitation email or invitation API. Adding a new
+person is still a direct database operation (the SQL above); record who was
+added and why in the pilot log. Removing a person is also direct SQL.
 
 ## 3. CRM authorization
 

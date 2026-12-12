@@ -139,6 +139,13 @@ the existing first-login binding attaches the provider subject. The invited row
 appears at `/settings/team`, where an admin can accept it (invited → active) or
 suspend it.
 
+**Workspace settings (CF-163).** `GET /api/v1/settings/workspace`
+(`workspace:read`) returns the workspace id, name, slug, timezone, locale,
+status and creation time. `PATCH /api/v1/settings/workspace`
+(`workspace:manage`, Owner) accepts only `name` and an IANA `timezone`; `slug`,
+`status` and `locale` are read-only and extra fields are a `422`. The Settings
+page at `/settings/workspace` shows the same split.
+
 **Known gap:** invitations are records only — there is no invitation email.
 Adding a person who has no email, and removing a person, remain direct SQL;
 record who was added and why in the pilot log.

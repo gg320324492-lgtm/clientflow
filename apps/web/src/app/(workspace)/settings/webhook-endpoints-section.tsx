@@ -495,6 +495,16 @@ const PROCESSING_STATE_LABELS: Record<
   failed: "失败",
 };
 
+const PROCESSING_STATE_OPTIONS: WebhookDelivery["processing_state"][] = [
+  "received",
+  "processing",
+  "processed",
+  "failed",
+];
+
+/** 空字符串表示「全部」，与后端省略 ``processing_state`` 等价。 */
+type DeliveryStateFilter = "" | WebhookDelivery["processing_state"];
+
 const IDENTITY_MODE_LABELS: Record<NonNullable<WebhookDelivery["identity_mode"]>, string> = {
   header: "请求头",
   payload_field: "负载内字段",
@@ -534,13 +544,22 @@ const INITIAL_DELIVERY_STATE: DeliveryState = {
 export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: WebhookEndpoint; client: ApiClient }) {
   const [state, setState] = useState<DeliveryState>(INITIAL_DELIVERY_STATE);
   const [loaded, setLoaded] = useState(false);
+  const [stateFilter, setStateFilter] = useState<DeliveryStateFilter>("");
 
-  async function load(offset: number, limit = DELIVERY_PAGE_SIZE) {
+  async function load(
+    offset: number,
+    limit = DELIVERY_PAGE_SIZE,
+    filter: DeliveryStateFilter = stateFilter,
+  ) {
     setState((current) => ({ ...current, status: "loading", error: null }));
     try {
       const response: WebhookDeliveryListResponse = await client.listWebhookEndpointDeliveries(
         endpoint.id,
-        { limit, offset },
+        {
+          limit,
+          offset,
+          ...(filter === "" ? {} : { processing_state: filter }),
+        },
       );
       setState({
         status: "loaded",
@@ -558,7 +577,15 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
   function handleToggle(event: ReactToggleEvent<HTMLDetailsElement>) {
     if (event.currentTarget.open && !loaded) {
       setLoaded(true);
-      void load(0);
+      void load(0, DELIVERY_PAGE_SIZE, stateFilter);
+    }
+  }
+
+  function handleFilterChange(event: ChangeEvent<HTMLSelectElement>) {
+    const next = event.target.value as DeliveryStateFilter;
+    setStateFilter(next);
+    if (loaded) {
+      void load(0, state.limit, next);
     }
   }
 
@@ -566,7 +593,7 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
     if (state.status === "loading") {
       return;
     }
-    void load(offset, state.limit);
+    void load(offset, state.limit, stateFilter);
   }
 
   const shownFrom = state.total === 0 ? 0 : state.offset + 1;
@@ -586,8 +613,33 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
       ) : null}
       {state.status === "loaded" ? (
         <div className="webhook-deliveries-body">
+          <div className="filter-actions webhook-deliveries-toolbar">
+            <label className="filter-field" htmlFor={`delivery-filter-${endpoint.id}`}>
+              处理状态
+              <select
+                id={`delivery-filter-${endpoint.id}`}
+                value={stateFilter}
+                onChange={handleFilterChange}
+                disabled={isLoading}
+              >
+                <option value="">全部</option>
+                {PROCESSING_STATE_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {PROCESSING_STATE_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {state.items.length === 0 ? (
-            <EmptyState title="还没有投递记录" description="端点创建后，供应商的入站投递会记录在这里。" />
+            <EmptyState
+              title={stateFilter === "" ? "还没有投递记录" : "当前筛选下没有投递记录"}
+              description={
+                stateFilter === ""
+                  ? "端点创建后，供应商的入站投递会记录在这里。"
+                  : "换一个处理状态或选择「全部」查看全部投递。"
+              }
+            />
           ) : (
             <>
               <ul className="webhook-delivery-list">
@@ -643,7 +695,7 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
                 <button
                   type="button"
                   className="button-ghost"
-                  onClick={() => void load(state.offset, state.limit)}
+                  onClick={() => void load(state.offset, state.limit, stateFilter)}
                   disabled={isLoading}
                 >
                   刷新

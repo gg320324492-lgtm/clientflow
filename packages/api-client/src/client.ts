@@ -35,6 +35,7 @@ import type {
   HighLevelConnection,
   HighLevelConnectionListResponse,
   HighLevelConnectionTestResponse,
+  FollowUpPolicyResponse,
   LeadActivityQuery,
   LeadActivityResponse,
   LeadAssignmentRequest,
@@ -334,8 +335,10 @@ export interface ApiClient {
   pauseOutbound(request: EmergencyPauseRequest): Promise<EmergencyPauseState>;
   /** 恢复新的 provider 提交（CF-075）。 */
   resumeOutbound(reason?: string): Promise<EmergencyPauseState>;
-    /** 当前工作区全部成员，按角色等级再按 email 排序（CF-158）。 */
+  /** 当前工作区全部成员，按角色等级再按 email 排序（CF-158）。 */
   listTeamMembers(): Promise<TeamMemberListResponse>;
+  /** 当前生效的跟进策略与规则（只读，CF-162）。 */
+  getFollowUpPolicy(): Promise<FollowUpPolicyResponse>;
   /** 修改一名成员的角色或状态；owner 角色与自己的成员关系由服务端拒绝（CF-158）。 */
   updateTeamMember(
     membershipId: string,
@@ -600,6 +603,11 @@ export function buildTeamMemberPath(membershipId: string): string {
 /** ``POST /api/v1/settings/team/invitations`` 的路径（CF-159）。 */
 export function buildTeamInvitationsPath(): string {
   return `${buildTeamPath()}/invitations`;
+}
+
+/** ``GET /api/v1/settings/follow-up`` 的路径（CF-162）。 */
+export function buildFollowUpPolicyPath(): string {
+  return "/api/v1/settings/follow-up";
 }
 
 /*
@@ -912,6 +920,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getTenantContext: () => request<TenantContext>("/auth/tenant"),
     getPermissions: () => request<PermissionsResponse>("/auth/permissions"),
     listTeamMembers: () => request<TeamMemberListResponse>(buildTeamPath()),
+    getFollowUpPolicy: () =>
+      request<FollowUpPolicyResponse>(buildFollowUpPolicyPath()),
     updateTeamMember: (membershipId, body) =>
       request<TeamMember>(buildTeamMemberPath(membershipId), {
         method: "PATCH",

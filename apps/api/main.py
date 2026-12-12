@@ -18,6 +18,7 @@ from apps.api.routers import (
     communication_webhooks,
     crm_mappings,
     email_connections,
+    follow_up,
     followup_stops,
     health,
     highlevel_connections,
@@ -187,6 +188,7 @@ def create_app(
     app.include_router(highlevel_connections.router)
     app.include_router(email_connections.router)
     app.include_router(followup_stops.router)
+    app.include_router(follow_up.router)
     app.include_router(communication.router)
     app.include_router(communication_webhooks.router)
     app.include_router(crm_mappings.router)

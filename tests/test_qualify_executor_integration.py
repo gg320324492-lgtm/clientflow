@@ -33,7 +33,12 @@ import backend.leads.qualification.models  # noqa: F401  (registers extraction)
 import backend.workflows.runtime.jobs  # noqa: F401  (registers durable_job)
 import backend.workflows.runtime.models  # noqa: F401  (registers runtime tables)
 from backend.leads.contacts.models import Contact
-from backend.leads.domain.models import Lead, QualificationState
+from backend.leads.domain.models import (
+    Lead,
+    LeadActivityEvent,
+    LeadActivityType,
+    QualificationState,
+)
 from backend.leads.qualification.mock import synthetic_extraction_payload
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.leads.qualification.policy import (
@@ -243,6 +248,22 @@ async def _lead_state(
     return state
 
 
+async def _activities(
+    session_factory: async_sessionmaker[AsyncSession],
+    lead_id: UUID,
+) -> list[LeadActivityEvent]:
+    """The lead's activity timeline in chronological order (CF-155)."""
+    async with session_factory() as session:
+        rows = (
+            await session.scalars(
+                select(LeadActivityEvent)
+                .where(LeadActivityEvent.lead_id == lead_id)
+                .order_by(LeadActivityEvent.occurred_at, LeadActivityEvent.id)
+            )
+        ).all()
+    return list(rows)
+
+
 async def _run_qualify(
     session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,
@@ -280,6 +301,15 @@ async def test_qualified_extraction_succeeds_and_records_the_verdict(
     assert summary["deciding_rule_id"] == "qualified_demo_or_pricing_request"
     assert summary["extraction_version"] == 1
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
+    # CF-155: the timeline shows the evaluation entering ``processing`` before
+    # the verdict lands; both events carry the system actor.
+    events = await _activities(auth_session_factory, lead_id)
+    assert len(events) == 2
+    assert events[0].activity_type is LeadActivityType.QUALIFICATION_CHANGED
+    assert events[0].payload_metadata == {"to_state": "processing"}
+    assert events[1].activity_type is LeadActivityType.QUALIFICATION_CHANGED
+    assert events[1].payload_metadata is not None
+    assert events[1].payload_metadata["outcome"] == "qualified"
 
 
 async def test_negative_intent_is_not_qualified(
@@ -430,8 +460,10 @@ async def test_no_extraction_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_EXTRACTION_MISSING
-    # "No extraction" is missing information, not a negative verdict.
-    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
+    # "No extraction" is missing information, not a negative verdict: the lead
+    # lands in the ``error`` runtime state (CF-155) so operators can tell a
+    # broken evaluation apart from one that never ran.
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.ERROR
 
 
 async def test_an_unregistered_policy_fails_permanently(
@@ -458,7 +490,7 @@ async def test_an_unregistered_policy_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_POLICY_UNKNOWN
-    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.ERROR
 
 
 async def test_a_corrupt_stored_extraction_fails_permanently(
@@ -480,7 +512,7 @@ async def test_a_corrupt_stored_extraction_fails_permanently(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
     assert step.error_code == NODE_QUALIFY_EXTRACTION_INVALID
-    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.ERROR
 
 
 async def test_repeated_qualification_is_idempotent(
@@ -679,3 +711,78 @@ async def test_permanent_failure_appends_no_decision(
     assert result.outcome is HandlerOutcome.FAILED
     assert step.error_code == NODE_QUALIFY_EXTRACTION_MISSING
     assert await _decisions_for_lead(auth_session_factory, lead_id) == []
+
+
+async def test_a_failed_evaluation_can_be_retried_into_a_verdict(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-155: ``error → processing → qualified`` is a complete, retryable story.
+
+    The first run fails permanently (no extraction yet) and lands the lead in
+    ``error``. Once a valid extraction is stored, the retry re-enters
+    ``processing`` and reaches the verdict. Retrying again appends nothing.
+    """
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+
+    first, first_step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    assert first.outcome is HandlerOutcome.FAILED
+    assert first_step.error_code == NODE_QUALIFY_EXTRACTION_MISSING
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.ERROR
+    events = await _activities(auth_session_factory, lead_id)
+    assert [event.payload_metadata for event in events] == [
+        {"to_state": "processing"},
+        {"to_state": "error", "error_code": NODE_QUALIFY_EXTRACTION_MISSING},
+    ]
+
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    second, second_step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    assert second.outcome is HandlerOutcome.SUCCEEDED
+    assert second_step.state is WorkflowStepRunState.SUCCEEDED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
+    events = await _activities(auth_session_factory, lead_id)
+    assert [event.payload_metadata for event in events[:3]] == [
+        {"to_state": "processing"},
+        {"to_state": "error", "error_code": NODE_QUALIFY_EXTRACTION_MISSING},
+        {"to_state": "processing"},
+    ]
+    verdict_event = events[3]
+    assert verdict_event.payload_metadata is not None
+    assert verdict_event.payload_metadata["outcome"] == "qualified"
+    assert verdict_event.payload_metadata["policy_version"] == QUALIFICATION_POLICY_V1
+
+    third, _ = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    assert third.outcome is HandlerOutcome.SUCCEEDED
+    assert len(await _activities(auth_session_factory, lead_id)) == 4
+    assert await _decisions_for_lead(auth_session_factory, lead_id) is not None
+    assert len(await _decisions_for_lead(auth_session_factory, lead_id)) == 1
+
+
+async def test_a_terminal_verdict_is_never_rewritten_by_processing(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+    tenant,
+) -> None:
+    """CF-155: a lead already ``qualified`` cannot re-enter ``processing``.
+
+    The conditional UPDATE protects terminal verdicts from a runtime state:
+    re-running the step recomputes the same verdict and appends nothing.
+    """
+    lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
+    await _seed_extraction(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+
+    await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
+
+    _, step = await _run_qualify(auth_session_factory, tenants, tenant, lead_id=lead_id)
+
+    assert step.state is WorkflowStepRunState.SUCCEEDED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
+    events = await _activities(auth_session_factory, lead_id)
+    assert [event.payload_metadata for event in events[:1]] == [{"to_state": "processing"}]
+    verdict_event = events[1]
+    assert verdict_event.payload_metadata is not None
+    assert verdict_event.payload_metadata["outcome"] == "qualified"
+    assert verdict_event.payload_metadata["policy_version"] == QUALIFICATION_POLICY_V1

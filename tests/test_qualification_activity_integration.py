@@ -55,6 +55,11 @@ from backend.leads.review import (
 from backend.shared.database.urls import database_url_from_environment
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from backend.workflows.runtime.executor import (
+    NODE_QUALIFY_EXTRACTION_INVALID,
+    NODE_QUALIFY_EXTRACTION_MISSING,
+    NODE_QUALIFY_POLICY_UNKNOWN,
+)
 from backend.workflows.runtime.jobs import DurableJobType
 from backend.workflows.runtime.leasing import ClaimedWork, WorkSource
 from backend.workflows.runtime.models import WorkflowStepRunState
@@ -441,8 +446,14 @@ async def test_qualified_verdict_appends_exactly_one_activity_event(
     assert step.state is WorkflowStepRunState.SUCCEEDED
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
     events = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
-    assert len(events) == 1
-    event_row = events[0]
+    # CF-155: the evaluation first announces ``processing``, then the verdict
+    # lands; both are system events in one timeline.
+    assert len(events) == 2
+    processing_row, event_row = events
+    assert processing_row.activity_type is LeadActivityType.QUALIFICATION_CHANGED
+    assert processing_row.actor_type is LeadActivityActorType.SYSTEM
+    assert processing_row.actor_id is None
+    assert processing_row.payload_metadata == {"to_state": "processing"}
     assert event_row.activity_type is LeadActivityType.QUALIFICATION_CHANGED
     assert event_row.actor_type is LeadActivityActorType.SYSTEM
     assert event_row.actor_id is None
@@ -476,12 +487,18 @@ async def test_activity_api_reads_the_executor_event(
 
     assert response.status_code == 200
     events = response.json()["events"]
-    assert len(events) == 1
+    # CF-155: the API timeline lists newest first: the verdict, then the
+    # ``processing`` announcement that preceded it.
+    assert len(events) == 2
     assert events[0]["activity_type"] == "qualification_changed"
     assert events[0]["actor_type"] == "system"
     assert events[0]["actor_id"] is None
     assert events[0]["payload_metadata"]["outcome"] == "qualified"
     assert events[0]["payload_metadata"]["policy_version"] == QUALIFICATION_POLICY_V1
+    assert events[1]["activity_type"] == "qualification_changed"
+    assert events[1]["actor_type"] == "system"
+    assert events[1]["actor_id"] is None
+    assert events[1]["payload_metadata"] == {"to_state": "processing"}
 
 
 async def test_repeated_verdict_appends_no_second_event(
@@ -499,7 +516,12 @@ async def test_repeated_verdict_appends_no_second_event(
     assert second.outcome is HandlerOutcome.SUCCEEDED
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
     events = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
-    assert len(events) == 1
+    # CF-155: the first run announces ``processing`` then the verdict; the
+    # second run finds both already written and appends nothing.
+    assert len(events) == 2
+    assert events[0].payload_metadata == {"to_state": "processing"}
+    assert events[1].payload_metadata is not None
+    assert events[1].payload_metadata["outcome"] == "qualified"
 
 
 async def test_concurrent_verdict_retries_append_only_one_event(
@@ -519,7 +541,13 @@ async def test_concurrent_verdict_retries_append_only_one_event(
     assert first[0].outcome is HandlerOutcome.SUCCEEDED
     assert second[0].outcome is HandlerOutcome.SUCCEEDED
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.QUALIFIED
-    assert len(await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)) == 1
+    # CF-155: one ``processing`` announcement and one verdict event survive
+    # the race; neither side appends twice.
+    activities = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+    assert len(activities) == 2
+    assert activities[0].payload_metadata == {"to_state": "processing"}
+    assert activities[1].payload_metadata is not None
+    assert activities[1].payload_metadata["outcome"] == "qualified"
 
 
 async def test_not_qualified_verdict_appends_one_event(
@@ -544,11 +572,13 @@ async def test_not_qualified_verdict_appends_one_event(
     assert step.output_summary["outcome"] == "not_qualified"
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.UNQUALIFIED
     events = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
-    assert len(events) == 1
-    assert events[0].activity_type is LeadActivityType.QUALIFICATION_CHANGED
-    assert events[0].actor_type is LeadActivityActorType.SYSTEM
-    assert events[0].payload_metadata is not None
-    assert events[0].payload_metadata["outcome"] == "not_qualified"
+    # CF-155: ``processing`` is announced before the negative verdict lands.
+    assert len(events) == 2
+    assert events[0].payload_metadata == {"to_state": "processing"}
+    assert events[1].activity_type is LeadActivityType.QUALIFICATION_CHANGED
+    assert events[1].actor_type is LeadActivityActorType.SYSTEM
+    assert events[1].payload_metadata is not None
+    assert events[1].payload_metadata["outcome"] == "not_qualified"
 
 
 async def test_needs_review_verdict_appends_one_event(
@@ -570,19 +600,24 @@ async def test_needs_review_verdict_appends_one_event(
     assert step.state is WorkflowStepRunState.NEEDS_REVIEW
     assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NEEDS_REVIEW
     events = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
-    assert len(events) == 1
-    assert events[0].activity_type is LeadActivityType.QUALIFICATION_CHANGED
-    assert events[0].payload_metadata is not None
-    assert events[0].payload_metadata["outcome"] == "needs_review"
+    # CF-155: ``processing`` is announced before the parked verdict lands.
+    assert len(events) == 2
+    assert events[0].payload_metadata == {"to_state": "processing"}
+    assert events[1].activity_type is LeadActivityType.QUALIFICATION_CHANGED
+    assert events[1].payload_metadata is not None
+    assert events[1].payload_metadata["outcome"] == "needs_review"
 
 
 @pytest.mark.parametrize("failure", ["missing_extraction", "invalid_payload", "unknown_policy"])
-async def test_failed_qualification_appends_no_event(
+async def test_failed_qualification_projects_the_error_runtime_state(
     auth_session_factory: async_sessionmaker[AsyncSession],
     tenants: TenantDataFactory,
     tenant: SyntheticTenant,
     failure: str,
 ) -> None:
+    """CF-155: a permanently failed evaluation of a *known* lead announces
+    ``processing`` and then lands in ``error`` -- never a verdict, never silent.
+    """
     lead_id = await _seed_lead(auth_session_factory, tenant_id=tenant.id)
     rules_ref = QUALIFICATION_POLICY_V1
     if failure == "invalid_payload":
@@ -602,8 +637,18 @@ async def test_failed_qualification_appends_no_event(
 
     assert result.outcome is HandlerOutcome.FAILED
     assert step.state is WorkflowStepRunState.PERMANENTLY_FAILED
-    assert await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id) == []
-    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.NOT_STARTED
+    assert await _lead_state(auth_session_factory, lead_id) is QualificationState.ERROR
+    events = await _activities(auth_session_factory, tenant_id=tenant.id, lead_id=lead_id)
+    assert len(events) == 2
+    assert events[0].payload_metadata == {"to_state": "processing"}
+    error_code = (
+        NODE_QUALIFY_EXTRACTION_MISSING
+        if failure == "missing_extraction"
+        else NODE_QUALIFY_EXTRACTION_INVALID
+        if failure == "invalid_payload"
+        else NODE_QUALIFY_POLICY_UNKNOWN
+    )
+    assert events[1].payload_metadata == {"to_state": "error", "error_code": error_code}
 
 
 async def test_missing_lead_id_appends_no_event(
@@ -688,13 +733,19 @@ async def test_executor_writes_state_and_event_on_the_same_connection(
         event.remove(engine.sync_engine, "commit", _track_commit)
         await engine.dispose()
 
+    # CF-155: the evaluation announces ``processing`` in its own transaction
+    # and lands the verdict in a second one; each transaction writes its state
+    # change and its event on the same connection, with no commit in between.
     state_connections = [conn for kind, conn in tracked if kind == "state"]
     event_connections = [conn for kind, conn in tracked if kind == "event"]
-    assert len(state_connections) == 1
-    assert len(event_connections) == 1
-    target = state_connections[0]
-    assert event_connections[0] is target
-    assert [kind for kind, conn in tracked if conn is target] == ["state", "event", "commit"]
+    assert len(state_connections) == 2
+    assert len(event_connections) == 2
+    first = state_connections[0]
+    assert event_connections[0] is first
+    assert [kind for kind, conn in tracked if conn is first] == ["state", "event", "commit"]
+    second = state_connections[1]
+    assert event_connections[1] is second
+    assert [kind for kind, conn in tracked if conn is second] == ["state", "event", "commit"]
 
 
 # ---------------------------------------------------------------------------

@@ -29,8 +29,11 @@ it onto ``lead.qualification_state`` in its own committed transaction (CF-146).
 When that projection really changes the state, a ``qualification_changed``
 activity event is appended in the same transaction (CF-150); a retried step
 recomputes the same verdict and appends nothing.
-A failed qualification writes no state: "we could not decide" is not "we decided
-the lead is unqualified".
+A failed qualification of a *known* lead no longer writes nothing: the lead
+enters the ``error`` runtime state so operators can tell a broken evaluation
+apart from one that never ran (CF-155). A missing ``lead_id`` still writes
+no state at all. ``error`` is a runtime state, not the verdict
+``unqualified``.
 
 Nothing in this module calls a provider, sends email, invokes AI, reads a
 credential or performs an external side effect.
@@ -542,10 +545,14 @@ class QualifyExecutor:
     ``uq_lead_routing_decision_extraction`` unique constraint is the database
     backstop. A permanent failure writes neither row.
 
-    A *permanent* failure never touches the lead.  No extraction, a corrupted
-    payload or an unknown policy means "there is no verdict"; recording
-    ``unqualified`` or ``error`` would turn missing information into a negative
-    decision that operators and dashboards would read as fact.
+    A *permanent* failure of a known lead writes the ``error`` runtime state,
+    never a verdict.  No extraction, a corrupted payload or an unknown policy
+    means "there is no verdict"; recording ``unqualified`` would turn missing
+    information into a negative decision that operators and dashboards would
+    read as fact. ``error`` says the evaluation broke and can be retried, which
+    the state machine allows (``error → processing``); it is not the verdict
+    ``unqualified``. A missing ``lead_id`` names no lead at all and writes
+    nothing.
     """
 
     node_type = NodeKind.QUALIFY.value
@@ -560,17 +567,26 @@ class QualifyExecutor:
         if lead_id is None:
             return NodeExecutionResult.permanent(NODE_QUALIFY_INPUT_INVALID)
 
+        # CF-155: the lead enters the ``processing`` runtime state before
+        # anything can fail, so a permanently failed evaluation is
+        # distinguishable from one that never ran. The conditional UPDATE
+        # protects terminal verdicts and hides cross-tenant / soft-deleted
+        # leads.
+        await self._enter_processing(context.tenant_id, lead_id)
+
         # Resolve the policy before touching the database: an unknown version is
         # a configuration error and must fail the same way whether or not the
         # lead happens to have an extraction.
         try:
             policy = resolve_policy(config.rules_ref)
         except UnknownQualificationPolicyError:
+            await self._enter_error(context.tenant_id, lead_id, NODE_QUALIFY_POLICY_UNKNOWN)
             return NodeExecutionResult.permanent(NODE_QUALIFY_POLICY_UNKNOWN)
 
         async with self._session_factory() as session:
             record = await self._latest_extraction(session, context.tenant_id, lead_id)
         if record is None:
+            await self._enter_error(context.tenant_id, lead_id, NODE_QUALIFY_EXTRACTION_MISSING)
             return NodeExecutionResult.permanent(NODE_QUALIFY_EXTRACTION_MISSING)
 
         try:
@@ -581,6 +597,7 @@ class QualifyExecutor:
         except Exception:
             # A stored payload that no longer validates is corruption, not a
             # verdict. Fail loudly rather than qualify against a partial object.
+            await self._enter_error(context.tenant_id, lead_id, NODE_QUALIFY_EXTRACTION_INVALID)
             return NodeExecutionResult.permanent(NODE_QUALIFY_EXTRACTION_INVALID)
 
         decision = evaluate_qualification(extraction, policy=policy)
@@ -605,6 +622,103 @@ class QualifyExecutor:
         if decision.outcome is QualificationOutcome.NEEDS_REVIEW:
             return NodeExecutionResult.needs_review(output)
         return NodeExecutionResult.succeeded(output)
+
+    async def _enter_processing(self, tenant_id: UUID, lead_id: UUID) -> None:
+        """Move a live lead into the ``processing`` runtime state (CF-155).
+
+        Only ``not_started``, ``needs_review`` and ``error`` may enter
+        ``processing``; the terminal verdicts ``qualified`` / ``unqualified``
+        are never rewritten by a runtime state. The conditional UPDATE is the
+        CAS: it returns a row only when the state really changed, so a retried
+        step whose verdict already landed appends no second event. Cross-tenant
+        lead ids and soft-deleted leads match zero rows and are ignored, the
+        same isolation the verdict projection applies.
+        """
+        async with self._session_factory() as session:
+            changed = (
+                await session.execute(
+                    update(Lead)
+                    .where(
+                        Lead.tenant_id == tenant_id,
+                        Lead.id == lead_id,
+                        Lead.deleted_at.is_(None),
+                        Lead.qualification_state.in_(
+                            [
+                                QualificationState.NOT_STARTED,
+                                QualificationState.NEEDS_REVIEW,
+                                QualificationState.ERROR,
+                            ]
+                        ),
+                    )
+                    .values(qualification_state=QualificationState.PROCESSING)
+                    .returning(Lead.id)
+                )
+            ).scalar_one_or_none()
+            if changed is None:
+                await session.commit()
+                return
+            session.add(
+                LeadActivityEvent(
+                    tenant_id=tenant_id,
+                    lead_id=lead_id,
+                    activity_type=LeadActivityType.QUALIFICATION_CHANGED,
+                    actor_type=LeadActivityActorType.SYSTEM,
+                    summary=("Qualification evaluation started; the lead is now processing."),
+                    payload_metadata={"to_state": QualificationState.PROCESSING.value},
+                )
+            )
+            await session.commit()
+
+    async def _enter_error(self, tenant_id: UUID, lead_id: UUID, error_code: str) -> None:
+        """Move a live lead into the ``error`` runtime state after a permanent
+        failure (CF-155).
+
+        ``not_started``, ``processing`` and ``needs_review`` may enter ``error``;
+        a terminal verdict is never rewritten. The conditional UPDATE keeps
+        the write idempotent and tenant-scoped, and the activity event records
+        which failure code ended the evaluation. ``error`` is not the verdict
+        ``unqualified``: the lead can be re-evaluated once the extraction or
+        policy is fixed.
+        """
+        async with self._session_factory() as session:
+            changed = (
+                await session.execute(
+                    update(Lead)
+                    .where(
+                        Lead.tenant_id == tenant_id,
+                        Lead.id == lead_id,
+                        Lead.deleted_at.is_(None),
+                        Lead.qualification_state.in_(
+                            [
+                                QualificationState.NOT_STARTED,
+                                QualificationState.PROCESSING,
+                                QualificationState.NEEDS_REVIEW,
+                            ]
+                        ),
+                    )
+                    .values(qualification_state=QualificationState.ERROR)
+                    .returning(Lead.id)
+                )
+            ).scalar_one_or_none()
+            if changed is None:
+                await session.commit()
+                return
+            session.add(
+                LeadActivityEvent(
+                    tenant_id=tenant_id,
+                    lead_id=lead_id,
+                    activity_type=LeadActivityType.QUALIFICATION_CHANGED,
+                    actor_type=LeadActivityActorType.SYSTEM,
+                    summary=(
+                        "Qualification evaluation failed permanently; the lead is now in error."
+                    ),
+                    payload_metadata={
+                        "to_state": QualificationState.ERROR.value,
+                        "error_code": error_code,
+                    },
+                )
+            )
+            await session.commit()
 
     async def _record_verdict(
         self,

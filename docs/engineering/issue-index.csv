@@ -109,3 +109,4 @@ CF-150,373,https://github.com/gg320324492-lgtm/clientflow/issues/373,Record qual
 CF-151,376,https://github.com/gg320324492-lgtm/clientflow/issues/376,Recover permanently failed qualification extraction jobs,E05,M9,P0,completed,
 CF-152,379,https://github.com/gg320324492-lgtm/clientflow/issues/379,Add webhook endpoint management UI and api-client methods,E07,M7,P0,completed,
 CF-153,382,https://github.com/gg320324492-lgtm/clientflow/issues/382,Show redacted step output in run detail,E07,M7,P0,completed,
+CF-154,385,https://github.com/gg320324492-lgtm/clientflow/issues/385,Add read-only webhook inbound delivery records,E07,M7,P0,completed,

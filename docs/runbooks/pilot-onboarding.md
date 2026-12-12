@@ -336,7 +336,23 @@ Permission: integration:manage
 Idempotent. A revoked endpoint returns `409 endpoint_revoked` to inbound
 deliveries and can no longer be rotated or tested.
 
-### 4.4 The inbound URL
+### 4.4 Delivery records
+
+```http
+GET /api/v1/webhook-endpoints/{endpoint_id}/deliveries?limit=25&offset=0
+Permission: integration:read
+```
+
+Returns accepted deliveries newest first (`received_at DESC`) with `total`,
+`limit` and `offset`. Optional filters: `processing_state`
+(`received|processing|processed|failed`) and `lead_id`. Each item exposes only
+operational fields — `source_event_id`, `identity_mode`, `processing_state`,
+`payload_hash`, `lead_id`, `received_at` — never the raw payload,
+`payload_metadata`, `encrypted_payload_ref` or `idempotency_key`. A newly
+created endpoint returns an empty page (`200`), not `404`. The Settings page
+shows the same records in the 「投递记录」 panel of each endpoint (CF-154).
+
+### 4.5 The inbound URL
 
 ```http
 POST /api/v1/webhooks/inbound/{endpoint_key}

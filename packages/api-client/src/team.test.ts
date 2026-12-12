@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
+  buildTeamInvitationsPath,
   buildTeamMemberPath,
   buildTeamPath,
   createApiClient,
@@ -41,6 +42,9 @@ describe("团队与角色路径", () => {
     expect(buildTeamPath()).toBe("/api/v1/settings/team");
     expect(buildTeamMemberPath("membership-1")).toBe(
       "/api/v1/settings/team/membership-1",
+    );
+    expect(buildTeamInvitationsPath()).toBe(
+      "/api/v1/settings/team/invitations",
     );
   });
 });
@@ -125,5 +129,57 @@ describe("团队与角色方法", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(409);
     expect((error as ApiError).code).toBe("last_owner");
+  });
+
+  it("邀请成员使用 POST、携带 CSRF 与请求体并返回 201", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        201,
+        makeMember({
+          membership_id: "membership-2",
+          email: "invitee@example.test",
+          role: "viewer",
+          status: "invited",
+        }),
+      ),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, cookieReader: () => "cf_csrf=token" });
+
+    const created = await client.inviteTeamMember({
+      email: "invitee@example.test",
+      display_name: "受邀成员",
+      role: "viewer",
+    });
+
+    const [url, init] = recordedCall(fetchImpl, 0);
+    expect(url).toBe("/api/v1/settings/team/invitations");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("X-CSRF-Token")).toBe("token");
+    expect(JSON.parse(String(init.body))).toEqual({
+      email: "invitee@example.test",
+      display_name: "受邀成员",
+      role: "viewer",
+    });
+    expect(created.status).toBe("invited");
+    expect(created.email).toBe("invitee@example.test");
+  });
+
+  it("邀请冲突映射为可判定的 409 ApiError", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(409, {
+        status: "error",
+        code: "invitation_exists",
+        detail: "An invitation for this email is already pending.",
+      }),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, cookieReader: () => "cf_csrf=token" });
+
+    const error = await client
+      .inviteTeamMember({ email: "invitee@example.test", role: "viewer" })
+      .catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(409);
+    expect((error as ApiError).code).toBe("invitation_exists");
   });
 });

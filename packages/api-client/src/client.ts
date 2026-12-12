@@ -66,6 +66,7 @@ import type {
   CreateWorkflowRequest,
   NodeRegistryResponse,
   RollbackRequest,
+  InviteTeamMemberRequest,
   TeamMember,
   TeamMemberListResponse,
   TenantContext,
@@ -333,6 +334,7 @@ export interface ApiClient {
     membershipId: string,
     request: UpdateTeamMemberRequest,
   ): Promise<TeamMember>;
+  inviteTeamMember(request: InviteTeamMemberRequest): Promise<TeamMember>;
   /** 撤销服务端会话并清除 cookie；204 无响应体。 */
   logout(): Promise<void>;
 }
@@ -581,6 +583,11 @@ export function buildTeamPath(): string {
 /** ``PATCH /api/v1/settings/team/{membership_id}`` 的路径（CF-158）。 */
 export function buildTeamMemberPath(membershipId: string): string {
   return `${buildTeamPath()}/${encodeURIComponent(membershipId)}`;
+}
+
+/** ``POST /api/v1/settings/team/invitations`` 的路径（CF-159）。 */
+export function buildTeamInvitationsPath(): string {
+  return `${buildTeamPath()}/invitations`;
 }
 
 /*
@@ -896,6 +903,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     updateTeamMember: (membershipId, body) =>
       request<TeamMember>(buildTeamMemberPath(membershipId), {
         method: "PATCH",
+        body,
+      }),
+    inviteTeamMember: (body) =>
+      request<TeamMember>(buildTeamInvitationsPath(), {
+        method: "POST",
         body,
       }),
     listLeads: (query = {}) => request<LeadInboxResponse>(buildLeadInboxPath(query)),

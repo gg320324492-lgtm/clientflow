@@ -65,9 +65,25 @@ function makeClient(members: TeamMember[] = [OWNER, ADMIN, OPERATOR, SUSPENDED])
       ...(members.find((member) => member.membership_id === membershipId) ?? OWNER),
       ...request,
     })),
+    inviteTeamMember: vi.fn(
+      async (request: {
+        email: string;
+        display_name?: string;
+        role: TeamMember["role"];
+      }) =>
+        makeMember({
+          membership_id: "m-invited",
+          user_id: "u-invited",
+          email: request.email,
+          display_name: request.display_name ?? request.email.split("@")[0],
+          role: request.role,
+          status: "invited",
+        }),
+    ),
   } as unknown as ApiClient & {
     listTeamMembers: ReturnType<typeof vi.fn>;
     updateTeamMember: ReturnType<typeof vi.fn>;
+    inviteTeamMember: ReturnType<typeof vi.fn>;
   };
 }
 
@@ -233,5 +249,120 @@ describe("团队与角色区块", () => {
     render(<TeamSection client={client} />);
 
     expect(await screen.findByText("没有访问权限")).toBeInTheDocument();
+  });
+});
+
+describe("邀请成员（CF-159）", () => {
+  beforeEach(() => {
+    mocks.permissions = ["team:read", "team:manage"];
+    mocks.membershipId = "m-admin";
+  });
+
+  it("没有 team:manage 时不显示邀请表单", async () => {
+    mocks.permissions = ["team:read"];
+    await renderSection(makeClient());
+
+    expect(screen.queryByRole("heading", { name: "邀请成员" })).toBeNull();
+    expect(screen.queryByLabelText("邮箱")).toBeNull();
+  });
+
+  it("提交表单发送请求并在列表中出现「邀请中」成员", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    await renderSection(client);
+
+    await user.type(screen.getByLabelText("邮箱"), "new.person@example.test");
+    await user.type(screen.getByLabelText("显示名称（可选）"), "新成员");
+    await user.selectOptions(screen.getByLabelText("角色"), "viewer");
+    await user.click(screen.getByRole("button", { name: "发送邀请" }));
+
+    await waitFor(() =>
+      expect(client.inviteTeamMember).toHaveBeenCalledWith({
+        email: "new.person@example.test",
+        display_name: "新成员",
+        role: "viewer",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        /邀请已创建：new\.person@example\.test（邀请中）。请把登录方式告知对方；本版本不发邮件/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(rowOf("new.person@example.test")).getByText("邀请中")).toBeInTheDocument();
+    expect(within(rowOf("new.person@example.test")).getByText("只读")).toBeInTheDocument();
+    expect(screen.getByLabelText("邮箱")).toHaveValue("");
+  });
+
+  it("省略显示名称时不发送该字段", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    await renderSection(client);
+
+    await user.type(screen.getByLabelText("邮箱"), "plain@example.test");
+    await user.click(screen.getByRole("button", { name: "发送邀请" }));
+
+    await waitFor(() =>
+      expect(client.inviteTeamMember).toHaveBeenCalledWith({
+        email: "plain@example.test",
+        role: "operator",
+      }),
+    );
+  });
+
+  it("member_exists 渲染中文提示", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    client.inviteTeamMember.mockRejectedValueOnce(
+      new ApiError(
+        409,
+        {
+          status: 409,
+          code: "member_exists",
+          detail: "This email already belongs to a workspace member.",
+        },
+        "/api/v1/settings/team/invitations",
+      ),
+    );
+    await renderSection(client);
+
+    await user.type(screen.getByLabelText("邮箱"), "op@example.test");
+    await user.click(screen.getByRole("button", { name: "发送邀请" }));
+
+    expect(await screen.findByText("该邮箱已是工作区成员。")).toBeInTheDocument();
+    expect(screen.getByLabelText("邮箱")).toHaveValue("op@example.test");
+  });
+
+  it("提交中禁用按钮，避免重复邀请", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    let resolveInvite: ((member: TeamMember) => void) | undefined;
+    client.inviteTeamMember.mockImplementationOnce(
+      () =>
+        new Promise<TeamMember>((resolve) => {
+          resolveInvite = resolve;
+        }),
+    );
+    await renderSection(client);
+
+    await user.type(screen.getByLabelText("邮箱"), "slow@example.test");
+    await user.click(screen.getByRole("button", { name: "发送邀请" }));
+
+    const pendingButton = await screen.findByRole("button", { name: "正在邀请…" });
+    expect(pendingButton).toBeDisabled();
+    expect(client.inviteTeamMember).toHaveBeenCalledTimes(1);
+
+    resolveInvite?.(
+      makeMember({
+        membership_id: "m-slow",
+        user_id: "u-slow",
+        email: "slow@example.test",
+        role: "operator",
+        status: "invited",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "发送邀请" })).toBeEnabled(),
+    );
+    expect(client.inviteTeamMember).toHaveBeenCalledTimes(1);
   });
 });

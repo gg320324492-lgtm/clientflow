@@ -720,6 +720,15 @@ soft-deleted, or already has a live extraction result. It is dry-run unless
 code `2` means the database could not be reached. It never writes an
 extraction result itself.
 
+An operator can also retry one lead from the product: `POST
+/api/v1/leads/{lead_id}/qualification/retry` (permission `operation:retry`)
+re-enqueues that lead's failed extraction job and returns `202`; the lead detail
+page shows a 「重试资格评估」 button while the qualification state is `error`
+(CF-156). `409 no_failed_extraction_job` means there is nothing terminal to
+recover; `409 extraction_result_exists` means the lead already has a live
+extraction. The extraction runs on the next worker tick; a permanently failed
+`Qualify` step still needs its own step retry from the run detail.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

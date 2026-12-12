@@ -674,6 +674,29 @@ Exit codes: `0` means every non-terminal run has a path forward; `1` means at
 least one stuck run was found (usable directly from cron or monitoring); `2`
 means the database could not be reached or queried, and no report was printed.
 
+### 8.8 "A lead was received before AI_PROVIDER was configured"
+
+A lead delivered while `AI_PROVIDER` was `unconfigured` has an extraction job
+that failed permanently with `ai_provider_not_configured`; a retryable provider
+error that exhausted its attempts fails the same way. The job is terminal, so
+no sweep retries it, and `Qualify` keeps failing with
+`node_qualify_extraction_missing`. After configuring the provider, recover
+those leads with:
+
+```bash
+python -m apps.worker.main extract-retry --dry-run
+python -m apps.worker.main extract-retry --apply --tenant-id <tenant-uuid>
+```
+
+The command scans failed `lead.qualification.extract` jobs (optionally scoped
+by `--tenant-id` / `--lead-id` / `--limit`) and re-enqueues the eligible ones
+as `pending` with `attempts=0`; the normal worker tick then performs the
+extraction. A job is skipped and left failed when its lead is missing, is
+soft-deleted, or already has a live extraction result. It is dry-run unless
+`--apply` is passed, a second `--apply` reports zero recoverable jobs, and exit
+code `2` means the database could not be reached. It never writes an
+extraction result itself.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

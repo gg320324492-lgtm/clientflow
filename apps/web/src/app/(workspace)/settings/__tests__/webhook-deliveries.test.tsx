@@ -94,7 +94,7 @@ describe("Webhook 投递记录折叠区", () => {
     const listMock = vi.mocked(client.listWebhookEndpointDeliveries);
     expect(listMock).toHaveBeenLastCalledWith("endpoint-1", { limit: 25, offset: 0 });
     expect(screen.getByText("请求头")).toBeTruthy();
-    expect(screen.getByText("已处理")).toBeTruthy();
+    expect(screen.getByText("已处理", { selector: "span.badge" })).toBeTruthy();
     expect(screen.getByText("0123456789ab…")).toBeTruthy();
     expect(screen.getByText("线索详情").closest("a")).toHaveAttribute(
       "href",
@@ -201,6 +201,46 @@ describe("Webhook 投递记录折叠区", () => {
     });
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.getByText("负载内字段")).toBeTruthy();
-    expect(screen.getByText("已接收")).toBeTruthy();
+    expect(screen.getByText("已接收", { selector: "span.badge" })).toBeTruthy();
+  });
+
+  it("按处理状态筛选并保持第一页", async () => {
+    const { client, user } = await renderOpened();
+    const listMock = vi.mocked(client.listWebhookEndpointDeliveries);
+    await screen.findByText("evt-0001");
+
+    await user.selectOptions(screen.getByLabelText("处理状态"), "failed");
+
+    expect(listMock).toHaveBeenLastCalledWith("endpoint-1", {
+      limit: 25,
+      offset: 0,
+      processing_state: "failed",
+    });
+  });
+
+  it("翻页后切换筛选会把 offset 归零并显示筛选空态", async () => {
+    const listMock = vi.fn();
+    listMock
+      .mockResolvedValueOnce(makeDeliveriesResponse({ total: 60 }))
+      .mockResolvedValueOnce(makeDeliveriesResponse({ total: 60, offset: 25 }))
+      .mockResolvedValueOnce(
+        makeDeliveriesResponse({ items: [], total: 0, offset: 0 }),
+      );
+
+    const { user } = await renderOpened({
+      listWebhookEndpointDeliveries: listMock,
+    });
+    await screen.findByText("evt-0001");
+    await user.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("第 26–26 条，共 60 条");
+
+    await user.selectOptions(screen.getByLabelText("处理状态"), "failed");
+
+    expect(listMock).toHaveBeenLastCalledWith("endpoint-1", {
+      limit: 25,
+      offset: 0,
+      processing_state: "failed",
+    });
+    expect(await screen.findByText("当前筛选下没有投递记录")).toBeTruthy();
   });
 });

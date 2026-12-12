@@ -35,6 +35,7 @@ import type {
   HighLevelConnection,
   HighLevelConnectionListResponse,
   HighLevelConnectionTestResponse,
+  CreateFollowUpPolicyRequest,
   FollowUpPolicyResponse,
   LeadActivityQuery,
   LeadActivityResponse,
@@ -341,6 +342,8 @@ export interface ApiClient {
   listTeamMembers(): Promise<TeamMemberListResponse>;
   /** 当前生效的跟进策略与规则（只读，CF-162）。 */
   getFollowUpPolicy(): Promise<FollowUpPolicyResponse>;
+  /** 追加一个不可变跟进策略版本；重复版本或重复作用域返回 409（CF-164）。 */
+  createFollowUpPolicy(request: CreateFollowUpPolicyRequest): Promise<FollowUpPolicyResponse>;
   /** 当前工作区设置（CF-163）。 */
   getWorkspaceSettings(): Promise<WorkspaceSettings>;
   /** 更新工作区 name/timezone；slug/status/locale 只读（CF-163）。 */
@@ -933,6 +936,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listTeamMembers: () => request<TeamMemberListResponse>(buildTeamPath()),
     getFollowUpPolicy: () =>
       request<FollowUpPolicyResponse>(buildFollowUpPolicyPath()),
+    createFollowUpPolicy: (body) =>
+      request<FollowUpPolicyResponse>(buildFollowUpPolicyPath(), {
+        method: "PUT",
+        body,
+      }),
     getWorkspaceSettings: () =>
       request<WorkspaceSettings>(buildWorkspaceSettingsPath()),
     updateWorkspaceSettings: (body) =>

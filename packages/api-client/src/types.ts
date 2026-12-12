@@ -1240,6 +1240,37 @@ export interface FollowUpPolicyResponse {
   rules: FollowUpPolicyRule[];
 }
 
+/** ``PUT /api/v1/settings/follow-up`` 的一条规则输入；服务端校验为准。 */
+export interface FollowUpPolicyRuleInput {
+  rule_id: string;
+  jurisdiction: string;
+  channel: "email";
+  message_purpose: "marketing" | "transactional";
+  allowed: boolean;
+  /** 与 ``allowed_end_local_time`` 必须成对出现；null 表示不限时段。 */
+  allowed_start_local_time: string | null;
+  allowed_end_local_time: string | null;
+  timezone_name: string;
+  local_utc_offset_minutes: number;
+  frequency_limit_per_window: number;
+  frequency_window_hours: number;
+  basis_note: string;
+}
+
+/**
+ * ``PUT /api/v1/settings/follow-up`` 的请求体（CF-164）。
+ *
+ * 追加一个不可变策略版本：``rules`` 至少一条（空规则会让发送门阻止一切，
+ * 必须显式用 ``allowed=false`` 的规则表达）；``effective_from`` 必须是带时区
+ * 的 ISO 时间。租户由服务端会话派生，请求体不接受 ``tenant_id``。
+ */
+export interface CreateFollowUpPolicyRequest {
+  policy_version: string;
+  description: string;
+  effective_from: string;
+  rules: FollowUpPolicyRuleInput[];
+}
+
 /* ---------------------------------------------------------------------------
  * 工作区设置（CF-163）
  * ------------------------------------------------------------------------- */

@@ -1,9 +1,11 @@
 import {
   ApiError,
   type ApiClient,
+  type CreateFollowUpPolicyRequest,
   type FollowUpPolicyResponse,
 } from "@clientflow/api-client";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { FollowUpPolicy } from "../follow-up-policy";
@@ -38,6 +40,9 @@ function makePolicy(
 
 function makeClient(
   impl: () => Promise<FollowUpPolicyResponse> = async () => makePolicy(),
+  createImpl?: (
+    request: CreateFollowUpPolicyRequest,
+  ) => Promise<FollowUpPolicyResponse>,
 ): ApiClient {
   return {
     request: vi.fn(),
@@ -45,6 +50,7 @@ function makeClient(
     getTenantContext: vi.fn(),
     getPermissions: vi.fn(),
     getFollowUpPolicy: vi.fn(impl),
+    createFollowUpPolicy: vi.fn(createImpl ?? (async () => makePolicy())),
     logout: vi.fn(),
   } as unknown as ApiClient;
 }
@@ -114,5 +120,148 @@ describe("FollowUpPolicy", () => {
 
     expect(await screen.findByText("没有访问权限")).toBeInTheDocument();
     expect(screen.getByText(/无权查看跟进策略/)).toBeInTheDocument();
+  });
+
+  it("非 Owner 不显示创建表单", async () => {
+    render(<FollowUpPolicy client={makeClient()} canManage={false} />);
+
+    expect(await screen.findByText("v-active")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "创建新版本" })).toBeNull();
+    expect(screen.queryByLabelText("版本号")).toBeNull();
+  });
+
+  it("Owner 显示创建表单并提交 ISO 时间与规则数组", async () => {
+    const user = userEvent.setup();
+    const createFollowUpPolicy = vi.fn(async () =>
+      makePolicy({ policy_version: "v2026-12-13" }),
+    );
+    render(
+      <FollowUpPolicy
+        client={makeClient(async () => makePolicy(), createFollowUpPolicy)}
+        canManage
+      />,
+    );
+
+    expect(await screen.findByText("v-active")).toBeInTheDocument();
+    const versionInput = screen.getByLabelText("版本号") as HTMLInputElement;
+    const descriptionInput = screen.getByLabelText("描述") as HTMLInputElement;
+    const effectiveInput = screen.getByLabelText("生效时间") as HTMLInputElement;
+    // jsdom 下 userEvent 对 datetime-local 不生效，用 fireEvent 直接赋值。
+    await user.type(versionInput, "v2026-12-13");
+    await user.type(descriptionInput, "EU pilot policy");
+    fireEvent.change(effectiveInput, {
+      target: { value: "2026-12-13T00:00" },
+    });
+    await user.click(screen.getByRole("button", { name: "创建新版本" }));
+
+    await waitFor(() => {
+      expect(createFollowUpPolicy).toHaveBeenCalledTimes(1);
+    });
+    const request = ((createFollowUpPolicy.mock.calls as unknown[][])[0]?.[0] ??
+      {}) as CreateFollowUpPolicyRequest;
+    expect(request.policy_version).toBe("v2026-12-13");
+    expect(request.description).toBe("EU pilot policy");
+    // datetime-local 按浏览器时区解释后转 UTC ISO；期望值用同一时区计算。
+    expect(request.effective_from).toBe(
+      new Date("2026-12-13T00:00").toISOString(),
+    );
+    expect(request.rules).toHaveLength(1);
+    expect(request.rules[0]).toMatchObject({
+      rule_id: "eu-marketing-email",
+      channel: "email",
+      message_purpose: "marketing",
+    });
+  });
+
+  it("创建成功后用返回值刷新当前视图", async () => {
+    const user = userEvent.setup();
+    const createFollowUpPolicy = vi.fn(async () =>
+      makePolicy({ policy_version: "v2026-12-14", description: "Next version" }),
+    );
+    render(
+      <FollowUpPolicy
+        client={makeClient(async () => makePolicy(), createFollowUpPolicy)}
+        canManage
+      />,
+    );
+
+    expect(await screen.findByText("v-active")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("版本号"), "v2026-12-14");
+    await user.type(screen.getByLabelText("描述"), "Next version");
+    fireEvent.change(screen.getByLabelText("生效时间"), {
+      target: { value: "2026-12-14T00:00" },
+    });
+    await user.click(screen.getByRole("button", { name: "创建新版本" }));
+
+    expect(await screen.findByText("v2026-12-14")).toBeInTheDocument();
+    expect(screen.getByText("Next version")).toBeInTheDocument();
+  });
+
+  it("409 重复版本按 problem-details 中文渲染", async () => {
+    const user = userEvent.setup();
+    const createFollowUpPolicy = vi.fn(async () => {
+      throw new ApiError(
+        409,
+        {
+          title: "Conflict",
+          status: 409,
+          detail: "This policy version already exists.",
+          code: "policy_version_exists",
+        },
+        "PUT /api/v1/settings/follow-up",
+      );
+    });
+    render(
+      <FollowUpPolicy
+        client={makeClient(async () => makePolicy(), createFollowUpPolicy)}
+        canManage
+      />,
+    );
+
+    expect(await screen.findByText("v-active")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("版本号"), "v-active");
+    await user.type(screen.getByLabelText("描述"), "Duplicate");
+    fireEvent.change(screen.getByLabelText("生效时间"), {
+      target: { value: "2026-12-13T00:00" },
+    });
+    await user.click(screen.getByRole("button", { name: "创建新版本" }));
+
+    expect(await screen.findByText("策略版本已存在")).toBeInTheDocument();
+    expect(
+      screen.getByText(/请使用新的版本号创建新版本/),
+    ).toBeInTheDocument();
+  });
+
+  it("422 渲染中文校验提示且不回显响应体", async () => {
+    const user = userEvent.setup();
+    const createFollowUpPolicy = vi.fn(async () => {
+      throw new ApiError(
+        422,
+        {
+          title: "Unprocessable Entity",
+          status: 422,
+          detail: "Empty rules are not allowed.",
+          code: "validation_error",
+        },
+        "PUT /api/v1/settings/follow-up",
+      );
+    });
+    render(
+      <FollowUpPolicy
+        client={makeClient(async () => makePolicy(), createFollowUpPolicy)}
+        canManage
+      />,
+    );
+
+    expect(await screen.findByText("v-active")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("版本号"), "v2026-12-13");
+    await user.type(screen.getByLabelText("描述"), "Validation");
+    fireEvent.change(screen.getByLabelText("生效时间"), {
+      target: { value: "2026-12-13T00:00" },
+    });
+    await user.click(screen.getByRole("button", { name: "创建新版本" }));
+
+    expect(await screen.findByText("提交内容未通过校验")).toBeInTheDocument();
+    expect(screen.queryByText(/Empty rules/)).toBeNull();
   });
 });

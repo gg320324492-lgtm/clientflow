@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { EmptyState, LoadingState } from "@/components/async-state";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 
+import { FollowUpPolicyCreateForm } from "./follow-up-policy-create";
 import { formatIntegrationDateTime } from "../integration-format";
 
 const CHANNEL_LABELS: Record<string, string> = { email: "邮件" };
@@ -48,12 +49,20 @@ function shortHash(hash: string): string {
 }
 
 /**
- * 跟进策略只读视图（CF-162，S10d 第一步）。
+ * 跟进策略视图（CF-162 只读 + CF-164 写入）。
  *
- * 显示数据库时钟下当前生效的版本与全部司法管辖区规则。没有生效版本时不
- * 伪造默认策略，而是明确告诉操作员发送门会阻止自动发送。
+ * 显示数据库时钟下当前生效的版本与全部司法管辖区规则；没有生效版本时不
+ * 伪造默认策略，而是明确告诉操作员发送门会阻止自动发送。Owner（
+ * ``communication:policy_manage``）可以在下方追加新版本；版本不可改写，
+ * 只能通过新版本调整规则。
  */
-export function FollowUpPolicy({ client }: { client: ApiClient }) {
+export function FollowUpPolicy({
+  client,
+  canManage = false,
+}: {
+  client: ApiClient;
+  canManage?: boolean;
+}) {
   const [state, setState] = useState<PolicyState>(INITIAL_STATE);
 
   useEffect(() => {
@@ -75,6 +84,18 @@ export function FollowUpPolicy({ client }: { client: ApiClient }) {
     };
   }, [client]);
 
+  function reload() {
+    setState({ status: "loading", data: null, error: null });
+    client.getFollowUpPolicy().then(
+      (data) => {
+        setState({ status: "loaded", data, error: null });
+      },
+      (error: unknown) => {
+        setState({ status: "error", data: null, error });
+      },
+    );
+  }
+
   if (state.status === "loading") {
     return <LoadingState label="正在加载跟进策略…" />;
   }
@@ -85,17 +106,26 @@ export function FollowUpPolicy({ client }: { client: ApiClient }) {
   }
 
   const policy = state.data;
-  if (!policy || policy.policy_version === null) {
-    return (
-      <EmptyState
-        title="当前没有生效的跟进策略"
-        description="发送门会阻止自动发送，直到管理员创建一个已生效的策略版本。"
-      />
-    );
-  }
+  const hasActivePolicy = policy?.policy_version != null;
 
   return (
     <div className="follow-up-policy">
+      {canManage ? (
+        <FollowUpPolicyCreateForm
+          client={client}
+          onCreated={(created) => {
+            setState({ status: "loaded", data: created, error: null });
+          }}
+        />
+      ) : null}
+      {!hasActivePolicy ? (
+        <EmptyState
+          title="当前没有生效的跟进策略"
+          description="发送门会阻止自动发送，直到创建一个已生效的策略版本。"
+        />
+      ) : null}
+      {hasActivePolicy && policy ? (
+      <>
       <section className="detail-card" aria-label="生效策略">
         <header className="detail-card-header">
           <h2>生效策略</h2>
@@ -178,6 +208,8 @@ export function FollowUpPolicy({ client }: { client: ApiClient }) {
           </div>
         )}
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

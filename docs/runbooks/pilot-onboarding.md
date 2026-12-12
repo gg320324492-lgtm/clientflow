@@ -885,6 +885,10 @@ runbook.
    a reason field and *continue* / *terminate* actions, gated on
    `review:resolve`; a 409 says the step was already decided instead of
    pretending success. An operator no longer needs curl to advance a parked run.
+   CF-153 also renders each step's server-redacted `output_summary` in a
+   collapsed 「步骤输出（已脱敏）」 block, so an operator can see what a step
+   actually produced (for example the Qualify verdict or the node that blocked
+   a branch) without reading the database.
    CF-130 closes CF-102 K-4: an endpoint can be bound to a workflow definition
    (`PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`), and each accepted
    delivery starts that automation in the *same* transaction as the lead. The

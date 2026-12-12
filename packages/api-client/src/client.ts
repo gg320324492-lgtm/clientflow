@@ -75,6 +75,7 @@ import type {
   TenantContext,
   UpdateDraftRequest,
   UpdateTeamMemberRequest,
+  UpdateWorkspaceRequest,
   ValidateGraphRequest,
   ValidateGraphResponse,
   WebhookDelivery,
@@ -86,6 +87,7 @@ import type {
   WorkflowDefinitionDetail,
   WorkflowDefinitionSummary,
   WorkflowListQuery,
+  WorkspaceSettings,
   WorkflowVersionDetail,
 } from "./types";
 
@@ -339,6 +341,10 @@ export interface ApiClient {
   listTeamMembers(): Promise<TeamMemberListResponse>;
   /** 当前生效的跟进策略与规则（只读，CF-162）。 */
   getFollowUpPolicy(): Promise<FollowUpPolicyResponse>;
+  /** 当前工作区设置（CF-163）。 */
+  getWorkspaceSettings(): Promise<WorkspaceSettings>;
+  /** 更新工作区 name/timezone；slug/status/locale 只读（CF-163）。 */
+  updateWorkspaceSettings(request: UpdateWorkspaceRequest): Promise<WorkspaceSettings>;
   /** 修改一名成员的角色或状态；owner 角色与自己的成员关系由服务端拒绝（CF-158）。 */
   updateTeamMember(
     membershipId: string,
@@ -608,6 +614,11 @@ export function buildTeamInvitationsPath(): string {
 /** ``GET /api/v1/settings/follow-up`` 的路径（CF-162）。 */
 export function buildFollowUpPolicyPath(): string {
   return "/api/v1/settings/follow-up";
+}
+
+/** ``/api/v1/settings/workspace`` 的路径（CF-163）。 */
+export function buildWorkspaceSettingsPath(): string {
+  return "/api/v1/settings/workspace";
 }
 
 /*
@@ -922,6 +933,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listTeamMembers: () => request<TeamMemberListResponse>(buildTeamPath()),
     getFollowUpPolicy: () =>
       request<FollowUpPolicyResponse>(buildFollowUpPolicyPath()),
+    getWorkspaceSettings: () =>
+      request<WorkspaceSettings>(buildWorkspaceSettingsPath()),
+    updateWorkspaceSettings: (body) =>
+      request<WorkspaceSettings>(buildWorkspaceSettingsPath(), {
+        method: "PATCH",
+        body,
+      }),
     updateTeamMember: (membershipId, body) =>
       request<TeamMember>(buildTeamMemberPath(membershipId), {
         method: "PATCH",

@@ -3260,6 +3260,33 @@ code {
   color: var(--text-muted);
 }
 
+/* 工作区设置（CF-163） */
+.workspace-settings {
+  display: grid;
+  gap: 16px;
+}
+
+.workspace-settings-form {
+  display: grid;
+  gap: 12px;
+}
+
+.workspace-settings-form .filter-field {
+  margin: 0;
+  max-width: 420px;
+}
+
+.workspace-settings-notice {
+  margin: 0;
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.workspace-settings-readonly {
+  margin: 0;
+  color: var(--text-muted);
+}
+
 .team-table td,
 .team-table th {
   vertical-align: middle;

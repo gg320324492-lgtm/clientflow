@@ -1240,3 +1240,24 @@ export interface FollowUpPolicyResponse {
   rules: FollowUpPolicyRule[];
 }
 
+/* ---------------------------------------------------------------------------
+ * 工作区设置（CF-163）
+ * ------------------------------------------------------------------------- */
+
+/** ``GET/PATCH /api/v1/settings/workspace`` 的读模型。 */
+export interface WorkspaceSettings {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  locale: string;
+  status: "active" | "suspended";
+  created_at: string;
+}
+
+/** 只允许修改 name 与 timezone；额外字段由服务端 422 拒绝。 */
+export interface UpdateWorkspaceRequest {
+  name?: string;
+  timezone?: string;
+}
+

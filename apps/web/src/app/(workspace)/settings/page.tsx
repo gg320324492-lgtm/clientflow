@@ -31,6 +31,10 @@ export default function SettingsPage() {
           <strong>跟进策略</strong>
           <span>查看当前生效的通信策略、发送时间窗与频次限制。</span>
         </Link>
+        <Link href="/settings/workspace" className="settings-link-card">
+          <strong>工作区设置</strong>
+          <span>查看工作区标识与状态，所有者可修改名称与时区。</span>
+        </Link>
       </nav>
 
       <IntegrationsSettings />

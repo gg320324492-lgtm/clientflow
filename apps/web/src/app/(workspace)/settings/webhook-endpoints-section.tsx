@@ -1,9 +1,9 @@
 "use client";
 
+import { ApiError } from "@clientflow/api-client";
 import type {
   ApiClient,
   CreateWebhookEndpointRequest,
-  CreateWebhookEndpointResponse,
   RotateWebhookEndpointSecretResponse,
   RevokeWebhookEndpointResponse,
   WebhookDelivery,
@@ -44,6 +44,16 @@ const INITIAL_STATE: ListState = { status: "loading", items: [], error: null };
 const SOURCE_MAX_LENGTH = 50;
 const SOURCE_EVENT_ID_PATH_PATTERN = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/;
 
+/** 与后端 ``webhook_secret_rotation_max_overlap_seconds`` 默认值一致（24 小时）。 */
+const MAX_ROTATION_OVERLAP_SECONDS = 86_400;
+
+/** 一次性 secret 面板的数据：创建或轮换的响应只在这里短暂存在。 */
+interface SecretPanelState {
+  secret: string;
+  /** 轮换时旧 secret 的失效时间；``undefined`` 表示创建（不展示该行）。 */
+  previousSecretExpiresAt?: string | null;
+}
+
 const AUTH_MODE_LABELS: Record<CreateWebhookEndpointRequest["auth_mode"], string> = {
   bearer_token: "Bearer 令牌",
   hmac_sha256: "HMAC-SHA256 签名",
@@ -69,7 +79,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
   const [state, setState] = useState<ListState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
-  const [createdSecret, setCreatedSecret] = useState<CreateWebhookEndpointResponse | null>(null);
+  const [secretPanel, setSecretPanel] = useState<SecretPanelState | null>(null);
   const [workflows, setWorkflows] = useState<WorkflowDefinitionSummary[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -124,7 +134,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     // 列表 state 只存读模型：解构剔除 secret / secret_shown_once，
     // 明文 secret 不得留在列表内存里。
     const { secret: _secret, secret_shown_once: _shownOnce, ...endpoint } = created;
-    setCreatedSecret({ secret: _secret, secret_shown_once: _shownOnce, ...endpoint });
+    setSecretPanel({ secret: _secret });
     upsert(endpoint);
     setNotice("端点已创建。secret 仅显示一次，请立即保存到安全位置。");
     setCreateOpen(false);
@@ -147,13 +157,16 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     request?: Parameters<ApiClient["rotateWebhookEndpointSecret"]>[1],
   ): Promise<RotateWebhookEndpointSecretResponse> {
     const rotated = await client.rotateWebhookEndpointSecret(endpointId, request);
-    setCreatedSecret({
-      ...rotated.endpoint,
+    setSecretPanel({
       secret: rotated.secret,
-      secret_shown_once: rotated.secret_shown_once,
+      previousSecretExpiresAt: rotated.previous_secret_expires_at,
     });
     upsert(rotated.endpoint);
-    setNotice("secret 已轮换；旧 secret 在重叠窗口结束后失效。");
+    setNotice(
+      rotated.previous_secret_expires_at === null
+        ? "secret 已轮换；旧 secret 已立即失效。"
+        : "secret 已轮换；旧 secret 将在重叠窗口结束后失效。",
+    );
     return rotated;
   }
 
@@ -181,7 +194,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
             幂等、轮换 secret、撤销。读模型不含任何凭据材料。
           </p>
         </div>
-        {canManage && state.status === "loaded" && !createOpen && !createdSecret ? (
+        {canManage && state.status === "loaded" && !createOpen && !secretPanel ? (
           <button type="button" className="button-primary" onClick={() => setCreateOpen(true)}>
             创建端点
           </button>
@@ -236,11 +249,12 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
         />
       ) : null}
 
-      {createdSecret ? (
+      {secretPanel ? (
         <OneTimeSecretPanel
           title="端点凭据（仅显示一次）"
-          secret={createdSecret.secret}
-          onClose={() => setCreatedSecret(null)}
+          secret={secretPanel.secret}
+          previousSecretExpiresAt={secretPanel.previousSecretExpiresAt}
+          onClose={() => setSecretPanel(null)}
         />
       ) : null}
     </section>
@@ -659,7 +673,18 @@ export interface WebhookEndpointCardProps {
   onTest: (endpointId: string) => Promise<WebhookEndpointTestResponse>;
 }
 
-type CardMode = "idle" | "revoke";
+type CardMode = "idle" | "rotate" | "revoke";
+
+/**
+ * 轮换重叠窗口被服务端拒绝（409 ``invalid_rotation_overlap``）时的中文说明；
+ * 其他错误交给通用提示。返回 ``null`` 表示不是该错误。
+ */
+function rotationOverlapErrorMessage(error: unknown): string | null {
+  if (error instanceof ApiError && error.code === "invalid_rotation_overlap") {
+    return "重叠窗口无效：请填写 0 到 86400 秒之间的整数。";
+  }
+  return null;
+}
 
 /**
  * 单个 Webhook 端点卡片（CF-152）。
@@ -680,10 +705,13 @@ export function WebhookEndpointCard({
   onTest,
 }: WebhookEndpointCardProps) {
   const titleId = useId();
+  const rotateFieldId = useId();
   const [mode, setMode] = useState<CardMode>("idle");
   const [pending, setPending] = useState<"test" | "rotate" | "revoke" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<WebhookEndpointTestResponse | null>(null);
+  /** 旧 secret 重叠窗口的输入原文；提交时按整数解析，空值按 0。 */
+  const [overlapSeconds, setOverlapSeconds] = useState("0");
 
   const revoked = endpoint.status === "revoked";
 
@@ -713,11 +741,15 @@ export function WebhookEndpointCard({
     }
   }
 
-  async function handleRotate() {
+  async function handleRotateSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = overlapSeconds.trim();
+    const parsed = trimmed === "" ? 0 : Number.parseInt(trimmed, 10);
+    const overlap = Number.isFinite(parsed) ? parsed : 0;
     setPending("rotate");
     setError(null);
     try {
-      await onRotate(endpoint.id);
+      await onRotate(endpoint.id, { overlap_seconds: overlap });
       setTestResult(null);
       setMode("idle");
     } catch (cause) {
@@ -736,6 +768,8 @@ export function WebhookEndpointCard({
       setError(cause);
     }
   }
+
+  const overlapErrorMessage = rotationOverlapErrorMessage(error);
 
   return (
     <article className="detail-card integration-card" aria-labelledby={titleId}>
@@ -802,7 +836,14 @@ export function WebhookEndpointCard({
         </p>
       ) : null}
 
-      {error ? <IntegrationErrorNotice error={error} context="action" /> : null}
+      {overlapErrorMessage ? (
+        <div className="api-error api-error-unknown" role="alert">
+          <strong>轮换失败</strong>
+          <p>{overlapErrorMessage}</p>
+        </div>
+      ) : error ? (
+        <IntegrationErrorNotice error={error} context="action" />
+      ) : null}
 
       {canManage && !revoked ? (
         <div className="integration-card-actions">
@@ -825,7 +866,16 @@ export function WebhookEndpointCard({
           <button type="button" className="button-ghost" onClick={handleTest} disabled={pending !== null}>
             自测
           </button>
-          <button type="button" className="button-ghost" onClick={handleRotate} disabled={pending !== null}>
+          <button
+            type="button"
+            className="button-ghost"
+            onClick={() => {
+              setOverlapSeconds("0");
+              setError(null);
+              setMode("rotate");
+            }}
+            disabled={pending !== null}
+          >
             轮换 secret
           </button>
           <button type="button" className="button-ghost" onClick={() => setMode("revoke")} disabled={pending !== null}>
@@ -836,6 +886,43 @@ export function WebhookEndpointCard({
 
       {canManage && revoked ? (
         <p className="integration-card-note">端点已撤销；如需恢复请创建新端点。</p>
+      ) : null}
+
+      {mode === "rotate" ? (
+        <form className="integration-confirm" aria-label="确认轮换 secret" onSubmit={handleRotateSubmit}>
+          <label className="filter-field" htmlFor={`${rotateFieldId}-overlap`}>
+            旧 secret 重叠窗口（秒）
+            <input
+              id={`${rotateFieldId}-overlap`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={MAX_ROTATION_OVERLAP_SECONDS}
+              step={1}
+              value={overlapSeconds}
+              onChange={(event) => setOverlapSeconds(event.target.value)}
+              aria-describedby={`${rotateFieldId}-overlap-hint`}
+              disabled={pending !== null}
+            />
+          </label>
+          <p id={`${rotateFieldId}-overlap-hint`} className="filter-hint">
+            0 表示旧 secret 立即失效；最长 24 小时（86400 秒）。供应商需要时间换用新
+            secret 时，请留出足够的重叠窗口。
+          </p>
+          <div className="filter-actions">
+            <button type="submit" className="button-primary" disabled={pending !== null}>
+              确认轮换
+            </button>
+            <button
+              type="button"
+              className="button-ghost"
+              onClick={() => setMode("idle")}
+              disabled={pending !== null}
+            >
+              取消
+            </button>
+          </div>
+        </form>
       ) : null}
 
       {mode === "revoke" ? (
@@ -865,6 +952,11 @@ export function WebhookEndpointCard({
 export interface OneTimeSecretPanelProps {
   title: string;
   secret: string;
+  /**
+   * 轮换响应的旧 secret 失效时间；``undefined`` 表示创建（不展示该行），
+   * ``null`` 表示旧 secret 已立即失效。
+   */
+  previousSecretExpiresAt?: string | null;
   onClose: () => void;
 }
 
@@ -874,7 +966,12 @@ export interface OneTimeSecretPanelProps {
  * secret 只存在于本组件的受控状态里：关闭面板即从父组件状态中丢弃，
  * 不写入 localStorage、不进 URL、不进任何持久化存储。创建与轮换共用同一面板。
  */
-export function OneTimeSecretPanel({ title, secret, onClose }: OneTimeSecretPanelProps) {
+export function OneTimeSecretPanel({
+  title,
+  secret,
+  previousSecretExpiresAt,
+  onClose,
+}: OneTimeSecretPanelProps) {
   const fieldId = useId();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -900,6 +997,13 @@ export function OneTimeSecretPanel({ title, secret, onClose }: OneTimeSecretPane
       <p className="webhook-secret-warning" role="alert">
         ⚠ 仅显示一次：关闭本面板后无法再次查看，也不会保存。请立即交给外部系统并妥善保管。
       </p>
+      {previousSecretExpiresAt !== undefined ? (
+        <p className="filter-hint" role="status">
+          {previousSecretExpiresAt === null
+            ? "旧 secret 已立即失效。"
+            : `旧 secret 将在 ${formatIntegrationDateTime(previousSecretExpiresAt)} 失效。`}
+        </p>
+      ) : null}
       <div className="webhook-secret-row">
         <input
           id={fieldId}

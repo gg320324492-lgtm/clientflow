@@ -620,8 +620,13 @@ run the same way, and an unregistered `rules_ref` fails the step permanently
 rather than quietly using the default policy. A verdict is also projected onto
 `lead.qualification_state` (CF-146) so the inbox badges, filters and overview
 distribution reflect it: `qualified` → `qualified`, `not_qualified` →
-`unqualified`, `needs_review` → `needs_review`. A permanent failure writes no
-lead state — "we could not decide" is not "we decided the lead is unqualified".
+`unqualified`, `needs_review` → `needs_review`. Before evaluating, the executor
+moves the lead to `processing` (from `not_started`, `needs_review` or `error`);
+a permanent failure of a known lead moves it to `error` and appends a system
+`qualification_changed` activity event (CF-155). `error` is a runtime state, not
+a verdict — "we could not decide" is still not "we decided the lead is
+unqualified" — and the state machine allows `error → processing` on an operator
+retry.
 `QualifyConfig` is strict (`extra="forbid"`) and the worker re-validates a
 node's config on every execution, so a graph that still carries the removed
 `min_score` field fails with `node_config_invalid` rather than being silently

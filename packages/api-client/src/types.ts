@@ -1272,6 +1272,40 @@ export interface CreateFollowUpPolicyRequest {
 }
 
 /* ---------------------------------------------------------------------------
+ * 资格规则（CF-165，S10c 只读）
+ * ------------------------------------------------------------------------- */
+
+/** 一个关键抽取字段的最低置信度阈值。 */
+export interface QualificationFieldThreshold {
+  field: string;
+  min_confidence: number;
+}
+
+/** 资格结果到自动路由结果的映射；``needs_review`` 永不自动路由。 */
+export interface QualificationOutcomeRoute {
+  qualification_outcome: string;
+  routing_outcome: string;
+}
+
+/** 代码中注册的一个不可变资格路由策略版本。 */
+export interface QualificationPolicyView {
+  routing_version: string;
+  field_thresholds: QualificationFieldThreshold[];
+  overall_confidence_threshold: number;
+  outcome_routes: QualificationOutcomeRoute[];
+}
+
+/**
+ * ``GET /api/v1/settings/qualification`` 的响应（CF-165）。
+ *
+ * 策略由代码注册，本读模型只用于解释自动路由；修改需要新版本与部署。
+ */
+export interface QualificationSettingsResponse {
+  default_routing_version: string;
+  policies: QualificationPolicyView[];
+}
+
+/* ---------------------------------------------------------------------------
  * 工作区设置（CF-163）
  * ------------------------------------------------------------------------- */
 

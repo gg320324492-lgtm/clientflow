@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { IntegrationsSettings } from "./integrations-settings";
 
@@ -20,6 +21,13 @@ export default function SettingsPage() {
           查看 CRM 与邮件连接的健康状态。管理员可以创建、轮换、撤销与测试连接，并登记发件人身份；凭据保存后永不显示。
         </p>
       </header>
+
+      <nav className="settings-links" aria-label="设置分区">
+        <Link href="/settings/team" className="settings-link-card">
+          <strong>团队与角色</strong>
+          <span>查看工作区成员，调整角色或暂停/恢复访问。</span>
+        </Link>
+      </nav>
 
       <IntegrationsSettings />
     </section>

@@ -30,6 +30,7 @@ from apps.api.routers import (
     run_control,
     runs,
     runtime,
+    team,
     tenant,
     webhook_endpoints,
     webhooks,
@@ -179,6 +180,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
+    app.include_router(team.router)
     app.include_router(webhooks.router)
     app.include_router(leads.router)
     app.include_router(webhook_endpoints.router)

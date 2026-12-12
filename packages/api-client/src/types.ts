@@ -1153,3 +1153,35 @@ export interface WebhookDeliveryQuery {
   processing_state?: WebhookDeliveryProcessingState;
   lead_id?: string;
 }
+
+/** 团队成员角色，与后端 ``MembershipRole`` 逐字一致。 */
+export type TeamMemberRole = "owner" | "admin" | "operator" | "viewer";
+
+/** 团队成员生命周期状态，与后端 ``MembershipStatus`` 逐字一致。 */
+export type TeamMemberStatus = "invited" | "active" | "suspended";
+
+/** ``GET /api/v1/settings/team`` 列表中的一名成员。不含任何凭据。 */
+export interface TeamMember {
+  membership_id: string;
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: TeamMemberRole;
+  status: TeamMemberStatus;
+  created_at: string;
+}
+
+/** ``GET /api/v1/settings/team`` 响应体。 */
+export interface TeamMemberListResponse {
+  items: TeamMember[];
+}
+
+/**
+ * ``PATCH /api/v1/settings/team/{membership_id}`` 的请求体。
+ *
+ * 不能在这里指定 ``owner``（所有权转移是独立流程），也不能设置 ``invited``。
+ */
+export interface UpdateTeamMemberRequest {
+  role?: Exclude<TeamMemberRole, "owner">;
+  status?: Exclude<TeamMemberStatus, "invited">;
+}

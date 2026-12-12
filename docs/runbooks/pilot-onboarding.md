@@ -131,9 +131,17 @@ cannot be assigned here (ownership transfer is a separate flow), an owner's role
 is immutable, you cannot modify your own membership, and the last active owner
 cannot be suspended. The same operations are available at `/settings/team`.
 
-**Known gap:** there is no invitation email or invitation API. Adding a new
-person is still a direct database operation (the SQL above); record who was
-added and why in the pilot log. Removing a person is also direct SQL.
+**Invitations (CF-159).** `POST /api/v1/settings/team/invitations`
+(`team:manage`) takes `{email, display_name?, role}` and creates an `app_user`
+(if the email is new) plus a membership in `invited` state. **No email is sent
+and no token or link is created**: tell the invitee to sign in with that email;
+the existing first-login binding attaches the provider subject. The invited row
+appears at `/settings/team`, where an admin can accept it (invited → active) or
+suspend it.
+
+**Known gap:** invitations are records only — there is no invitation email.
+Adding a person who has no email, and removing a person, remain direct SQL;
+record who was added and why in the pilot log.
 
 ## 3. CRM authorization
 

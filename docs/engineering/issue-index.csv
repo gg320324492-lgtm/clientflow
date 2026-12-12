@@ -114,3 +114,4 @@ CF-155,388,https://github.com/gg320324492-lgtm/clientflow/issues/388,Project qua
 CF-156,391,https://github.com/gg320324492-lgtm/clientflow/issues/391,Add lead-level qualification extraction retry,E05,M9,P0,completed,
 CF-157,394,https://github.com/gg320324492-lgtm/clientflow/issues/394,Expose the secret rotation overlap window in the webhook settings UI,E07,M7,P0,completed,
 CF-158,397,https://github.com/gg320324492-lgtm/clientflow/issues/397,Add team and role management for the active workspace,E07,M7,P0,completed,
+CF-159,400,https://github.com/gg320324492-lgtm/clientflow/issues/400,Add team invitations without sending email,E07,M7,P0,completed,

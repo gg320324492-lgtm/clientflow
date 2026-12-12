@@ -518,6 +518,19 @@ export interface LeadAssignmentResponse {
   changed: boolean;
 }
 
+/** ``POST /api/v1/leads/{lead_id}/notes`` 的请求体（CF-166）。 */
+export interface AddLeadNoteRequest {
+  /** 去空白后 1..500 字符；空或超长由后端以 422 返回。 */
+  note: string;
+}
+
+/** 追加备注后返回的活动事件摘要（CF-166）。 */
+export interface LeadNoteResponse {
+  id: string;
+  note: string;
+  occurred_at: string;
+}
+
 /* ---------------------------------------------------------------------------
  * 工作流步骤的人工复核（CF-137）
  *

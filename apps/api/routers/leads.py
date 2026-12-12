@@ -51,6 +51,7 @@ from backend.leads.domain.inbox import (
     parse_page_size,
 )
 from backend.leads.domain.models import LeadActivityActorType, QualificationState
+from backend.leads.notes import LeadNoteError, add_lead_note
 from backend.leads.qualification.recovery import (
     LeadQualificationRecoveryError,
     retry_lead_qualification,
@@ -59,6 +60,7 @@ from backend.leads.qualification.recovery import (
 router = APIRouter(tags=["leads"])
 
 require_lead_read = require_permission(Permission.LEAD_READ)
+require_lead_write = require_permission(Permission.LEAD_WRITE)
 require_lead_assign = require_permission(Permission.LEAD_ASSIGN)
 require_lead_qualification_retry = require_permission(Permission.OPERATION_RETRY)
 
@@ -608,4 +610,61 @@ async def assign_lead_endpoint(
         lead_id=result.lead_id,
         assigned_membership_id=result.assigned_membership_id,
         changed=result.changed,
+    )
+
+
+class LeadNoteCreateRequest(BaseModel):
+    """Append one manual note to a lead (CF-166)."""
+
+    note: str
+
+
+class LeadNoteResponse(BaseModel):
+    """The appended note event, as written."""
+
+    id: UUID
+    note: str
+    occurred_at: datetime
+
+
+@router.post(
+    "/api/v1/leads/{lead_id}/notes",
+    status_code=201,
+    response_model=LeadNoteResponse,
+    summary="Append a manual note to a lead's activity timeline (CF-166)",
+)
+async def add_lead_note_endpoint(
+    lead_id: UUID,
+    payload: LeadNoteCreateRequest,
+    authz: Annotated[AuthorizationService, Depends(require_lead_write)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> LeadNoteResponse:
+    """Append one ``note`` activity event.
+
+    The note is trimmed and must be 1..500 characters; empty or oversized input
+    answers 422 ``invalid_note``. Tenant scope comes from the server-derived
+    context, so a lead of another tenant or a soft-deleted lead renders the
+    same 404 as a missing one. The lead row is locked and the event appended
+    transactionally; the activity timeline then reads it back through the
+    usual redaction.
+    """
+    try:
+        result = await add_lead_note(
+            db,
+            tenant_id=authz.context.tenant_id,
+            lead_id=lead_id,
+            note=payload.note,
+            actor_membership_id=authz.context.membership_id,
+        )
+    except LeadNoteError as exc:
+        raise ApiProblem(
+            status_code=exc.status_code,
+            code=exc.code,
+            detail=exc.detail,
+        ) from None
+    await db.commit()
+    return LeadNoteResponse(
+        id=result.id,
+        note=result.note,
+        occurred_at=result.occurred_at,
     )

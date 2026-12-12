@@ -119,3 +119,4 @@ CF-160,403,https://github.com/gg320324492-lgtm/clientflow/issues/403,Add direct 
 CF-161,407,https://github.com/gg320324492-lgtm/clientflow/issues/407,Add a processing-state filter to the webhook delivery log,E07,M7,P0,completed,
 CF-162,408,https://github.com/gg320324492-lgtm/clientflow/issues/408,Add a read-only follow-up policy settings view,E06,M7,P0,completed,
 CF-163,411,https://github.com/gg320324492-lgtm/clientflow/issues/411,Add workspace settings read and update,E07,M7,P0,completed,
+CF-164,414,https://github.com/gg320324492-lgtm/clientflow/issues/414,Add append-only follow-up policy version creation,E06,M7,P0,completed,

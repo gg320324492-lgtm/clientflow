@@ -511,9 +511,16 @@ jurisdiction rules: `policy_version`, `description`, `rules_hash`,
 window with timezone/offset, frequency limit, basis note). If no version is
 effective, the response carries nulls and an empty rule list — the send gate
 blocks sending in that state, and the page says so. The Settings page at
-`/settings/follow-up` shows the same read-only view. Creating or editing policy
-versions is not available through the product yet; do not invent a default in
-a pilot.
+`/settings/follow-up` shows the same read-only view.
+
+Creating a version is append-only: `PUT /api/v1/settings/follow-up`
+(`communication:policy_manage`, Owner) takes `policy_version`, `description`,
+an aware `effective_from`, and at least one rule validated by the same rule
+model. Re-submitting an existing version is `409 policy_version_exists`;
+versions cannot be edited or deleted, so a change is a new version. The Settings
+page exposes the same form to owners. A rule scope is unique **per version**, so
+a new version must re-declare the (jurisdiction, channel, purpose) rules it
+intends to keep.
 
 ## 6. Test event
 

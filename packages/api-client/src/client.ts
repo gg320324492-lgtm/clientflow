@@ -37,6 +37,7 @@ import type {
   HighLevelConnectionTestResponse,
   CreateFollowUpPolicyRequest,
   FollowUpPolicyResponse,
+  QualificationSettingsResponse,
   LeadActivityQuery,
   LeadActivityResponse,
   LeadAssignmentRequest,
@@ -344,6 +345,8 @@ export interface ApiClient {
   getFollowUpPolicy(): Promise<FollowUpPolicyResponse>;
   /** 追加一个不可变跟进策略版本；重复版本或重复作用域返回 409（CF-164）。 */
   createFollowUpPolicy(request: CreateFollowUpPolicyRequest): Promise<FollowUpPolicyResponse>;
+  /** 已注册的资格路由策略版本与阈值（只读，CF-165）。 */
+  getQualificationSettings(): Promise<QualificationSettingsResponse>;
   /** 当前工作区设置（CF-163）。 */
   getWorkspaceSettings(): Promise<WorkspaceSettings>;
   /** 更新工作区 name/timezone；slug/status/locale 只读（CF-163）。 */
@@ -617,6 +620,11 @@ export function buildTeamInvitationsPath(): string {
 /** ``GET /api/v1/settings/follow-up`` 的路径（CF-162）。 */
 export function buildFollowUpPolicyPath(): string {
   return "/api/v1/settings/follow-up";
+}
+
+/** ``GET /api/v1/settings/qualification`` 的路径（CF-165）。 */
+export function buildQualificationSettingsPath(): string {
+  return "/api/v1/settings/qualification";
 }
 
 /** ``/api/v1/settings/workspace`` 的路径（CF-163）。 */
@@ -941,6 +949,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         method: "PUT",
         body,
       }),
+    getQualificationSettings: () =>
+      request<QualificationSettingsResponse>(buildQualificationSettingsPath()),
     getWorkspaceSettings: () =>
       request<WorkspaceSettings>(buildWorkspaceSettingsPath()),
     updateWorkspaceSettings: (body) =>

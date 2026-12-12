@@ -27,6 +27,7 @@ from apps.api.routers import (
     operations,
     outbound_pause,
     overview,
+    qualification_settings,
     review_queue,
     run_control,
     runs,
@@ -190,6 +191,7 @@ def create_app(
     app.include_router(email_connections.router)
     app.include_router(followup_stops.router)
     app.include_router(follow_up.router)
+    app.include_router(qualification_settings.router)
     app.include_router(workspace.router)
     app.include_router(communication.router)
     app.include_router(communication_webhooks.router)

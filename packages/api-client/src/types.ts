@@ -1185,3 +1185,16 @@ export interface UpdateTeamMemberRequest {
   role?: Exclude<TeamMemberRole, "owner">;
   status?: Exclude<TeamMemberStatus, "invited">;
 }
+
+/**
+ * ``POST /api/v1/settings/team/invitations`` 的请求体（CF-159）。
+ *
+ * 服务端会去掉 email 两端空白并转小写；display name 省略时取 email 的本地部分。
+ * ``owner`` 不能通过邀请授予，服务端返回 422 ``owner_role_requires_transfer``。
+ * 本版本只创建邀请记录，不发邮件、不生成令牌或链接。
+ */
+export interface InviteTeamMemberRequest {
+  email: string;
+  display_name?: string;
+  role: Exclude<TeamMemberRole, "owner">;
+}

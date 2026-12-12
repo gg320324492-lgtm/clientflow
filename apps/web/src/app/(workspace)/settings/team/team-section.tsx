@@ -3,6 +3,7 @@
 import {
   ApiError,
   type ApiClient,
+  type InviteTeamMemberRequest,
   type TeamMember,
   type TeamMemberRole,
   type TeamMemberStatus,
@@ -58,9 +59,132 @@ function knownTeamError(error: unknown): string | null {
       return "设置所有者需要走所有权转移流程，不能在这里直接修改。";
     case "membership_not_found":
       return "该成员已不在当前工作区，请刷新列表。";
+    case "member_exists":
+      return "该邮箱已是工作区成员。";
+    case "invitation_exists":
+      return "该邮箱已存在待接受的邀请。";
+    case "user_disabled":
+      return "该用户已被禁用，无法邀请。";
     default:
       return null;
   }
+}
+
+const ROLE_ORDER: Record<TeamMemberRole, number> = {
+  owner: 0,
+  admin: 1,
+  operator: 2,
+  viewer: 3,
+};
+
+/** 按服务端顺序（角色权重、邮箱）插入新成员，避免刷新整张表。 */
+function insertMember(items: TeamMember[], member: TeamMember): TeamMember[] {
+  const remaining = items.filter(
+    (current) => current.membership_id !== member.membership_id,
+  );
+  return [...remaining, member].sort(
+    (left, right) =>
+      ROLE_ORDER[left.role] - ROLE_ORDER[right.role] ||
+      left.email.localeCompare(right.email),
+  );
+}
+
+interface InviteMemberFormProps {
+  pending: boolean;
+  error: unknown;
+  /** 返回 ``true`` 表示邀请已创建，表单随后清空；失败时保留输入。 */
+  onSubmit: (request: InviteTeamMemberRequest) => Promise<boolean>;
+}
+
+/** 邀请成员（CF-159）。本版本只创建邀请记录，不发邮件、不生成链接。 */
+function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [role, setRole] = useState<Exclude<TeamMemberRole, "owner">>("operator");
+
+  const knownError = knownTeamError(error);
+
+  return (
+    <form
+      className="team-invite-form"
+      aria-labelledby="team-invite-heading"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const trimmed = email.trim();
+        if (!trimmed) {
+          return;
+        }
+        const request: InviteTeamMemberRequest = { email: trimmed, role };
+        const name = displayName.trim();
+        if (name) {
+          request.display_name = name;
+        }
+        void onSubmit(request).then((created) => {
+          if (created) {
+            setEmail("");
+            setDisplayName("");
+            setRole("operator");
+          }
+        });
+      }}
+    >
+      <div className="team-invite-header">
+        <h3 id="team-invite-heading">邀请成员</h3>
+        <p>
+          本版本不会发送邮件。创建邀请后，请把登录方式告知对方；对方首次登录时会按邮箱绑定账号。
+        </p>
+      </div>
+      <div className="team-invite-fields">
+        <label>
+          邮箱
+          <input
+            type="email"
+            required
+            autoComplete="off"
+            value={email}
+            disabled={pending}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+        <label>
+          显示名称（可选）
+          <input
+            type="text"
+            autoComplete="off"
+            value={displayName}
+            disabled={pending}
+            onChange={(event) => setDisplayName(event.target.value)}
+          />
+        </label>
+        <label>
+          角色
+          <select
+            value={role}
+            disabled={pending}
+            onChange={(event) =>
+              setRole(event.target.value as Exclude<TeamMemberRole, "owner">)
+            }
+          >
+            {ASSIGNABLE_ROLES.map((assignable) => (
+              <option key={assignable} value={assignable}>
+                {ROLE_LABELS[assignable]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" disabled={pending}>
+          {pending ? "正在邀请…" : "发送邀请"}
+        </button>
+      </div>
+      {knownError ? (
+        <p className="api-error" role="alert">
+          {knownError}
+        </p>
+      ) : error ? (
+        <IntegrationErrorNotice error={error} context="action" />
+      ) : null}
+    </form>
+  );
 }
 
 function statusAction(member: TeamMember): {
@@ -187,6 +311,8 @@ export function TeamSection({ client }: TeamSectionProps) {
   const [actionError, setActionError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState<unknown>(null);
 
   useEffect(() => {
     let active = true;
@@ -251,6 +377,26 @@ export function TeamSection({ client }: TeamSectionProps) {
     }
   }
 
+  async function handleInvite(request: InviteTeamMemberRequest): Promise<boolean> {
+    setInviteError(null);
+    setActionError(null);
+    setNotice(null);
+    setInviting(true);
+    try {
+      const invited = await client.inviteTeamMember(request);
+      setItems((current) => insertMember(current, invited));
+      setNotice(
+        `邀请已创建：${invited.email}（邀请中）。请把登录方式告知对方；本版本不发邮件。`,
+      );
+      return true;
+    } catch (error) {
+      setInviteError(error);
+      return false;
+    } finally {
+      setInviting(false);
+    }
+  }
+
   const activeOwnerCount = items.filter(
     (member) => member.role === "owner" && member.status === "active",
   ).length;
@@ -266,7 +412,13 @@ export function TeamSection({ client }: TeamSectionProps) {
         </div>
       </header>
 
-      {canManage ? null : (
+      {canManage ? (
+        <InviteMemberForm
+          pending={inviting}
+          error={inviteError}
+          onSubmit={handleInvite}
+        />
+      ) : (
         <p className="integration-readonly-banner">
           当前角色为只读：可以查看团队成员，不能调整角色或状态。
         </p>

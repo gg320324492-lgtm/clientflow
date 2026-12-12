@@ -3205,3 +3205,54 @@ code {
   color: var(--success);
   font-size: 0.9rem;
 }
+
+.team-invite-form {
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.team-invite-header h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.team-invite-header p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.team-invite-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.team-invite-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.team-invite-fields input,
+.team-invite-fields select {
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+
+.team-invite-form .api-error {
+  margin: 0;
+}

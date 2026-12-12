@@ -234,8 +234,10 @@ from the blockers. That is only one of three checks: the `qualification` and
 ## 4. Webhook endpoints
 
 Routes live in `apps/api/routers/webhook_endpoints.py`. Reads need
-`integration:read`; writes need `integration:manage`. **There is no web UI for
-this lifecycle** — use the API.
+`integration:read`; writes need `integration:manage`. Since CF-152 the settings
+page (`/settings` → 「Webhook 端点」) exposes the same lifecycle for
+administrators; the API below remains the automation surface and the source of
+truth for every check in this section.
 
 ### 4.1 Create the endpoint
 
@@ -1001,6 +1003,9 @@ onboarded while any **Required** item is unticked.
 - [ ] The PIT is stored in the password manager and not in any ticket or log.
 
 **Webhook endpoint**
+
+The same lifecycle can be performed in `/settings` → 「Webhook 端点」 (CF-152);
+the API checks below remain the handover evidence.
 
 - [ ] `POST /api/v1/webhook-endpoints` returned `201` with a one-time secret,
       and the secret is stored.

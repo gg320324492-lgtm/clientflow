@@ -1564,6 +1564,64 @@ code {
   color: var(--text-muted);
 }
 
+.run-step-output {
+  margin: 8px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.run-step-output > summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+  list-style-position: outside;
+}
+
+.run-step-output-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.run-step-output-row {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.run-step-output-key {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.run-step-output-value {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.run-step-output-pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
 .run-attempt-list {
   list-style: none;
   margin: 10px 0 0;

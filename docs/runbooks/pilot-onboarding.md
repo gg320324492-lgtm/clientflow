@@ -750,6 +750,17 @@ recover; `409 extraction_result_exists` means the lead already has a live
 extraction. The extraction runs on the next worker tick; a permanently failed
 `Qualify` step still needs its own step retry from the run detail.
 
+### 8.9 "Who owns this lead?"
+
+`lead.assigned_membership_id` is the lead owner. A member with `lead:assign` can
+set or clear it from the lead detail's 「负责人」 control, which calls
+`PATCH /api/v1/leads/{lead_id}/assignment` with
+`{"assignee_membership_id": "<membership uuid>" | null}` (CF-160). Only an
+`active` membership of the same workspace can be assigned; assigning the same
+member again is a no-op and appends no activity. A real change appends one
+`assigned` activity event with the acting member. The inbox filter
+`assigned_to` accepts the membership id.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

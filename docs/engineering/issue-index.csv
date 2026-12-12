@@ -115,3 +115,4 @@ CF-156,391,https://github.com/gg320324492-lgtm/clientflow/issues/391,Add lead-le
 CF-157,394,https://github.com/gg320324492-lgtm/clientflow/issues/394,Expose the secret rotation overlap window in the webhook settings UI,E07,M7,P0,completed,
 CF-158,397,https://github.com/gg320324492-lgtm/clientflow/issues/397,Add team and role management for the active workspace,E07,M7,P0,completed,
 CF-159,400,https://github.com/gg320324492-lgtm/clientflow/issues/400,Add team invitations without sending email,E07,M7,P0,completed,
+CF-160,403,https://github.com/gg320324492-lgtm/clientflow/issues/403,Add direct lead assignment API and detail control,E07,M7,P0,completed,

@@ -506,6 +506,18 @@ export interface RetryLeadQualificationResponse {
   job_id: string;
 }
 
+/** ``PATCH /api/v1/leads/{lead_id}/assignment`` 的请求体（CF-160）。 */
+export interface LeadAssignmentRequest {
+  assignee_membership_id: string | null;
+}
+
+/** 指派后的线索负责人。 */
+export interface LeadAssignmentResponse {
+  lead_id: string;
+  assigned_membership_id: string | null;
+  changed: boolean;
+}
+
 /* ---------------------------------------------------------------------------
  * 工作流步骤的人工复核（CF-137）
  *

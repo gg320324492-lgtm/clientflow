@@ -19,20 +19,19 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.agent.actions.errors import (
     ActionTargetNotFoundError,
     ActionTargetStateChangedError,
 )
-from backend.identity.models import Membership, MembershipStatus
-from backend.leads.domain.models import (
-    Lead,
-    LeadActivityActorType,
-    LeadActivityEvent,
-    LeadActivityType,
+from backend.leads.assignment import (
+    AssignmentAssigneeInactive,
+    AssignmentAssigneeNotFound,
+    AssignmentLeadNotFound,
+    assign_lead,
 )
+from backend.leads.domain.models import LeadActivityActorType
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.operations.repository import SqlExternalOperationRepository
@@ -58,50 +57,28 @@ class SqlActionExecutionAdapter:
         occurred_at: datetime,
     ) -> str:
         """Assign one tenant-owned lead and append its activity entry."""
-        membership_status = await self._session.scalar(
-            select(Membership.status).where(
-                Membership.tenant_id == tenant_id,
-                Membership.id == assignee_membership_id,
+        try:
+            result = await assign_lead(
+                self._session,
+                tenant_id=tenant_id,
+                lead_id=lead_id,
+                assignee_membership_id=assignee_membership_id,
+                actor_membership_id=actor_membership_id,
+                actor_type=LeadActivityActorType.AI,
+                occurred_at=occurred_at,
+                summary="Lead assigned by a confirmed assistant action.",
+                metadata={"proposal_id": str(proposal_id)},
             )
-        )
-        if membership_status is None:
-            raise ActionTargetNotFoundError("membership", assignee_membership_id)
-        if membership_status is not MembershipStatus.ACTIVE:
-            raise ActionTargetStateChangedError("lead.assign", "assignee_not_active")
-
-        lead = await self._session.scalar(
-            select(Lead)
-            .where(
-                Lead.tenant_id == tenant_id,
-                Lead.id == lead_id,
-                Lead.deleted_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if lead is None:
-            raise ActionTargetNotFoundError("lead", lead_id)
-        if lead.assigned_membership_id == assignee_membership_id:
+        except AssignmentAssigneeNotFound:
+            raise ActionTargetNotFoundError("membership", assignee_membership_id) from None
+        except AssignmentAssigneeInactive:
+            raise ActionTargetStateChangedError("lead.assign", "assignee_not_active") from None
+        except AssignmentLeadNotFound:
+            raise ActionTargetNotFoundError("lead", lead_id) from None
+        if not result.changed:
             # The confirmation recheck already rejected this; keep the
             # executor fail-closed if it is ever called directly.
             raise ActionTargetStateChangedError("lead.assign", "lead_already_assigned")
-
-        lead.assigned_membership_id = assignee_membership_id
-        self._session.add(
-            LeadActivityEvent(
-                tenant_id=tenant_id,
-                lead_id=lead_id,
-                activity_type=LeadActivityType.ASSIGNED,
-                actor_type=LeadActivityActorType.AI,
-                actor_id=actor_membership_id,
-                summary="Lead assigned by a confirmed assistant action.",
-                payload_metadata={
-                    "proposal_id": str(proposal_id),
-                    "assignee_membership_id": str(assignee_membership_id),
-                },
-                occurred_at=occurred_at,
-            )
-        )
-        await self._session.flush()
         return f"lead:{lead_id}:membership:{assignee_membership_id}"
 
     async def pause_automation(

@@ -37,6 +37,8 @@ import type {
   HighLevelConnectionTestResponse,
   LeadActivityQuery,
   LeadActivityResponse,
+  LeadAssignmentRequest,
+  LeadAssignmentResponse,
   LeadDetailResponse,
   LeadInboxQuery,
   LeadInboxResponse,
@@ -171,6 +173,11 @@ export interface ApiClient {
   ): Promise<ReviewResolutionRecord>;
   /** 重新入队一条线索的失败抽取作业（CF-156）；成功返回 202。 */
   retryLeadQualification(leadId: string): Promise<RetryLeadQualificationResponse>;
+  /** 指派或清除线索负责人（CF-160）；同一负责人重复指派是幂等的。 */
+  assignLead(
+    leadId: string,
+    request: LeadAssignmentRequest,
+  ): Promise<LeadAssignmentResponse>;
   /** 运行活动列表一页（CF-076）；游标分页与排序均由服务端决定。 */
   listActivityRuns(query?: ActivityFeedQuery): Promise<ActivityFeedPage>;
   /** 单个运行的本体、步骤、尝试、外部操作与时间线（CF-076）。 */
@@ -376,6 +383,11 @@ export function buildLeadDetailPath(leadId: string): string {
 /** ``POST /api/v1/leads/{lead_id}/qualification/retry`` 的路径（CF-156）。 */
 export function buildLeadQualificationRetryPath(leadId: string): string {
   return `${buildLeadDetailPath(leadId)}/qualification/retry`;
+}
+
+/** ``PATCH /api/v1/leads/{lead_id}/assignment`` 的路径（CF-160）。 */
+export function buildLeadAssignmentPath(leadId: string): string {
+  return `${buildLeadDetailPath(leadId)}/assignment`;
 }
 
 /** ``GET /api/v1/leads/{lead_id}/activity`` 的路径与查询串。 */
@@ -935,6 +947,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     retryLeadQualification: (leadId) =>
       request<RetryLeadQualificationResponse>(buildLeadQualificationRetryPath(leadId), {
         method: "POST",
+      }),
+    assignLead: (leadId, body) =>
+      request<LeadAssignmentResponse>(buildLeadAssignmentPath(leadId), {
+        method: "PATCH",
+        body,
       }),
     resolveStepReview: (runId, body) =>
       request<StepReviewDecisionResponse>(buildResolveStepReviewPath(runId), {

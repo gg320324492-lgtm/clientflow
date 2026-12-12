@@ -793,6 +793,12 @@ member again is a no-op and appends no activity. A real change appends one
 `assigned` activity event with the acting member. The inbox filter
 `assigned_to` accepts the membership id.
 
+To assign several leads at once, select them in the inbox and use the bulk bar;
+it calls `POST /api/v1/leads/bulk-assignment` with 1–100 unique lead ids (CF-167).
+The batch is all-or-nothing: one missing, foreign or soft-deleted lead rolls the
+whole batch back with `404 lead_not_found`; the response reports `requested`
+and `changed`. Assigning the current owner again is a no-op.
+
 ### 8.10 "Why was this lead auto-qualified or auto-rejected?"
 
 The routing policy is registered in code. `GET /api/v1/settings/qualification`

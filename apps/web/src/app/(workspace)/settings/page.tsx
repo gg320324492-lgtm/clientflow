@@ -27,6 +27,10 @@ export default function SettingsPage() {
           <strong>团队与角色</strong>
           <span>查看工作区成员，调整角色或暂停/恢复访问。</span>
         </Link>
+        <Link href="/settings/follow-up" className="settings-link-card">
+          <strong>跟进策略</strong>
+          <span>查看当前生效的通信策略、发送时间窗与频次限制。</span>
+        </Link>
       </nav>
 
       <IntegrationsSettings />

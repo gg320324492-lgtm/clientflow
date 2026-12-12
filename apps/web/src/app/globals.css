@@ -3217,6 +3217,41 @@ code {
   font-size: 0.84rem;
 }
 
+/* 跟进策略只读页（CF-162） */
+.follow-up-policy {
+  display: grid;
+  gap: 16px;
+}
+
+.follow-up-table-wrap {
+  overflow-x: auto;
+}
+
+.follow-up-rules {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.follow-up-rules th,
+.follow-up-rules td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.follow-up-rules th {
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.follow-up-empty-rules {
+  margin: 0;
+  color: var(--text-muted);
+}
+
 .team-table td,
 .team-table th {
   vertical-align: middle;

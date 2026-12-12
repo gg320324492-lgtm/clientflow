@@ -1210,3 +1210,33 @@ export interface InviteTeamMemberRequest {
   display_name?: string;
   role: Exclude<TeamMemberRole, "owner">;
 }
+
+/* ---------------------------------------------------------------------------
+ * 跟进策略（CF-162）
+ * ------------------------------------------------------------------------- */
+
+/** 一条司法管辖区规则（只读）。 */
+export interface FollowUpPolicyRule {
+  rule_id: string;
+  jurisdiction: string;
+  channel: "email";
+  message_purpose: "marketing" | "transactional";
+  allowed: boolean;
+  allowed_start_local_time: string | null;
+  allowed_end_local_time: string | null;
+  timezone_name: string;
+  local_utc_offset_minutes: number;
+  frequency_limit_per_window: number;
+  frequency_window_hours: number;
+  basis_note: string;
+}
+
+/** ``GET /api/v1/settings/follow-up`` 的响应；无生效版本时字段为 null、规则为空。 */
+export interface FollowUpPolicyResponse {
+  policy_version: string | null;
+  description: string | null;
+  rules_hash: string | null;
+  effective_from: string | null;
+  rules: FollowUpPolicyRule[];
+}
+

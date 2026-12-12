@@ -371,7 +371,8 @@ operational fields — `source_event_id`, `identity_mode`, `processing_state`,
 `payload_hash`, `lead_id`, `received_at` — never the raw payload,
 `payload_metadata`, `encrypted_payload_ref` or `idempotency_key`. A newly
 created endpoint returns an empty page (`200`), not `404`. The Settings page
-shows the same records in the 「投递记录」 panel of each endpoint (CF-154).
+shows the same records in the 「投递记录」 panel of each endpoint (CF-154);
+that panel also filters by `processing_state` (CF-161).
 
 ### 4.5 The inbound URL
 
@@ -489,6 +490,23 @@ The onboarding `follow_up` check derives its flag from
 both the connection and the sender identity are verified. Verification fails
 closed in this build (`verification_disabled`), so the check stays blocked
 (section 10.1).
+
+### 5.5 Follow-up policy visibility (CF-162)
+
+```http
+GET /api/v1/settings/follow-up
+Permission: settings:read
+```
+
+Returns the policy version effective at the **database clock** and all of its
+jurisdiction rules: `policy_version`, `description`, `rules_hash`,
+`effective_from`, and `rules` (jurisdiction, channel, purpose, allowed, local
+window with timezone/offset, frequency limit, basis note). If no version is
+effective, the response carries nulls and an empty rule list — the send gate
+blocks sending in that state, and the page says so. The Settings page at
+`/settings/follow-up` shows the same read-only view. Creating or editing policy
+versions is not available through the product yet; do not invent a default in
+a pilot.
 
 ## 6. Test event
 

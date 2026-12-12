@@ -116,3 +116,5 @@ CF-157,394,https://github.com/gg320324492-lgtm/clientflow/issues/394,Expose the 
 CF-158,397,https://github.com/gg320324492-lgtm/clientflow/issues/397,Add team and role management for the active workspace,E07,M7,P0,completed,
 CF-159,400,https://github.com/gg320324492-lgtm/clientflow/issues/400,Add team invitations without sending email,E07,M7,P0,completed,
 CF-160,403,https://github.com/gg320324492-lgtm/clientflow/issues/403,Add direct lead assignment API and detail control,E07,M7,P0,completed,
+CF-161,407,https://github.com/gg320324492-lgtm/clientflow/issues/407,Add a processing-state filter to the webhook delivery log,E07,M7,P0,completed,
+CF-162,408,https://github.com/gg320324492-lgtm/clientflow/issues/408,Add a read-only follow-up policy settings view,E06,M7,P0,completed,

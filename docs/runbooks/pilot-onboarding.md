@@ -793,6 +793,15 @@ member again is a no-op and appends no activity. A real change appends one
 `assigned` activity event with the acting member. The inbox filter
 `assigned_to` accepts the membership id.
 
+### 8.10 "Why was this lead auto-qualified or auto-rejected?"
+
+The routing policy is registered in code. `GET /api/v1/settings/qualification`
+(`settings:read`) returns each registered version with its field thresholds,
+the overall confidence threshold and the outcome routes; the Settings page at
+`/settings/qualification` shows the same read-only view (CF-165). `needs_review`
+never maps to an automatic route. Changing a policy requires a new registered
+version and a deploy; there is no write endpoint yet.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

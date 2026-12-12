@@ -802,6 +802,14 @@ the overall confidence threshold and the outcome routes; the Settings page at
 never maps to an automatic route. Changing a policy requires a new registered
 version and a deploy; there is no write endpoint yet.
 
+### 8.11 "How do I record a manual note?"
+
+A member with `lead:write` can add a note from the lead detail's 「添加备注」
+form; it calls `POST /api/v1/leads/{lead_id}/notes` with
+`{"note": "..."}` (1–500 characters after trimming) and appends one `note`
+activity event with the acting member (CF-166). Notes are append-only: there is
+no edit or delete, and the activity read applies the usual redaction.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

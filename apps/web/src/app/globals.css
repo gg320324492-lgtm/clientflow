@@ -2215,7 +2215,46 @@ code {
 .integration-card-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.filter-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .filter-field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.integration-credential-form .filter-field-row {
+  margin-top: 12px;
+}
+
+.webhook-blockers {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+}
+
+.webhook-blockers li {
+  margin: 2px 0;
+}
+
+.webhook-workflow-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.webhook-workflow-select select {
+  max-width: 220px;
 }
 
 .integration-card .api-error {

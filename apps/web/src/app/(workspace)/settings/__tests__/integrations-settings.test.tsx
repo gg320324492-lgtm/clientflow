@@ -146,6 +146,8 @@ function makeClient(overrides: Record<string, unknown> = {}): ApiClient {
     getFieldMappingVersion: vi.fn(async (version: string) =>
       makeProfile({ version, is_default: false, name: `历史映射 ${version}` }),
     ),
+    listWebhookEndpoints: vi.fn(async () => ({ items: [] })),
+    listWorkflows: vi.fn(async () => []),
     ...overrides,
   };
   return client as unknown as ApiClient;

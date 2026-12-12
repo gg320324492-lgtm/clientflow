@@ -1014,3 +1014,95 @@ export interface EmergencyPauseState {
 export interface EmergencyPauseRequest {
   reason: string;
 }
+
+/* ------------------------------------------------------------------------- *
+ * Webhook 端点生命周期（CF-105 契约；CF-152 前端化）
+ *
+ * 与后端 ``apps/api/routers/webhook_endpoints.py`` 的 Pydantic 模型逐字对齐。
+ * 读模型（``WebhookEndpoint``）永不返回凭据本体；明文 secret 只在创建与轮换
+ * 的响应里各出现一次（``secret`` + ``secret_shown_once: true``）。
+ * ------------------------------------------------------------------------- */
+
+/** 端点认证方式：Bearer 令牌摘要或 HMAC-SHA256 签名。 */
+export type WebhookAuthMode = "bearer_token" | "hmac_sha256";
+
+/** 事件身份来源：请求头或负载内 JSON 字段路径。 */
+export type WebhookIdempotencyMode = "header" | "payload_field";
+
+/** 端点生命周期状态；撤销后该行保留但不再接受入站流量。 */
+export type WebhookEndpointStatus = "active" | "revoked";
+
+/** ``GET /api/v1/webhook-endpoints`` 与各写操作的端点读模型。 */
+export interface WebhookEndpoint {
+  id: string;
+  source: string;
+  endpoint_key: string;
+  auth_mode: WebhookAuthMode;
+  idempotency_mode: WebhookIdempotencyMode;
+  source_event_id_path: string | null;
+  workflow_definition_id: string | null;
+  status: WebhookEndpointStatus;
+  created_at: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+  last_tested_at: string | null;
+  production_ready: boolean;
+  readiness_blockers: string[];
+}
+
+/** ``GET /api/v1/webhook-endpoints`` 响应体。 */
+export interface WebhookEndpointListResponse {
+  items: WebhookEndpoint[];
+}
+
+/** ``POST /api/v1/webhook-endpoints`` 的请求体。 */
+export interface CreateWebhookEndpointRequest {
+  source: string;
+  auth_mode: WebhookAuthMode;
+  idempotency_mode: WebhookIdempotencyMode;
+  source_event_id_path?: string | null;
+  workflow_definition_id?: string | null;
+}
+
+/** ``POST /api/v1/webhook-endpoints`` 的响应体：端点 + 一次性明文 secret。 */
+export interface CreateWebhookEndpointResponse extends WebhookEndpoint {
+  secret: string;
+  secret_shown_once: boolean;
+}
+
+/** ``PATCH /api/v1/webhook-endpoints/{id}/workflow-binding`` 的请求体。 */
+export interface BindWebhookEndpointWorkflowRequest {
+  workflow_definition_id: string | null;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{id}/rotate-secret`` 的请求体。 */
+export interface RotateWebhookEndpointSecretRequest {
+  /** 上一把 secret 继续可用的重叠秒数；可整体省略（默认 0）。 */
+  overlap_seconds?: number;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{id}/rotate-secret`` 的响应体。 */
+export interface RotateWebhookEndpointSecretResponse {
+  endpoint: WebhookEndpoint;
+  secret: string;
+  secret_shown_once: boolean;
+  previous_secret_expires_at: string | null;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{id}/revoke`` 的响应体；重复撤销幂等。 */
+export interface RevokeWebhookEndpointResponse {
+  endpoint: WebhookEndpoint;
+  already_revoked: boolean;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{id}/test`` 的响应体：合成自测证据。 */
+export interface WebhookEndpointTestResponse {
+  endpoint: WebhookEndpoint;
+  test_event_id: string;
+  identity_mode: WebhookIdempotencyMode;
+  event_identity_present: boolean;
+  replay_check_passed: boolean;
+  outbound_suppressed: boolean;
+  production_ready: boolean;
+  readiness_blockers: string[];
+}

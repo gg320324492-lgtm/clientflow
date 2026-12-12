@@ -277,11 +277,15 @@ async def _classify(
     """
     # One row carries both facts: a live lead has ``deleted_at IS NULL``, so
     # existence and soft-delete state must be read together -- a bare
-    # ``deleted_at`` lookup cannot tell a missing lead from a live one.
+    # ``deleted_at`` lookup cannot tell a missing lead from a live one. The
+    # tenant condition keeps the lookup inside the job's own tenant: a lead id
+    # that belongs to another tenant must classify as missing, never read as
+    # that tenant's lead.
     row = (
         await session.execute(
             select(Lead.id, Lead.deleted_at).where(
                 Lead.id == job.aggregate_id,
+                Lead.tenant_id == job.tenant_id,
             )
         )
     ).one_or_none()

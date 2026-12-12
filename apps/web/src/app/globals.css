@@ -3052,6 +3052,14 @@ code {
   margin-top: 10px;
 }
 
+.webhook-deliveries-toolbar {
+  margin-bottom: 10px;
+}
+
+.webhook-deliveries-toolbar .filter-field {
+  margin: 0;
+}
+
 .webhook-delivery-list {
   list-style: none;
   margin: 0;

@@ -3149,3 +3149,59 @@ code {
 .lead-retry-button {
   margin-top: 4px;
 }
+
+/* ---------- 团队与角色（CF-158） ---------- */
+.settings-links {
+  margin: 0 0 20px;
+}
+
+.settings-link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+  max-width: 420px;
+}
+
+.settings-link-card:hover,
+.settings-link-card:focus-visible {
+  border-color: var(--accent);
+}
+
+.settings-link-card span {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.team-table td,
+.team-table th {
+  vertical-align: middle;
+}
+
+.team-member-name {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.team-role-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-readonly-hint {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.team-notice {
+  margin: 0 0 12px;
+  color: var(--success);
+  font-size: 0.9rem;
+}

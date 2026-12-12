@@ -899,6 +899,55 @@ code {
   margin-top: 6px;
 }
 
+/* ---------- 添加备注 ---------- */
+
+.lead-note-card {
+  margin-top: 16px;
+}
+
+.lead-note-form {
+  display: grid;
+  gap: 10px;
+}
+
+.lead-note-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.lead-note-field textarea {
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+  resize: vertical;
+}
+
+.lead-note-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.lead-note-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.lead-note-success {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
 /* ---------- 活动时间线 ---------- */
 
 .detail-timeline-card {

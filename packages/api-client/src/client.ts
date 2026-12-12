@@ -42,6 +42,8 @@ import type {
   LeadActivityResponse,
   LeadAssignmentRequest,
   LeadAssignmentResponse,
+  AddLeadNoteRequest,
+  LeadNoteResponse,
   LeadDetailResponse,
   LeadInboxQuery,
   LeadInboxResponse,
@@ -183,6 +185,16 @@ export interface ApiClient {
     leadId: string,
     request: LeadAssignmentRequest,
   ): Promise<LeadAssignmentResponse>;
+  /**
+   * 追加一条人工备注（CF-166）。
+   *
+   * 活动日志只追加：没有编辑或删除接口。note 去空白后需 1..500 字符，
+   * 空或超长由后端以 422 `invalid_note` 返回。
+   */
+  addLeadNote(
+    leadId: string,
+    request: AddLeadNoteRequest,
+  ): Promise<LeadNoteResponse>;
   /** 运行活动列表一页（CF-076）；游标分页与排序均由服务端决定。 */
   listActivityRuns(query?: ActivityFeedQuery): Promise<ActivityFeedPage>;
   /** 单个运行的本体、步骤、尝试、外部操作与时间线（CF-076）。 */
@@ -403,6 +415,11 @@ export function buildLeadQualificationRetryPath(leadId: string): string {
 /** ``PATCH /api/v1/leads/{lead_id}/assignment`` 的路径（CF-160）。 */
 export function buildLeadAssignmentPath(leadId: string): string {
   return `${buildLeadDetailPath(leadId)}/assignment`;
+}
+
+/** ``POST /api/v1/leads/{lead_id}/notes`` 的路径（CF-166）。 */
+export function buildLeadNotesPath(leadId: string): string {
+  return `${buildLeadDetailPath(leadId)}/notes`;
 }
 
 /** ``GET /api/v1/leads/{lead_id}/activity`` 的路径与查询串。 */
@@ -997,6 +1014,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     assignLead: (leadId, body) =>
       request<LeadAssignmentResponse>(buildLeadAssignmentPath(leadId), {
         method: "PATCH",
+        body,
+      }),
+    addLeadNote: (leadId, body) =>
+      request<LeadNoteResponse>(buildLeadNotesPath(leadId), {
+        method: "POST",
         body,
       }),
     resolveStepReview: (runId, body) =>

@@ -6,6 +6,7 @@ import {
   type ApiClient,
   type LeadActivityEvent,
   type LeadDetailResponse,
+  type LeadNoteResponse,
 } from "@clientflow/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { appendActivityEvents, errorStatus } from "@/lib/lead-detail";
 
 import { LeadActivityTimeline } from "./lead-activity-timeline";
 import { LeadAssignmentControl } from "./lead-assignment-control";
+import { LeadNoteForm } from "./lead-note-form";
 import { LeadQualificationRetry } from "./lead-qualification-retry";
 import {
   CrmWritePanel,
@@ -201,6 +203,30 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
     redirectIfUnauthorized,
   ]);
 
+  /** 备注写入成功后把返回事件插到时间线顶部；时间线尚未加载完成时改为重取。 */
+  const handleNoteAdded = useCallback(
+    (created: LeadNoteResponse) => {
+      const event: LeadActivityEvent = {
+        id: created.id,
+        activity_type: "note",
+        actor_type: "user",
+        actor_id: null,
+        summary: created.note,
+        payload_metadata: null,
+        occurred_at: created.occurred_at,
+      };
+      if (activity.status === "loaded") {
+        setActivity((current) => ({
+          ...current,
+          events: [event, ...current.events],
+        }));
+      } else {
+        setActivityReloadToken((token) => token + 1);
+      }
+    },
+    [activity.status],
+  );
+
   if (detail.status === "loading") {
     return <LoadingState label="正在加载线索详情…" />;
   }
@@ -243,6 +269,8 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
       {lead.qualification_state === "error" ? (
         <LeadQualificationRetry lead={lead} />
       ) : null}
+
+      <LeadNoteForm leadId={leadId} client={client} onAdded={handleNoteAdded} />
 
       <section className="detail-card detail-timeline-card">
         <header className="detail-card-header">

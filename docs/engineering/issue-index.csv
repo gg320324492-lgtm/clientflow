@@ -106,3 +106,4 @@ CF-147,364,https://github.com/gg320324492-lgtm/clientflow/issues/364,Give qualif
 CF-148,367,https://github.com/gg320324492-lgtm/clientflow/issues/367,Let a qualification verdict produce a routing decision,E05,M9,P0,completed,
 CF-149,369,https://github.com/gg320324492-lgtm/clientflow/issues/369,Project the human review override onto the lead qualification state,E05,M9,P0,completed,
 CF-150,373,https://github.com/gg320324492-lgtm/clientflow/issues/373,Record qualification changes in the lead activity timeline,E05,M9,P0,completed,
+CF-151,376,https://github.com/gg320324492-lgtm/clientflow/issues/376,Recover permanently failed qualification extraction jobs,E05,M9,P0,completed,

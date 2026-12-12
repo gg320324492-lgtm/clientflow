@@ -248,6 +248,24 @@ describe("Webhook 端点区块", () => {
     ).toBeInTheDocument();
   });
 
+  it("轮换失败（403）时卡片渲染错误提示，不产生未处理拒绝", async () => {
+    const user = userEvent.setup();
+    const client = makeClient({
+      rotateWebhookEndpointSecret: vi.fn(async () => {
+        throw forbidden();
+      }),
+    });
+    render(<WebhookEndpointsSection client={client} canManage />);
+
+    const card = await within(region()).findByRole("article", { name: "crm-sync" });
+    await user.click(within(card).getByRole("button", { name: "轮换 secret" }));
+
+    expect(await within(card).findByText(/没有操作权限/)).toBeInTheDocument();
+    expect(within(card).getByText(/请联系管理员调整权限/)).toBeInTheDocument();
+    // 失败时一次性面板不得出现。
+    expect(screen.queryByRole("region", { name: /端点凭据/ })).not.toBeInTheDocument();
+  });
+
   it("绑定工作流发送 PATCH body，null 表示解绑", async () => {
     const user = userEvent.setup();
     const client = makeClient({

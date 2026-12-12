@@ -117,8 +117,11 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
   async function handleCreate(request: CreateWebhookEndpointRequest) {
     const created = await client.createWebhookEndpoint(request);
     // secret 只在这一刻存在：放进面板状态，面板关闭后即丢弃。
-    setCreatedSecret(created);
-    upsert(created);
+    // 列表 state 只存读模型：解构剔除 secret / secret_shown_once，
+    // 明文 secret 不得留在列表内存里。
+    const { secret: _secret, secret_shown_once: _shownOnce, ...endpoint } = created;
+    setCreatedSecret({ secret: _secret, secret_shown_once: _shownOnce, ...endpoint });
+    upsert(endpoint);
     setNotice("端点已创建。secret 仅显示一次，请立即保存到安全位置。");
     setCreateOpen(false);
   }
@@ -496,7 +499,7 @@ export function WebhookEndpointCard({
 }: WebhookEndpointCardProps) {
   const titleId = useId();
   const [mode, setMode] = useState<CardMode>("idle");
-  const [pending, setPending] = useState<"test" | "revoke" | null>(null);
+  const [pending, setPending] = useState<"test" | "rotate" | "revoke" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<WebhookEndpointTestResponse | null>(null);
 
@@ -529,9 +532,17 @@ export function WebhookEndpointCard({
   }
 
   async function handleRotate() {
-    await onRotate(endpoint.id);
-    setTestResult(null);
-    setMode("idle");
+    setPending("rotate");
+    setError(null);
+    try {
+      await onRotate(endpoint.id);
+      setTestResult(null);
+      setMode("idle");
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setPending(null);
+    }
   }
 
   async function handleBindChange(event: ChangeEvent<HTMLSelectElement>) {

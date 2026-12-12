@@ -145,6 +145,43 @@ export function RunSteps({ steps }: { steps: StepActivity[] }) {
                 <p className="run-safe-error">{safeErrorText(step.safe_error)}</p>
               ) : null}
 
+              {step.output_summary != null && Object.keys(step.output_summary).length > 0 ? (
+                <details className="run-step-output">
+                  <summary>步骤输出（已脱敏）</summary>
+                  <div className="run-step-output-body">
+                    {Object.entries(step.output_summary).map(([key, value]) => {
+                      const isEmpty =
+                        (value === null) ||
+                        (Array.isArray(value) && value.length === 0) ||
+                        (typeof value === "object" && value !== null && Object.keys(value).length === 0);
+                      return (
+                        <div key={key} className="run-step-output-row">
+                          <span className="run-step-output-key">{key}</span>
+                          <span className="run-step-output-value">
+                            {isEmpty ? (
+                              value === null ? "—" : Array.isArray(value) ? "[]" : "{}"
+                            ) : value === null ? (
+                              "—"
+                            ) : typeof value === "boolean" ? (
+                              value ? "是" : "否"
+                            ) : typeof value === "object" ? (
+                              <pre
+                                className="run-step-output-pre"
+                                aria-label={`${key} 的嵌套值`}
+                              >
+                                {JSON.stringify(value, null, 2)}
+                              </pre>
+                            ) : (
+                              String(value)
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              ) : null}
+
               {step.attempts.length === 0 ? (
                 <p className="run-empty">还没有尝试记录。</p>
               ) : (

@@ -69,6 +69,9 @@ import type {
   UpdateDraftRequest,
   ValidateGraphRequest,
   ValidateGraphResponse,
+  WebhookDelivery,
+  WebhookDeliveryListResponse,
+  WebhookDeliveryQuery,
   WebhookEndpoint,
   WebhookEndpointListResponse,
   WebhookEndpointTestResponse,
@@ -254,6 +257,11 @@ export interface ApiClient {
   revokeWebhookEndpoint(endpointId: string): Promise<RevokeWebhookEndpointResponse>;
   /** 运行合成自测证据采集；出站投递被抑制，不触达真实供应商。 */
   testWebhookEndpoint(endpointId: string): Promise<WebhookEndpointTestResponse>;
+  /** 读取端点的入站投递记录（只读，运维字段，不含任何负载材料）。 */
+  listWebhookEndpointDeliveries(
+    endpointId: string,
+    query?: WebhookDeliveryQuery,
+  ): Promise<WebhookDeliveryListResponse>;
   /** 某个内部联系人的 CRM 外部记录映射（只读）。 */
   listContactCrmMappings(
     contactId: string,
@@ -722,6 +730,25 @@ export function buildWebhookEndpointTestPath(endpointId: string): string {
   return `${buildWebhookEndpointPath(endpointId)}/test`;
 }
 
+/** ``GET /api/v1/webhook-endpoints/{endpoint_id}/deliveries`` 的路径。 */
+export function buildWebhookEndpointDeliveriesPath(
+  endpointId: string,
+  query: WebhookDeliveryQuery = {},
+): string {
+  const search = new URLSearchParams();
+  for (const key of ["limit", "offset", "processing_state", "lead_id"] as const) {
+    const value = query[key];
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix
+    ? `${buildWebhookEndpointPath(endpointId)}/deliveries?${suffix}`
+    : `${buildWebhookEndpointPath(endpointId)}/deliveries`;
+}
+
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
 export function readCookie(cookieHeader: string, name: string): string | null {
   if (!cookieHeader) {
@@ -943,6 +970,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<WebhookEndpointTestResponse>(buildWebhookEndpointTestPath(endpointId), {
         method: "POST",
       }),
+    listWebhookEndpointDeliveries: (endpointId, query = {}) =>
+      request<WebhookDeliveryListResponse>(
+        buildWebhookEndpointDeliveriesPath(endpointId, query),
+      ),
     listContactCrmMappings: (contactId, query = {}) =>
       request<CrmMappingListResponse>(buildContactCrmMappingsPath(contactId, query)),
     listCrmContactRecords: (query = {}) =>

@@ -12,16 +12,25 @@ from datetime import datetime, timedelta
 from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.dependencies import get_db_session, require_permission
-from apps.api.problems import problem_response
+from apps.api.problems import ApiProblem, problem_response
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
+from backend.leads.domain.models import SourceEventProcessingState
+from backend.leads.intake.deliveries import (
+    DEFAULT_DELIVERY_LIMIT,
+    MAX_DELIVERY_LIMIT,
+    MAX_DELIVERY_OFFSET,
+    SqlWebhookDeliveryRepository,
+    WebhookDeliveryError,
+    WebhookDeliveryService,
+)
 from backend.leads.intake.lifecycle import (
     EndpointLifecycleError,
     EndpointSpec,
@@ -136,6 +145,33 @@ class EndpointListResponse(BaseModel):
     items: list[EndpointItem]
 
 
+class DeliveryItem(BaseModel):
+    """One inbound delivery as the operations console sees it.
+
+    Only operational fields are exposed. ``payload_metadata``,
+    ``encrypted_payload_ref`` and ``idempotency_key`` never leave the database:
+    raw payload material is not persisted by the retention policy.
+    """
+
+    id: UUID
+    source: str
+    source_event_id: str | None = None
+    identity_mode: str | None = None
+    processing_state: SourceEventProcessingState
+    payload_hash: str
+    lead_id: UUID | None = None
+    received_at: datetime
+
+
+class DeliveryListResponse(BaseModel):
+    """One page of an endpoint's inbound deliveries plus the filtered total."""
+
+    items: list[DeliveryItem]
+    total: int
+    limit: int
+    offset: int
+
+
 class CreateEndpointResponse(EndpointItem):
     """A created endpoint plus its one-time plaintext secret."""
 
@@ -246,6 +282,76 @@ async def list_endpoints(
     tenant_id, _ = _tenant_ids(authz)
     endpoints = await service.list(tenant_id=tenant_id)
     return EndpointListResponse(items=[_to_item(endpoint) for endpoint in endpoints])
+
+
+def get_webhook_delivery_service(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> WebhookDeliveryService:
+    """构建投递记录读取服务（只读，不接触任何写入路径）。"""
+    return WebhookDeliveryService(SqlWebhookDeliveryRepository(db))
+
+
+@router.get(
+    "/api/v1/webhook-endpoints/{endpoint_id}/deliveries",
+    response_model=DeliveryListResponse,
+    summary="List an endpoint's inbound delivery records, newest first",
+)
+async def list_endpoint_deliveries(
+    endpoint_id: UUID,
+    authz: Annotated[AuthorizationService, Depends(require_integration_read)],
+    service: Annotated[
+        WebhookDeliveryService,
+        Depends(get_webhook_delivery_service),
+    ],
+    limit: Annotated[int, Query(ge=1, le=MAX_DELIVERY_LIMIT)] = DEFAULT_DELIVERY_LIMIT,
+    offset: Annotated[int, Query(ge=0, le=MAX_DELIVERY_OFFSET)] = 0,
+    processing_state: Annotated[SourceEventProcessingState | None, Query()] = None,
+    lead_id: Annotated[UUID | None, Query()] = None,
+) -> DeliveryListResponse:
+    """读取端点的入站投递记录：到达、去重与最终线索。
+
+    租户由服务端派生；未知端点与跨租户端点返回同一个 404。响应只含运维字段，
+    不含任何原始或加密负载引用。
+    """
+    tenant_id, _ = _tenant_ids(authz)
+    try:
+        page = await service.list_deliveries(
+            tenant_id=tenant_id,
+            endpoint_id=endpoint_id,
+            processing_state=processing_state,
+            lead_id=lead_id,
+            limit=limit,
+            offset=offset,
+        )
+    except WebhookDeliveryError as error:
+        raise _delivery_problem(error) from None
+    return DeliveryListResponse(
+        items=[
+            DeliveryItem(
+                id=item.id,
+                source=item.source,
+                source_event_id=item.source_event_id,
+                identity_mode=item.identity_mode,
+                processing_state=item.processing_state,
+                payload_hash=item.payload_hash,
+                lead_id=item.lead_id,
+                received_at=item.received_at,
+            )
+            for item in page.items
+        ],
+        total=page.total,
+        limit=page.limit,
+        offset=page.offset,
+    )
+
+
+def _delivery_problem(error: WebhookDeliveryError) -> ApiProblem:
+    """把投递读取错误映射为 RFC 7807 响应。"""
+    return ApiProblem(
+        status_code=error.status_code,
+        code=error.code,
+        detail=error.detail,
+    )
 
 
 @router.patch(

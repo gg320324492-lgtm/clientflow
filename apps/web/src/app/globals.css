@@ -3019,3 +3019,111 @@ code {
   color: var(--text-muted);
   font-size: 0.78rem;
 }
+
+/* Webhook 入站投递记录（CF-154）：折叠区内只读展示运维字段。 */
+.webhook-deliveries {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.webhook-deliveries summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+}
+
+.webhook-deliveries summary::-webkit-details-marker {
+  display: none;
+}
+
+.webhook-deliveries summary::before {
+  content: "▸ ";
+  color: var(--text-muted);
+}
+
+.webhook-deliveries[open] summary::before {
+  content: "▾ ";
+}
+
+.webhook-deliveries-body {
+  margin-top: 10px;
+}
+
+.webhook-delivery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.webhook-delivery-row {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) minmax(90px, 1fr) 84px 76px minmax(70px, auto) minmax(70px, auto);
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.webhook-delivery-time {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.webhook-delivery-event code {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.webhook-delivery-hash {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.webhook-delivery-lead a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.webhook-deliveries-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.webhook-deliveries-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.badge-delivery-received {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.badge-delivery-processing {
+  background: #e8eeff;
+  color: var(--accent-strong);
+}
+
+.badge-delivery-processed {
+  background: #e5f4ea;
+  color: var(--success);
+}
+
+.badge-delivery-failed {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .webhook-delivery-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -24,6 +24,7 @@ from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
+from backend.leads.assignment import LeadAssignmentError, assign_lead
 from backend.leads.domain.detail import (
     ActivityEntry,
     CrmWriteSnapshot,
@@ -49,7 +50,7 @@ from backend.leads.domain.inbox import (
     build_lead_inbox_filters,
     parse_page_size,
 )
-from backend.leads.domain.models import QualificationState
+from backend.leads.domain.models import LeadActivityActorType, QualificationState
 from backend.leads.qualification.recovery import (
     LeadQualificationRecoveryError,
     retry_lead_qualification,
@@ -58,6 +59,7 @@ from backend.leads.qualification.recovery import (
 router = APIRouter(tags=["leads"])
 
 require_lead_read = require_permission(Permission.LEAD_READ)
+require_lead_assign = require_permission(Permission.LEAD_ASSIGN)
 require_lead_qualification_retry = require_permission(Permission.OPERATION_RETRY)
 
 
@@ -552,4 +554,58 @@ async def retry_lead_qualification_endpoint(
         status="reactivated",
         lead_id=result.lead_id,
         job_id=result.job_id,
+    )
+
+
+class LeadAssignmentRequest(BaseModel):
+    """Set the lead owner, or clear it with ``null`` (CF-160)."""
+
+    assignee_membership_id: UUID | None
+
+
+class LeadAssignmentResponse(BaseModel):
+    """The lead's assignment after the write."""
+
+    lead_id: UUID
+    assigned_membership_id: UUID | None
+    changed: bool
+
+
+@router.patch(
+    "/api/v1/leads/{lead_id}/assignment",
+    response_model=LeadAssignmentResponse,
+    summary="Assign or clear the lead owner (CF-160)",
+)
+async def assign_lead_endpoint(
+    lead_id: UUID,
+    payload: LeadAssignmentRequest,
+    authz: Annotated[AuthorizationService, Depends(require_lead_assign)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> LeadAssignmentResponse:
+    """Assign one active member, or clear the owner with ``null``.
+
+    Tenant scope comes from the server-derived context; a lead or assignee of
+    another tenant renders the same 404 as a missing one. Repeating the current
+    assignment is a no-op (``changed=false``) and appends no activity.
+    """
+    try:
+        result = await assign_lead(
+            db,
+            tenant_id=authz.context.tenant_id,
+            lead_id=lead_id,
+            assignee_membership_id=payload.assignee_membership_id,
+            actor_membership_id=authz.context.membership_id,
+            actor_type=LeadActivityActorType.USER,
+        )
+    except LeadAssignmentError as exc:
+        raise ApiProblem(
+            status_code=exc.status_code,
+            code=exc.code,
+            detail=exc.detail,
+        ) from None
+    await db.commit()
+    return LeadAssignmentResponse(
+        lead_id=result.lead_id,
+        assigned_membership_id=result.assigned_membership_id,
+        changed=result.changed,
     )

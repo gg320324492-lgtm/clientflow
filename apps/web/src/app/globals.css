@@ -3150,6 +3150,45 @@ code {
   margin-top: 4px;
 }
 
+/* 线索负责人（CF-160） */
+.lead-assignment-card {
+  margin-top: 16px;
+}
+
+.lead-assignment-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.lead-assignment-controls .filter-field {
+  min-width: 220px;
+  margin: 0;
+}
+
+.lead-assignment-readonly {
+  margin: 0;
+}
+
+.lead-assignment-hint {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.lead-assignment-notice {
+  margin: 10px 0 0;
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.lead-assignment-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
 /* ---------- 团队与角色（CF-158） ---------- */
 .settings-links {
   margin: 0 0 20px;

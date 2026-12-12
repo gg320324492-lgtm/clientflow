@@ -89,13 +89,6 @@ export function LeadOverview({ lead, contact }: LeadOverviewProps) {
         <DetailRow label="来源">{lead.source}</DetailRow>
         <DetailRow label="外部 ID">{lead.source_external_id ?? "暂无"}</DetailRow>
         <DetailRow label="消息摘要">{lead.message_summary ?? "暂无"}</DetailRow>
-        <DetailRow label="分配成员">
-          {lead.assigned_membership_id ? (
-            <code>{lead.assigned_membership_id}</code>
-          ) : (
-            "未分配"
-          )}
-        </DetailRow>
         <DetailRow label="创建时间">{formatDetailTimestamp(lead.created_at)}</DetailRow>
         <DetailRow label="更新时间">{formatDetailTimestamp(lead.updated_at)}</DetailRow>
       </dl>

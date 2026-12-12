@@ -16,6 +16,7 @@ import { EmptyState, LoadingState } from "@/components/async-state";
 import { appendActivityEvents, errorStatus } from "@/lib/lead-detail";
 
 import { LeadActivityTimeline } from "./lead-activity-timeline";
+import { LeadAssignmentControl } from "./lead-assignment-control";
 import { LeadQualificationRetry } from "./lead-qualification-retry";
 import {
   CrmWritePanel,
@@ -236,6 +237,8 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
         <LeadReviewPanel review={latest_review} />
         <CrmWritePanel crmWrite={crm_write} />
       </div>
+
+      <LeadAssignmentControl key={lead.id} lead={lead} client={client} />
 
       {lead.qualification_state === "error" ? (
         <LeadQualificationRetry lead={lead} />

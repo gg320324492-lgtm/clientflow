@@ -16,6 +16,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/leads/lead-1",
 }));
 
+vi.mock("@/components/session-provider", () => ({
+  useSession: () => ({ permissions: [] }),
+}));
+
 import { LeadDetailView } from "../lead-detail-view";
 
 function makeDetail(
@@ -124,6 +128,8 @@ function makeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listLeads: vi.fn(),
     getLead: vi.fn(async () => makeDetail()),
     listLeadActivity: vi.fn(async () => makeActivity()),
+    listTeamMembers: vi.fn(async () => ({ items: [] })),
+    assignLead: vi.fn(),
     logout: vi.fn(),
     ...overrides,
   } as unknown as ApiClient;

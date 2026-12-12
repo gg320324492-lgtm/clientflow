@@ -6,14 +6,18 @@ import type {
   CreateWebhookEndpointResponse,
   RotateWebhookEndpointSecretResponse,
   RevokeWebhookEndpointResponse,
+  WebhookDelivery,
+  WebhookDeliveryListResponse,
   WebhookEndpoint,
   WebhookEndpointTestResponse,
   WorkflowDefinitionSummary,
 } from "@clientflow/api-client";
-import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type FormEvent, type ToggleEvent as ReactToggleEvent } from "react";
+import Link from "next/link";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { leadDetailHref } from "@/lib/navigation";
 
 import {
   formatIntegrationDateTime,
@@ -218,6 +222,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
               onRotate={handleRotate}
               onRevoke={handleRevoke}
               onTest={handleTest}
+              client={client}
             />
           ))}
         </div>
@@ -463,12 +468,188 @@ export function CreateEndpointForm({
   );
 }
 
+/** 投递记录的偏移分页默认页大小，与后端 ``DEFAULT_DELIVERY_LIMIT`` 一致。 */
+const DELIVERY_PAGE_SIZE = 25;
+
+const PROCESSING_STATE_LABELS: Record<
+  WebhookDelivery["processing_state"],
+  string
+> = {
+  received: "已接收",
+  processing: "处理中",
+  processed: "已处理",
+  failed: "失败",
+};
+
+const IDENTITY_MODE_LABELS: Record<NonNullable<WebhookDelivery["identity_mode"]>, string> = {
+  header: "请求头",
+  payload_field: "负载内字段",
+};
+
+/** payload_hash 的短格式展示（完整值放 title 供核对）。 */
+function shortHash(hash: string): string {
+  return hash.length <= 12 ? hash : `${hash.slice(0, 12)}…`;
+}
+
+interface DeliveryState {
+  status: "loading" | "loaded" | "error";
+  items: WebhookDelivery[];
+  total: number;
+  limit: number;
+  offset: number;
+  error: unknown;
+}
+
+const INITIAL_DELIVERY_STATE: DeliveryState = {
+  status: "loading",
+  items: [],
+  total: 0,
+  limit: DELIVERY_PAGE_SIZE,
+  offset: 0,
+  error: null,
+};
+
+/**
+ * 单个端点的入站投递记录折叠区（CF-154）。
+ *
+ * 首次展开时加载第一页；分页 offset 由服务端响应原样回传，排序由服务端决定。
+ * 只读展示运维字段：``payload_metadata``、``encrypted_payload_ref`` 与
+ * ``idempotency_key`` 永不出现在界面；``lead_id`` 存在时跳线索详情。
+ * 读取权限即可看到，不要求 ``integration:manage``。
+ */
+export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: WebhookEndpoint; client: ApiClient }) {
+  const [state, setState] = useState<DeliveryState>(INITIAL_DELIVERY_STATE);
+  const [loaded, setLoaded] = useState(false);
+
+  async function load(offset: number, limit = DELIVERY_PAGE_SIZE) {
+    setState((current) => ({ ...current, status: "loading", error: null }));
+    try {
+      const response: WebhookDeliveryListResponse = await client.listWebhookEndpointDeliveries(
+        endpoint.id,
+        { limit, offset },
+      );
+      setState({
+        status: "loaded",
+        items: response.items,
+        total: response.total,
+        limit: response.limit,
+        offset: response.offset,
+        error: null,
+      });
+    } catch (error) {
+      setState((current) => ({ ...current, status: "error", error }));
+    }
+  }
+
+  function handleToggle(event: ReactToggleEvent<HTMLDetailsElement>) {
+    if (event.currentTarget.open && !loaded) {
+      setLoaded(true);
+      void load(0);
+    }
+  }
+
+  function goToPage(offset: number) {
+    if (state.status === "loading") {
+      return;
+    }
+    void load(offset, state.limit);
+  }
+
+  const shownFrom = state.total === 0 ? 0 : state.offset + 1;
+  const shownTo = state.offset + state.items.length;
+  const hasPrevious = state.offset > 0;
+  const hasNext = state.offset + state.items.length < state.total;
+  const isLoading = state.status === "loading";
+
+  return (
+    <details className="webhook-deliveries" onToggle={handleToggle}>
+      <summary>投递记录</summary>
+      {state.status === "loading" ? (
+        <LoadingState label="正在加载投递记录…" />
+      ) : null}
+      {state.status === "error" ? (
+        <IntegrationErrorNotice error={state.error} context="load" subject="投递记录" />
+      ) : null}
+      {state.status === "loaded" ? (
+        <div className="webhook-deliveries-body">
+          {state.items.length === 0 ? (
+            <EmptyState title="还没有投递记录" description="端点创建后，供应商的入站投递会记录在这里。" />
+          ) : (
+            <>
+              <ul className="webhook-delivery-list">
+                {state.items.map((delivery) => (
+                  <li key={delivery.id} className="webhook-delivery-row">
+                    <span className="webhook-delivery-time">
+                      {formatIntegrationDateTime(delivery.received_at)}
+                    </span>
+                    <span className="webhook-delivery-event">
+                      {delivery.source_event_id ?? "—"}
+                    </span>
+                    <span className="webhook-delivery-identity">
+                      {delivery.identity_mode
+                        ? IDENTITY_MODE_LABELS[delivery.identity_mode] ?? delivery.identity_mode
+                        : "—"}
+                    </span>
+                    <span className={`badge integration-inline-badge badge-delivery-${delivery.processing_state}`}>
+                      {PROCESSING_STATE_LABELS[delivery.processing_state]}
+                    </span>
+                    <span className="webhook-delivery-hash" title={delivery.payload_hash}>
+                      {shortHash(delivery.payload_hash)}
+                    </span>
+                    <span className="webhook-delivery-lead">
+                      {delivery.lead_id ? (
+                        <Link href={leadDetailHref(delivery.lead_id)}>线索详情</Link>
+                      ) : (
+                        "—"
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="filter-actions webhook-deliveries-pager">
+                <span className="webhook-deliveries-count">
+                  第 {shownFrom}–{shownTo} 条，共 {state.total} 条
+                </span>
+                <button
+                  type="button"
+                  className="button-ghost"
+                  onClick={() => goToPage(Math.max(0, state.offset - state.limit))}
+                  disabled={!hasPrevious || isLoading}
+                >
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  className="button-ghost"
+                  onClick={() => goToPage(state.offset + state.limit)}
+                  disabled={!hasNext || isLoading}
+                >
+                  下一页
+                </button>
+                <button
+                  type="button"
+                  className="button-ghost"
+                  onClick={() => void load(state.offset, state.limit)}
+                  disabled={isLoading}
+                >
+                  刷新
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
+    </details>
+  );
+}
+
 export interface WebhookEndpointCardProps {
   endpoint: WebhookEndpoint;
   /** 绑定的工作流展示名；未加载到或未绑定时为 ``null``。 */
   workflowName: string | null;
   workflows: WorkflowDefinitionSummary[];
   canManage: boolean;
+  client: ApiClient;
   onBind: (endpointId: string, workflowDefinitionId: string | null) => Promise<void>;
   onRotate: (
     endpointId: string,
@@ -492,6 +673,7 @@ export function WebhookEndpointCard({
   workflowName,
   workflows,
   canManage,
+  client,
   onBind,
   onRotate,
   onRevoke,
@@ -674,6 +856,8 @@ export function WebhookEndpointCard({
           </div>
         </div>
       ) : null}
+
+      <WebhookDeliveryRecords endpoint={endpoint} client={client} />
     </article>
   );
 }

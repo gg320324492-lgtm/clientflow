@@ -1106,3 +1106,43 @@ export interface WebhookEndpointTestResponse {
   production_ready: boolean;
   readiness_blockers: string[];
 }
+
+/** 入站投递的处理状态，与后端 ``SourceEventProcessingState`` 对齐（CF-154）。 */
+export type WebhookDeliveryProcessingState =
+  | "received"
+  | "processing"
+  | "processed"
+  | "failed";
+
+/** ``GET /api/v1/webhook-endpoints/{endpoint_id}/deliveries`` 的单条投递记录。
+
+只暴露运维字段：``payload_metadata``、``encrypted_payload_ref`` 与
+``idempotency_key`` 永不出现在响应里（按保留策略不持久化原始负载）。 */
+export interface WebhookDelivery {
+  id: string;
+  source: string;
+  source_event_id: string | null;
+  identity_mode: string | null;
+  processing_state: WebhookDeliveryProcessingState;
+  payload_hash: string;
+  lead_id: string | null;
+  received_at: string;
+}
+
+/** ``GET /api/v1/webhook-endpoints/{endpoint_id}/deliveries`` 响应体。 */
+export interface WebhookDeliveryListResponse {
+  items: WebhookDelivery[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** 投递记录查询参数；偏移分页，后端按 ``received_at`` 倒序返回。
+
+租户由服务端会话决定，这里没有也永远不会有 ``tenant_id``。 */
+export interface WebhookDeliveryQuery {
+  limit?: number;
+  offset?: number;
+  processing_state?: WebhookDeliveryProcessingState;
+  lead_id?: string;
+}

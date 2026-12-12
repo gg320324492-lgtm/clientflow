@@ -30,6 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.leads.domain.models import LeadSourceEvent, SourceEventProcessingState
+from backend.leads.intake.models import WebhookEndpoint
 
 DEFAULT_DELIVERY_LIMIT = 25
 MAX_DELIVERY_LIMIT = 100
@@ -128,9 +129,12 @@ class SqlWebhookDeliveryRepository:
         self._session = session
 
     async def endpoint_exists(self, tenant_id: UUID, endpoint_id: UUID) -> bool:
-        statement = select(LeadSourceEvent.id).where(
-            LeadSourceEvent.tenant_id == tenant_id,
-            LeadSourceEvent.endpoint_id == endpoint_id,
+        # Existence is a property of the endpoint row, not of its deliveries:
+        # a freshly created endpoint with no traffic must still return an empty
+        # page instead of 404. Revoked endpoints keep their history visible.
+        statement = select(WebhookEndpoint.id).where(
+            WebhookEndpoint.tenant_id == tenant_id,
+            WebhookEndpoint.id == endpoint_id,
         )
         return (await self._session.execute(statement.limit(1))).first() is not None
 

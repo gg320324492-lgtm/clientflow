@@ -50,10 +50,27 @@ from backend.leads.domain.inbox import (
     parse_page_size,
 )
 from backend.leads.domain.models import QualificationState
+from backend.leads.qualification.recovery import (
+    LeadQualificationRecoveryError,
+    retry_lead_qualification,
+)
 
 router = APIRouter(tags=["leads"])
 
 require_lead_read = require_permission(Permission.LEAD_READ)
+require_lead_qualification_retry = require_permission(Permission.OPERATION_RETRY)
+
+
+async def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """Resolve the app's session factory; 503 when the database is absent."""
+    factory: async_sessionmaker[AsyncSession] | None = request.app.state.session_factory
+    if factory is None:
+        raise ApiProblem(
+            status_code=503,
+            code="database_unavailable",
+            detail="The database is not configured.",
+        )
+    return factory
 
 
 class LeadInboxContact(BaseModel):
@@ -485,4 +502,54 @@ async def list_lead_activity(
         events=[_to_activity_item(entry) for entry in page.entries],
         next_cursor=page.next_cursor,
         has_more=page.next_cursor is not None,
+    )
+
+
+class LeadQualificationRetryResponse(BaseModel):
+    """One extraction job re-enqueued for a lead (CF-156)."""
+
+    status: str
+    lead_id: UUID
+    job_id: UUID
+
+
+@router.post(
+    "/api/v1/leads/{lead_id}/qualification/retry",
+    response_model=LeadQualificationRetryResponse,
+    status_code=202,
+    summary="Re-enqueue the lead's failed extraction job (CF-156)",
+)
+async def retry_lead_qualification_endpoint(
+    authz: Annotated[AuthorizationService, Depends(require_lead_qualification_retry)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+    lead_id: UUID,
+) -> LeadQualificationRetryResponse:
+    """Reset the lead's failed extraction job to pending and let the worker retry.
+
+    Tenant scope comes from the server-derived ``TenantContext`` only; a lead of
+    another tenant renders the same 404 as a missing one. Re-running after a
+    successful re-enqueue returns 409, because the job is no longer failed.
+    """
+    try:
+        result = await retry_lead_qualification(
+            session_factory,
+            tenant_id=authz.context.tenant_id,
+            lead_id=lead_id,
+        )
+    except LeadNotFoundError:
+        raise ApiProblem(
+            status_code=404,
+            code="lead_not_found",
+            detail="Lead not found.",
+        ) from None
+    except LeadQualificationRecoveryError as exc:
+        raise ApiProblem(
+            status_code=exc.status_code,
+            code=exc.code,
+            detail=exc.detail,
+        ) from None
+    return LeadQualificationRetryResponse(
+        status="reactivated",
+        lead_id=result.lead_id,
+        job_id=result.job_id,
     )

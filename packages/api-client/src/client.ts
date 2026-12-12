@@ -57,6 +57,7 @@ import type {
   RotateHighLevelConnectionRequest,
   RotateWebhookEndpointSecretRequest,
   RotateWebhookEndpointSecretResponse,
+  RetryLeadQualificationResponse,
   RunActivityDetail,
   StepContactCandidates,
   StepReviewDecisionRequest,
@@ -164,6 +165,8 @@ export interface ApiClient {
     routingDecisionId: string,
     request: ReviewOverrideRequest,
   ): Promise<ReviewResolutionRecord>;
+  /** 重新入队一条线索的失败抽取作业（CF-156）；成功返回 202。 */
+  retryLeadQualification(leadId: string): Promise<RetryLeadQualificationResponse>;
   /** 运行活动列表一页（CF-076）；游标分页与排序均由服务端决定。 */
   listActivityRuns(query?: ActivityFeedQuery): Promise<ActivityFeedPage>;
   /** 单个运行的本体、步骤、尝试、外部操作与时间线（CF-076）。 */
@@ -356,6 +359,11 @@ export function buildLeadInboxPath(query: LeadInboxQuery = {}): string {
 /** ``GET /api/v1/leads/{lead_id}`` 的路径。 */
 export function buildLeadDetailPath(leadId: string): string {
   return `/api/v1/leads/${encodeURIComponent(leadId)}`;
+}
+
+/** ``POST /api/v1/leads/{lead_id}/qualification/retry`` 的路径（CF-156）。 */
+export function buildLeadQualificationRetryPath(leadId: string): string {
+  return `${buildLeadDetailPath(leadId)}/qualification/retry`;
 }
 
 /** ``GET /api/v1/leads/{lead_id}/activity`` 的路径与查询串。 */
@@ -885,6 +893,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<RetryPreviewResponse>(buildRetryPreviewPath(runId), {
         method: "POST",
         body,
+      }),
+    retryLeadQualification: (leadId) =>
+      request<RetryLeadQualificationResponse>(buildLeadQualificationRetryPath(leadId), {
+        method: "POST",
       }),
     resolveStepReview: (runId, body) =>
       request<StepReviewDecisionResponse>(buildResolveStepReviewPath(runId), {

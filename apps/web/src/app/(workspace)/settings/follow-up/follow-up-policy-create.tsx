@@ -12,7 +12,8 @@ import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 
 /** 与后端 ``policy_version``/``description`` 长度上限一致（backend/communication/models.py）。 */
 const VERSION_MAX_LENGTH = 64;
-const DESCRIPTION_MAX_LENGTH = 500;
+/** 与数据库列 `communication_policy_version.description`（String(200)）一致。 */
+const DESCRIPTION_MAX_LENGTH = 200;
 
 /** 规则 JSON 文本域的模板：一条允许营销邮件的规则，服务端校验为准。 */
 const RULES_TEMPLATE = `[

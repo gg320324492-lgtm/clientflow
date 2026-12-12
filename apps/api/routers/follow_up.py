@@ -93,7 +93,7 @@ class FollowUpPolicyCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     policy_version: str = Field(min_length=1, max_length=64)
-    description: str = Field(min_length=1, max_length=500)
+    description: str = Field(min_length=1, max_length=200)
     effective_from: datetime
     rules: list[JurisdictionRule] = Field(min_length=1)
 
@@ -184,7 +184,8 @@ async def _existing_scope_conflicts(
             )
         )
     ).all()
-    return bool(set(rows) & scopes)
+    stored = {(row.jurisdiction, row.channel, row.message_purpose) for row in rows}
+    return bool(stored & scopes)
 
 
 @router.get(

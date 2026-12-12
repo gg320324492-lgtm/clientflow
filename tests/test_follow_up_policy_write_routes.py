@@ -415,6 +415,62 @@ async def test_seeded_version_with_the_same_scope_is_rejected(
     _assert_problem(response, status_code=409, code="policy_version_exists")
 
 
+async def test_description_over_the_column_limit_is_rejected(
+    policy_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """``description`` 是 String(200)：201 字符必须在请求模型层 422，而不是插入时报错。"""
+
+    async with _client(policy_app) as client:
+        await _complete_login(client)
+        tenant_id, _ = await _seed_workspace(auth_session_factory, role=MembershipRole.OWNER)
+
+        response = await _put(
+            client,
+            _payload(description="x" * 201),
+        )
+
+    _assert_unprocessable(response)
+
+    async with auth_session_factory() as db:
+        rows = (
+            await db.scalars(
+                select(CommunicationPolicyVersion).where(
+                    CommunicationPolicyVersion.tenant_id == tenant_id,
+                )
+            )
+        ).all()
+    assert rows == []
+
+
+async def test_same_scope_across_versions_is_allowed(
+    policy_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """作用域唯一性按版本计（DB 唯一键含 policy_version）：新版本必须能重新声明同一作用域。"""
+
+    async with _client(policy_app) as client:
+        await _complete_login(client)
+        await _seed_workspace(auth_session_factory, role=MembershipRole.OWNER)
+
+        first = await _put(
+            client,
+            _payload(version="v2026-12-13"),
+        )
+        assert first.status_code == 201, first.text
+
+        second = await _put(
+            client,
+            _payload(
+                version="v2026-12-14",
+                rules=[_rule("eu-marketing-email")],
+            ),
+        )
+
+    assert second.status_code == 201, second.text
+    assert second.json()["policy_version"] == "v2026-12-14"
+
+
 async def test_versions_are_unique_per_tenant(
     policy_app: FastAPI,
     auth_session_factory: async_sessionmaker[AsyncSession],

@@ -326,7 +326,9 @@ Body: { "overlap_seconds": 3600 }
 
 Returns a new `secret` **once** and `previous_secret_expires_at`. With a non-zero
 overlap the old secret keeps authenticating until that moment; with `0` it stops
-immediately. Update the sender before the overlap expires.
+immediately. Update the sender before the overlap expires. The Settings page
+exposes the same overlap field and shows when the previous secret expires
+(CF-157).
 
 ```http
 POST /api/v1/webhook-endpoints/{endpoint_id}/revoke

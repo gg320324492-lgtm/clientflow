@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
+import { useSession } from "@/components/session-provider";
 import { presentApiError } from "@/lib/api-errors";
 import {
   hasLeadInboxFilters,
@@ -21,6 +22,7 @@ import {
   type LeadInboxFilters,
 } from "@/lib/leads-inbox";
 
+import { LeadBulkAssignmentBar } from "./lead-bulk-assignment-bar";
 import { LeadInboxList } from "./lead-inbox-list";
 import { LeadsFilterBar } from "./leads-filter-bar";
 
@@ -66,6 +68,8 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
   const searchParams = useSearchParams();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
+  const { permissions } = useSession();
+  const canAssign = permissions.includes("lead:assign");
 
   // 先把 URL 归一化成稳定字符串，再用它派生对象：即使 useSearchParams
   // 每次返回新实例，请求副作用也只在筛选值真正变化时重跑。
@@ -77,6 +81,8 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
 
   const [reloadToken, setReloadToken] = useState(0);
   const [state, setState] = useState<InboxState>(INITIAL_STATE);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<{
     key: string;
@@ -133,6 +139,36 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
   const leads = current?.leads ?? [];
   const loadingMore = loadingMoreKey === requestKey;
 
+  // 选中集合按当前列表派生：筛选、刷新或翻页后，已不在列表中的 id
+  // 自然不会出现在 selectedLeadIds 里，无需额外的清理副作用。
+  const selectedLeadIds = leads
+    .filter((lead) => selectedIds.has(lead.id))
+    .map((lead) => lead.id);
+
+  function toggleSelected(leadId: string) {
+    setBulkNotice(null);
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(leadId)) {
+        next.delete(leadId);
+      } else {
+        next.add(leadId);
+      }
+      return next;
+    });
+  }
+
+  function toggleAllSelected(checked: boolean) {
+    setBulkNotice(null);
+    setSelectedIds(checked ? new Set(leads.map((lead) => lead.id)) : new Set());
+  }
+
+  function handleBulkAssigned(changed: number) {
+    setSelectedIds(new Set());
+    setBulkNotice(`已更新 ${changed} 条线索`);
+    setReloadToken((token) => token + 1);
+  }
+
   async function loadMore() {
     const cursor = current?.nextCursor;
     if (!cursor || loadingMore) {
@@ -174,10 +210,12 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
 
   function applyFilters(next: LeadInboxFilters) {
     // 链接只包含筛选条件；游标属于翻页状态，切换筛选即从第一页重来。
+    setBulkNotice(null);
     router.push(leadInboxHref(next));
   }
 
   function clearFilters() {
+    setBulkNotice(null);
     router.push("/leads");
   }
 
@@ -245,7 +283,33 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
             已加载 {leads.length} 条 · 按创建时间倒序，排序与分页由服务端提供
           </p>
 
-          <LeadInboxList leads={leads} />
+          {bulkNotice ? (
+            <p className="leads-bulk-notice" role="status">
+              {bulkNotice}
+            </p>
+          ) : null}
+
+          {canAssign && selectedLeadIds.length > 0 ? (
+            <LeadBulkAssignmentBar
+              selectedLeadIds={selectedLeadIds}
+              client={client}
+              onAssigned={handleBulkAssigned}
+              onCancel={() => setSelectedIds(new Set())}
+            />
+          ) : null}
+
+          <LeadInboxList
+            leads={leads}
+            selection={
+              canAssign
+                ? {
+                    selectedIds,
+                    onToggle: toggleSelected,
+                    onToggleAll: toggleAllSelected,
+                  }
+                : undefined
+            }
+          />
 
           {moreError ? (
             <ApiErrorNotice error={moreError} onRetry={() => void loadMore()} />

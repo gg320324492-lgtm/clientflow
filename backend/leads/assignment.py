@@ -14,7 +14,7 @@ The function does not commit: the caller owns the transaction boundary.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -81,6 +81,27 @@ class LeadAssignmentResult:
     changed: bool
 
 
+async def _require_active_assignee(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    assignee_membership_id: UUID | None,
+) -> None:
+    """Reject a foreign or inactive assignee before any lead is locked."""
+    if assignee_membership_id is None:
+        return
+    assignee_status = await session.scalar(
+        select(Membership.status).where(
+            Membership.tenant_id == tenant_id,
+            Membership.id == assignee_membership_id,
+        )
+    )
+    if assignee_status is None:
+        raise AssignmentAssigneeNotFound()
+    if assignee_status is not MembershipStatus.ACTIVE:
+        raise AssignmentAssigneeInactive()
+
+
 async def assign_lead(
     session: AsyncSession,
     *,
@@ -99,17 +120,11 @@ async def assign_lead(
     locked before the comparison so two concurrent assignments cannot both
     append an event for the same transition.
     """
-    if assignee_membership_id is not None:
-        assignee_status = await session.scalar(
-            select(Membership.status).where(
-                Membership.tenant_id == tenant_id,
-                Membership.id == assignee_membership_id,
-            )
-        )
-        if assignee_status is None:
-            raise AssignmentAssigneeNotFound()
-        if assignee_status is not MembershipStatus.ACTIVE:
-            raise AssignmentAssigneeInactive()
+    await _require_active_assignee(
+        session,
+        tenant_id=tenant_id,
+        assignee_membership_id=assignee_membership_id,
+    )
 
     lead = await session.scalar(
         select(Lead)
@@ -163,4 +178,74 @@ async def assign_lead(
         lead_id=lead_id,
         assigned_membership_id=assignee_membership_id,
         changed=True,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BulkLeadAssignmentResult:
+    """Outcome of one all-or-nothing batch assignment."""
+
+    requested: int
+    changed: int
+    lead_ids: tuple[UUID, ...]
+
+
+async def bulk_assign_leads(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    lead_ids: Sequence[UUID],
+    assignee_membership_id: UUID | None,
+    actor_membership_id: UUID,
+    actor_type: LeadActivityActorType,
+) -> BulkLeadAssignmentResult:
+    """Assign (or clear) many leads as one unit (CF-167).
+
+    The batch is all-or-nothing: the assignee is validated once, every target
+    lead is locked in id order before any write, and a single missing,
+    soft-deleted or foreign lead aborts the whole batch. The caller must let
+    the exception escape without committing so the transaction rolls back.
+
+    Lead ids are deduplicated; ``requested`` counts unique ids and ``changed``
+    counts leads whose owner actually moved. Repeating the call with the same
+    assignee is idempotent and appends no further activity.
+    """
+    unique_ids = tuple(sorted(set(lead_ids)))
+    await _require_active_assignee(
+        session,
+        tenant_id=tenant_id,
+        assignee_membership_id=assignee_membership_id,
+    )
+
+    locked_ids = tuple(
+        await session.scalars(
+            select(Lead.id)
+            .where(
+                Lead.tenant_id == tenant_id,
+                Lead.id.in_(unique_ids),
+                Lead.deleted_at.is_(None),
+            )
+            .order_by(Lead.id)
+            .with_for_update()
+        )
+    )
+    if len(locked_ids) != len(unique_ids):
+        raise AssignmentLeadNotFound()
+
+    changed = 0
+    for lead_id in unique_ids:
+        result = await assign_lead(
+            session,
+            tenant_id=tenant_id,
+            lead_id=lead_id,
+            assignee_membership_id=assignee_membership_id,
+            actor_membership_id=actor_membership_id,
+            actor_type=actor_type,
+        )
+        changed += int(result.changed)
+
+    return BulkLeadAssignmentResult(
+        requested=len(unique_ids),
+        changed=changed,
+        lead_ids=unique_ids,
     )

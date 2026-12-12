@@ -24,7 +24,11 @@ from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
-from backend.leads.assignment import LeadAssignmentError, assign_lead
+from backend.leads.assignment import (
+    LeadAssignmentError,
+    assign_lead,
+    bulk_assign_leads,
+)
 from backend.leads.domain.detail import (
     ActivityEntry,
     CrmWriteSnapshot,
@@ -667,4 +671,77 @@ async def add_lead_note_endpoint(
         id=result.id,
         note=result.note,
         occurred_at=result.occurred_at,
+    )
+
+
+MAX_BULK_ASSIGNMENT_LEADS = 100
+
+
+class BulkLeadAssignmentRequest(BaseModel):
+    """Assign or clear many leads in one call (CF-167)."""
+
+    lead_ids: list[UUID]
+    assignee_membership_id: UUID | None
+
+
+class BulkLeadAssignmentResponse(BaseModel):
+    """How many unique leads the batch touched and how many changed."""
+
+    requested: int
+    changed: int
+    lead_ids: list[UUID]
+
+
+@router.post(
+    "/api/v1/leads/bulk-assignment",
+    response_model=BulkLeadAssignmentResponse,
+    summary="Assign or clear many lead owners atomically (CF-167)",
+)
+async def bulk_assign_leads_endpoint(
+    payload: BulkLeadAssignmentRequest,
+    authz: Annotated[AuthorizationService, Depends(require_lead_assign)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> BulkLeadAssignmentResponse:
+    """Assign one active member — or clear with ``null`` — across up to 100 leads.
+
+    The batch is all-or-nothing: any missing, soft-deleted or foreign lead
+    aborts every write. Duplicate ids collapse to one lead. Leads already owned
+    by the assignee are counted as unchanged and append no activity, so
+    repeating the call is idempotent.
+    """
+    lead_ids = list(dict.fromkeys(payload.lead_ids))
+    if not lead_ids:
+        raise ApiProblem(
+            status_code=422,
+            code="invalid_lead_ids",
+            detail="Select at least one lead.",
+        )
+    if len(lead_ids) > MAX_BULK_ASSIGNMENT_LEADS:
+        raise ApiProblem(
+            status_code=422,
+            code="invalid_lead_ids",
+            detail=f"Assign at most {MAX_BULK_ASSIGNMENT_LEADS} leads per call.",
+        )
+
+    try:
+        result = await bulk_assign_leads(
+            db,
+            tenant_id=authz.context.tenant_id,
+            lead_ids=lead_ids,
+            assignee_membership_id=payload.assignee_membership_id,
+            actor_membership_id=authz.context.membership_id,
+            actor_type=LeadActivityActorType.USER,
+        )
+    except LeadAssignmentError as exc:
+        await db.rollback()
+        raise ApiProblem(
+            status_code=exc.status_code,
+            code=exc.code,
+            detail=exc.detail,
+        ) from None
+    await db.commit()
+    return BulkLeadAssignmentResponse(
+        requested=result.requested,
+        changed=result.changed,
+        lead_ids=list(result.lead_ids),
     )

@@ -2,9 +2,11 @@ import {
   ApiError,
   NetworkError,
   type ApiClient,
+  type BulkLeadAssignmentResponse,
   type LeadInboxItem,
   type LeadInboxQuery,
   type LeadInboxResponse,
+  type TeamMember,
 } from "@clientflow/api-client";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,12 +15,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   search: "",
+  permissions: [] as string[],
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push, replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(mocks.search),
   usePathname: () => "/leads",
+}));
+
+vi.mock("@/components/session-provider", () => ({
+  useSession: () => ({ permissions: mocks.permissions }),
 }));
 
 import { LeadsInbox } from "../leads-inbox";
@@ -58,7 +65,21 @@ function makeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 beforeEach(() => {
   mocks.search = "";
   mocks.push.mockReset();
+  mocks.permissions = [];
 });
+
+function makeMember(overrides: Partial<TeamMember> = {}): TeamMember {
+  return {
+    membership_id: "membership-1",
+    user_id: "user-1",
+    email: "member@example.test",
+    display_name: "赵敏",
+    role: "operator",
+    status: "active",
+    created_at: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
 
 describe("线索收件箱列表", () => {
   it("按服务端顺序渲染行、维度标签与详情链接", async () => {
@@ -255,5 +276,205 @@ describe("筛选栏", () => {
     expect(params.get("lifecycle_state")).toBe("new");
     expect(params.has("cursor")).toBe(false);
     expect(params.has("tenant_id")).toBe(false);
+  });
+});
+describe("批量指派", () => {
+  const ASSIGN_PERMISSIONS = ["lead:read", "lead:assign"];
+
+  function pageWithTwoLeads(): LeadInboxResponse {
+    return makePage({
+      leads: [
+        makeLead(),
+        makeLead({
+          id: "lead-2",
+          contact: { id: "contact-2", display_name: "李雷", company: null },
+        }),
+      ],
+    });
+  }
+
+  function bulkClient(overrides: Partial<ApiClient> = {}): ApiClient {
+    return makeClient({
+      listLeads: vi.fn().mockResolvedValue(pageWithTwoLeads()),
+      listTeamMembers: vi.fn().mockResolvedValue({
+        items: [
+          makeMember(),
+          makeMember({
+            membership_id: "membership-2",
+            email: "suspended@example.test",
+            display_name: "停用成员",
+            status: "suspended",
+          }),
+        ],
+      }),
+      ...overrides,
+    });
+  }
+
+  it("没有 lead:assign 时不渲染复选框", async () => {
+    const client = bulkClient();
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "批量指派" })).not.toBeInTheDocument();
+  });
+
+  it("勾选行与全选当前页后显示批量指派栏", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    const client = bulkClient();
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择 王小明" }));
+
+    expect(await screen.findByText("已选 1 条线索")).toBeInTheDocument();
+    const selectAll = screen.getByRole("checkbox", { name: "选择当前页全部线索" });
+    expect(selectAll).not.toBeChecked();
+
+    await userEvent.click(selectAll);
+
+    expect(selectAll).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "选择 王小明" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "选择 李雷" })).toBeChecked();
+    expect(screen.getByText("已选 2 条线索")).toBeInTheDocument();
+
+    await userEvent.click(selectAll);
+    expect(selectAll).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "批量指派" })).not.toBeInTheDocument();
+  });
+
+  it("选择成员后提交 lead_ids 并显示成功提示、清空选择与刷新列表", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    const listLeads = vi.fn().mockResolvedValue(pageWithTwoLeads());
+    const assignLeads = vi.fn().mockResolvedValue({
+      requested: 2,
+      changed: 2,
+      lead_ids: ["lead-1", "lead-2"],
+    } satisfies BulkLeadAssignmentResponse);
+    const client = bulkClient({ listLeads, assignLeads });
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择当前页全部线索" }));
+
+    const memberSelect = await screen.findByRole("combobox", { name: "负责人" });
+    // 只提供 active 成员与「未指派」。
+    const optionLabels = within(memberSelect)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(optionLabels).toEqual(["未指派", "赵敏"]);
+
+    await userEvent.selectOptions(memberSelect, "membership-1");
+    await userEvent.click(screen.getByRole("button", { name: "应用" }));
+
+    await waitFor(() => {
+      expect(assignLeads).toHaveBeenCalledWith({
+        lead_ids: ["lead-1", "lead-2"],
+        assignee_membership_id: "membership-1",
+      });
+    });
+    expect(await screen.findByText("已更新 2 条线索")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "批量指派" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(listLeads).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("「未指派」提交 null 清除负责人", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    const assignLeads = vi.fn().mockResolvedValue({
+      requested: 1,
+      changed: 1,
+      lead_ids: ["lead-1"],
+    } satisfies BulkLeadAssignmentResponse);
+    const client = bulkClient({ assignLeads });
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择 王小明" }));
+    await screen.findByRole("combobox", { name: "负责人" });
+    await userEvent.click(screen.getByRole("button", { name: "应用" }));
+
+    await waitFor(() => {
+      expect(assignLeads).toHaveBeenCalledWith({
+        lead_ids: ["lead-1"],
+        assignee_membership_id: null,
+      });
+    });
+  });
+
+  it("422 问题码渲染中文提示", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    const assignLeads = vi.fn().mockRejectedValue(
+      new ApiError(
+        422,
+        {
+          status: 422,
+          code: "invalid_lead_ids",
+          detail: "Assign at most 100 leads per call.",
+        },
+        "POST /api/v1/leads/bulk-assignment",
+      ),
+    );
+    const client = bulkClient({ assignLeads });
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择 王小明" }));
+    await screen.findByRole("combobox", { name: "负责人" });
+    await userEvent.click(screen.getByRole("button", { name: "应用" }));
+
+    expect(await screen.findByText("每次最多指派 100 条线索。")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "批量指派" })).toBeInTheDocument();
+  });
+
+  it("404 问题码提示所选线索中有已删除线索", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    const assignLeads = vi.fn().mockRejectedValue(
+      new ApiError(
+        404,
+        { status: 404, code: "lead_not_found", detail: "The lead was not found." },
+        "POST /api/v1/leads/bulk-assignment",
+      ),
+    );
+    const client = bulkClient({ assignLeads });
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择 王小明" }));
+    await screen.findByRole("combobox", { name: "负责人" });
+    await userEvent.click(screen.getByRole("button", { name: "应用" }));
+
+    expect(
+      await screen.findByText("所选线索中有不存在或已删除的线索，请刷新后重试。"),
+    ).toBeInTheDocument();
+  });
+
+  it("提交中禁用按钮且不会重复提交", async () => {
+    mocks.permissions = ASSIGN_PERMISSIONS;
+    let resolveAssign!: (response: BulkLeadAssignmentResponse) => void;
+    const assignLeads = vi.fn(
+      () =>
+        new Promise<BulkLeadAssignmentResponse>((resolve) => {
+          resolveAssign = resolve;
+        }),
+    );
+    const client = bulkClient({ assignLeads });
+    render(<LeadsInbox client={client} />);
+
+    await screen.findByRole("link", { name: /王小明/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: "选择 王小明" }));
+    await screen.findByRole("combobox", { name: "负责人" });
+    await userEvent.click(screen.getByRole("button", { name: "应用" }));
+
+    const busyButton = await screen.findByRole("button", { name: "正在应用…" });
+    expect(busyButton).toBeDisabled();
+    await userEvent.click(busyButton);
+    expect(assignLeads).toHaveBeenCalledTimes(1);
+
+    resolveAssign({ requested: 1, changed: 1, lead_ids: ["lead-1"] });
+    expect(await screen.findByText("已更新 1 条线索")).toBeInTheDocument();
   });
 });

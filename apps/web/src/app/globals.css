@@ -316,19 +316,16 @@ code {
   font-size: 0.85rem;
 }
 
-.lead-list-head,
-.lead-row {
+.lead-list-head {
   display: grid;
   grid-template-columns:
+    18px
     minmax(200px, 2.2fr)
     minmax(110px, 1fr)
     minmax(110px, 0.9fr)
     minmax(110px, 0.9fr)
     minmax(130px, 0.9fr);
   gap: 12px;
-}
-
-.lead-list-head {
   padding: 0 16px 6px;
   font-size: 0.76rem;
   font-weight: 600;
@@ -345,18 +342,93 @@ code {
 }
 
 .lead-row {
+  display: flex;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  color: var(--text);
 }
 
 .lead-row:hover {
   border-color: var(--accent);
   box-shadow: var(--shadow);
+}
+
+.lead-row-link {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 2.2fr)
+    minmax(110px, 1fr)
+    minmax(110px, 0.9fr)
+    minmax(110px, 0.9fr)
+    minmax(130px, 0.9fr);
+  gap: 12px;
+  align-items: center;
+  color: var(--text);
+}
+
+.lead-row-link:hover {
   text-decoration: none;
+}
+
+.lead-select-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  flex: none;
+}
+
+.leads-bulk-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  font-size: 0.85rem;
+}
+
+.bulk-assignment-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.bulk-assignment-count {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bulk-assignment-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.bulk-assignment-field select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.bulk-assignment-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
 }
 
 .lead-cell {
@@ -673,7 +745,7 @@ code {
     display: none;
   }
 
-  .lead-row {
+  .lead-row-link {
     grid-template-columns: 1fr;
     gap: 8px;
     align-items: start;

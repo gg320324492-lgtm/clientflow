@@ -531,6 +531,21 @@ export interface LeadNoteResponse {
   occurred_at: string;
 }
 
+/** ``POST /api/v1/leads/bulk-assignment`` 的请求体（CF-167）。 */
+export interface BulkLeadAssignmentRequest {
+  /** 去重后 1–100 条线索。 */
+  lead_ids: string[];
+  /** ``null`` 表示清除负责人。 */
+  assignee_membership_id: string | null;
+}
+
+/** 批量指派结果：请求条数、实际变化条数与回显的线索 id。 */
+export interface BulkLeadAssignmentResponse {
+  requested: number;
+  changed: number;
+  lead_ids: string[];
+}
+
 /* ---------------------------------------------------------------------------
  * 工作流步骤的人工复核（CF-137）
  *

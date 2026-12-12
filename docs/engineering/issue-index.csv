@@ -111,3 +111,4 @@ CF-152,379,https://github.com/gg320324492-lgtm/clientflow/issues/379,Add webhook
 CF-153,382,https://github.com/gg320324492-lgtm/clientflow/issues/382,Show redacted step output in run detail,E07,M7,P0,completed,
 CF-154,385,https://github.com/gg320324492-lgtm/clientflow/issues/385,Add read-only webhook inbound delivery records,E07,M7,P0,completed,
 CF-155,388,https://github.com/gg320324492-lgtm/clientflow/issues/388,Project qualification processing and error runtime states,E05,M9,P0,completed,
+CF-156,391,https://github.com/gg320324492-lgtm/clientflow/issues/391,Add lead-level qualification extraction retry,E05,M9,P0,completed,

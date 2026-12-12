@@ -120,6 +120,19 @@ function forbidden(): ApiError {
   );
 }
 
+function invalidRotationOverlap(): ApiError {
+  return new ApiError(
+    409,
+    {
+      title: "Conflict",
+      status: 409,
+      detail: "overlap_seconds exceeds the configured maximum.",
+      code: "invalid_rotation_overlap",
+    },
+    "POST /api/v1/webhook-endpoints/endpoint-1/rotate-secret",
+  );
+}
+
 beforeEach(() => {
   mocks.permissions = ["integration:read"];
 });
@@ -235,17 +248,81 @@ describe("Webhook 端点区块", () => {
     });
   });
 
-  it("轮换后显示新 secret 与「仅显示一次」提示", async () => {
+  it("轮换表单按输入发送 overlap_seconds，并展示旧 secret 失效时间", async () => {
     const user = userEvent.setup();
-    render(<WebhookEndpointsSection client={makeClient()} canManage />);
+    const client = makeClient({
+      rotateWebhookEndpointSecret: vi.fn(
+        async (): Promise<RotateWebhookEndpointSecretResponse> => ({
+          endpoint: makeEndpoint({ rotated_at: "2026-12-08T02:00:00Z" }),
+          secret: FAKE_SECRET,
+          secret_shown_once: true,
+          previous_secret_expires_at: "2026-12-08T03:00:00Z",
+        }),
+      ),
+    });
+    render(<WebhookEndpointsSection client={client} canManage />);
 
-    await user.click(await screen.findByRole("button", { name: "轮换 secret" }));
+    const card = await within(region()).findByRole("article", { name: "crm-sync" });
+    await user.click(within(card).getByRole("button", { name: "轮换 secret" }));
+    const overlapInput = within(card).getByLabelText(/重叠窗口/);
+    await user.clear(overlapInput);
+    await user.type(overlapInput, "3600");
+    await user.click(within(card).getByRole("button", { name: "确认轮换" }));
+
+    await waitFor(() => {
+      expect(clientMock(client, "rotateWebhookEndpointSecret")).toHaveBeenCalledWith(
+        "endpoint-1",
+        { overlap_seconds: 3600 },
+      );
+    });
     const secretValue = await screen.findByLabelText(/secret/);
     expect(secretValue).toHaveValue(FAKE_SECRET);
     const panel = screen.getByRole("region", { name: /端点凭据/ });
     expect(
       within(panel).getByText((content) => content.includes("关闭本面板后无法再次查看")),
     ).toBeInTheDocument();
+    expect(within(panel).getByText(/旧 secret 将在 .+ 失效/)).toBeInTheDocument();
+    // 轮换成功后表单收起。
+    expect(within(card).queryByRole("button", { name: "确认轮换" })).not.toBeInTheDocument();
+  });
+
+  it("不输入重叠窗口时按 0 秒轮换，并提示旧 secret 已立即失效", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    render(<WebhookEndpointsSection client={client} canManage />);
+
+    const card = await within(region()).findByRole("article", { name: "crm-sync" });
+    await user.click(within(card).getByRole("button", { name: "轮换 secret" }));
+    expect(within(card).getByLabelText(/重叠窗口/)).toHaveValue(0);
+    await user.click(within(card).getByRole("button", { name: "确认轮换" }));
+
+    await waitFor(() => {
+      expect(clientMock(client, "rotateWebhookEndpointSecret")).toHaveBeenCalledWith(
+        "endpoint-1",
+        { overlap_seconds: 0 },
+      );
+    });
+    const panel = await screen.findByRole("region", { name: /端点凭据/ });
+    expect(within(panel).getByText(/旧 secret 已立即失效/)).toBeInTheDocument();
+  });
+
+  it("409 invalid_rotation_overlap 渲染中文错误且不显示一次性面板", async () => {
+    const user = userEvent.setup();
+    const client = makeClient({
+      rotateWebhookEndpointSecret: vi.fn(async () => {
+        throw invalidRotationOverlap();
+      }),
+    });
+    render(<WebhookEndpointsSection client={client} canManage />);
+
+    const card = await within(region()).findByRole("article", { name: "crm-sync" });
+    await user.click(within(card).getByRole("button", { name: "轮换 secret" }));
+    await user.click(within(card).getByRole("button", { name: "确认轮换" }));
+
+    expect(await within(card).findByText(/重叠窗口无效/)).toBeInTheDocument();
+    expect(within(card).getByText("轮换失败")).toBeInTheDocument();
+    // 失败时一次性面板不得出现。
+    expect(screen.queryByRole("region", { name: /端点凭据/ })).not.toBeInTheDocument();
   });
 
   it("轮换失败（403）时卡片渲染错误提示，不产生未处理拒绝", async () => {
@@ -259,6 +336,7 @@ describe("Webhook 端点区块", () => {
 
     const card = await within(region()).findByRole("article", { name: "crm-sync" });
     await user.click(within(card).getByRole("button", { name: "轮换 secret" }));
+    await user.click(within(card).getByRole("button", { name: "确认轮换" }));
 
     expect(await within(card).findByText(/没有操作权限/)).toBeInTheDocument();
     expect(within(card).getByText(/请联系管理员调整权限/)).toBeInTheDocument();

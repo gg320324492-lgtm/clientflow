@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildLeadActivityPath,
   buildLeadDetailPath,
+  buildLeadQualificationRetryPath,
   createApiClient,
 } from "./index";
 
@@ -63,6 +64,41 @@ describe("ApiClient.getLead", () => {
     expect(url).toBe("/api/v1/leads/lead-1");
     expect(init?.method).toBe("GET");
     expect(init?.credentials).toBe("include");
+  });
+});
+
+describe("buildLeadQualificationRetryPath", () => {
+  it("对线索 id 做 URL 编码并拼接重试路径", () => {
+    expect(buildLeadQualificationRetryPath("lead/1?x")).toBe(
+      "/api/v1/leads/lead%2F1%3Fx/qualification/retry",
+    );
+  });
+});
+
+describe("ApiClient.retryLeadQualification", () => {
+  it("使用 POST、同源相对路径，并在有 CSRF cookie 时带上请求头", async () => {
+    const response = {
+      status: "reactivated",
+      lead_id: "lead-1",
+      job_id: "job-1",
+    };
+    const fetchImpl = vi.fn(async () => jsonResponse(202, response)) as unknown as typeof fetch;
+    const client = createApiClient({
+      fetchImpl,
+      cookieReader: () => "cf_csrf=token-abc; other=1",
+    });
+
+    const result = await client.retryLeadQualification("lead-1");
+
+    expect(result.status).toBe("reactivated");
+    const [url, init] = vi.mocked(fetchImpl).mock.calls[0]!;
+    expect(url).toBe("/api/v1/leads/lead-1/qualification/retry");
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("include");
+    const headers = init?.headers as Headers;
+    expect(headers.get("X-CSRF-Token")).toBe("token-abc");
+    expect(headers.get("Accept")).toBe("application/json");
+    expect(init?.body).toBeUndefined();
   });
 });
 

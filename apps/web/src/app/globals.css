@@ -3127,3 +3127,25 @@ code {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* 线索资格抽取重试（CF-156） */
+.lead-qualification-retry {
+  margin-top: 16px;
+}
+
+.lead-retry-notice {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+}
+
+.lead-retry-notice-success {
+  color: var(--success);
+}
+
+.lead-retry-notice-conflict {
+  color: var(--danger);
+}
+
+.lead-retry-button {
+  margin-top: 4px;
+}

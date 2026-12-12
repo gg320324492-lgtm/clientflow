@@ -499,6 +499,13 @@ export interface RetryPreviewRequest {
   step_run_id?: string;
 }
 
+/** ``POST /api/v1/leads/{lead_id}/qualification/retry`` 的响应（CF-156）。 */
+export interface RetryLeadQualificationResponse {
+  status: string;
+  lead_id: string;
+  job_id: string;
+}
+
 /* ---------------------------------------------------------------------------
  * 工作流步骤的人工复核（CF-137）
  *

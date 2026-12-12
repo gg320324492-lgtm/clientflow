@@ -47,6 +47,7 @@ from backend.leads.contacts.models import Contact, ContactIdentifier, ContactIde
 from backend.leads.domain.models import Lead
 from backend.leads.qualification.factory import build_ai_gateway
 from backend.leads.qualification.models import LeadExtractionResult
+from backend.leads.qualification.recovery import retry_failed_extraction_jobs
 from backend.workflows.runtime.dispatcher import DurableDispatcher, DurableJobQueue, OutboxWorkQueue
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
@@ -365,3 +366,47 @@ async def test_unreachable_database_exits_two_without_a_report(
     assert code == 2
     assert captured.out == ""
     assert "extract-retry failed" in captured.err
+
+
+async def test_cross_tenant_lead_classifies_as_missing(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    tenants: TenantDataFactory,
+) -> None:
+    """A tenant A job whose lead id belongs to tenant B must not be reactivated.
+
+    Regression guard for the tenant condition in ``_classify``: without
+    ``Lead.tenant_id == job.tenant_id`` the lookup reads tenant B's live lead
+    through tenant A's job and reactivates a job that has no lead of its own
+    tenant behind it.
+    """
+    tenant_a = await tenants.create_tenant()
+    tenant_b = await tenants.create_tenant()
+    # _seed_failed_job 在租户 B 下创建 lead 与它自己的失败作业；取其 lead id。
+    job_b = await _seed_failed_job(auth_session_factory, tenant_b.id, uuid4())
+    # 租户 A 的失败作业，指向租户 B 的 lead id。
+    job = DurableJob(
+        tenant_id=tenant_a.id,
+        job_type=str(DurableJobType.LEAD_QUALIFICATION_EXTRACT),
+        aggregate_type="lead",
+        aggregate_id=job_b.aggregate_id,
+        payload_ref=f"lead:{job_b.aggregate_id}",
+        status=DurableJobStatus.FAILED,
+        attempts=5,
+        last_error_code="ai_provider_not_configured",
+    )
+    async with auth_session_factory() as session:
+        session.add(job)
+        await session.commit()
+
+    report = await retry_failed_extraction_jobs(
+        auth_session_factory,
+        apply=True,
+        tenant_id=tenant_a.id,
+        limit=200,
+    )
+
+    assert report.scanned == 1
+    assert report.reactivated == 0
+    assert report.entries[0].outcome == "lead_missing"
+    refreshed = await _job(auth_session_factory, job.id)
+    assert refreshed.status == DurableJobStatus.FAILED

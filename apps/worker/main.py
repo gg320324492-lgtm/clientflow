@@ -10,6 +10,8 @@ Usage::
     python -m apps.worker.main purge --apply
     python -m apps.worker.main stuck-runs
     python -m apps.worker.main stuck-runs --tenant-id <uuid> --limit 500
+    python -m apps.worker.main extract-retry --dry-run
+    python -m apps.worker.main extract-retry --apply --tenant-id <uuid>
 
 ``run-once`` is the default and exits after one tick, which keeps CI and local
 verification offline. ``--forever`` is an explicit opt-in and is intended for a
@@ -22,6 +24,12 @@ has passed. Both are deliberately separate CLI commands rather than
 and maintenance must not be mixed into it. The scheduler process invokes the
 same commands through :mod:`apps.scheduler.maintenance` on their configured
 cadence (OD-05e); these subcommands remain for dry runs and manual recovery.
+
+``extract-retry`` (CF-151) re-enqueues permanently failed
+``lead.qualification.extract`` jobs so the worker can extract leads that
+arrived before ``AI_PROVIDER`` was configured. It is a maintenance command for
+the same reason: it only rewrites ``durable_job`` rows, and the recovery
+itself is performed by the normal worker tick.
 """
 
 from __future__ import annotations
@@ -37,6 +45,7 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.api.settings import Settings
+from apps.worker.extract_retry import build_extract_retry_parser, extract_retry_main
 from apps.worker.purge import build_purge_parser, purge_main
 from apps.worker.soft_delete import build_soft_delete_parser, soft_delete_main
 from apps.worker.stuck_runs import build_stuck_runs_parser, stuck_runs_main
@@ -108,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(purge_main(build_purge_parser().parse_args(arguments[1:])))
     if arguments and arguments[0] == "stuck-runs":
         return asyncio.run(stuck_runs_main(build_stuck_runs_parser().parse_args(arguments[1:])))
+    if arguments and arguments[0] == "extract-retry":
+        return asyncio.run(
+            extract_retry_main(build_extract_retry_parser().parse_args(arguments[1:]))
+        )
     parser = argparse.ArgumentParser(prog="clientflow-worker")
     parser.add_argument("command", nargs="?", choices=["run-once"], default="run-once")
     parser.add_argument("--worker-id", default=None)

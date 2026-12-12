@@ -4,12 +4,13 @@ Synthetic data only. Requires PostgreSQL; skips otherwise. The tenant always
 comes from the session; the path only carries a membership id.
 """
 
+import asyncio
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.api.main import create_app
@@ -363,6 +364,54 @@ async def test_last_active_owner_cannot_be_suspended(
 
     _assert_problem(response, status_code=409, code="last_owner")
     assert await _membership_status(auth_session_factory, owner) is MembershipStatus.ACTIVE
+
+
+async def test_concurrent_suspends_keep_at_least_one_active_owner(
+    team_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Two concurrent suspensions of the last two owners must serialize.
+
+    Without the tenant-wide row lock both requests can read an active-owner
+    count of 2 and both succeed, leaving the workspace without any owner.
+    """
+    async with _client(team_app) as client_one, _client(team_app) as client_two:
+        csrf_one = await _complete_login(client_one)
+        csrf_two = await _complete_login(client_two)
+        tenant_id, _ = await _seed_workspace(auth_session_factory, role=MembershipRole.ADMIN)
+        owner_one = await _add_member(
+            auth_session_factory,
+            tenant_id,
+            email="owner.one@example.test",
+            role=MembershipRole.OWNER,
+        )
+        owner_two = await _add_member(
+            auth_session_factory,
+            tenant_id,
+            email="owner.two@example.test",
+            role=MembershipRole.OWNER,
+        )
+
+        first, second = await asyncio.gather(
+            _patch(client_one, csrf_one, owner_one, {"status": "suspended"}),
+            _patch(client_two, csrf_two, owner_two, {"status": "suspended"}),
+        )
+
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    conflict = first if first.status_code == 409 else second
+    _assert_problem(conflict, status_code=409, code="last_owner")
+
+    async with auth_session_factory() as db:
+        remaining = await db.scalar(
+            select(func.count())
+            .select_from(Membership)
+            .where(
+                Membership.tenant_id == tenant_id,
+                Membership.role == MembershipRole.OWNER,
+                Membership.status == MembershipStatus.ACTIVE,
+            )
+        )
+    assert remaining == 1
 
 
 async def test_owner_can_be_suspended_when_another_owner_remains(

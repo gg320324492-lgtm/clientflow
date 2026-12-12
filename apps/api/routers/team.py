@@ -129,22 +129,29 @@ async def update_team_member(
             detail="Only active or suspended status can be set here.",
         )
 
-    result = await db.execute(
-        select(Membership, User)
-        .join(User, User.id == Membership.user_id)
-        .where(
-            Membership.id == membership_id,
-            Membership.tenant_id == authz.context.tenant_id,
-        )
+    # Serialize team mutations within the tenant: the write below reads the
+    # active-owner count, so without a lock two concurrent suspensions of the
+    # last two owners could both observe a count of 2 and both succeed.
+    # Locking every membership row in a stable id order makes concurrent
+    # team PATCHes queue behind each other and avoids lock-order deadlocks.
+    locked = await db.execute(
+        select(Membership)
+        .where(Membership.tenant_id == authz.context.tenant_id)
+        .order_by(Membership.id)
+        .with_for_update()
     )
-    row = result.one_or_none()
-    if row is None:
+    membership = next(
+        (row for row in locked.scalars() if row.id == membership_id),
+        None,
+    )
+    if membership is None:
         raise ApiProblem(
             status_code=404,
             code="membership_not_found",
             detail="The membership does not exist in this workspace.",
         )
-    membership, user = row
+    user = await db.get(User, membership.user_id)
+    assert user is not None
 
     if membership.user_id == authz.context.user_id:
         raise ApiProblem(

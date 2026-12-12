@@ -13,8 +13,11 @@
 import type {
   ActivityFeedPage,
   ActivityFeedQuery,
+  BindWebhookEndpointWorkflowRequest,
   CreateEmailConnectionRequest,
   CreateHighLevelConnectionRequest,
+  CreateWebhookEndpointRequest,
+  CreateWebhookEndpointResponse,
   CrmExternalRecordQuery,
   CrmMappingItem,
   CrmMappingListResponse,
@@ -48,9 +51,12 @@ import type {
   ReviewQueueQuery,
   ReviewQueueResponse,
   ReviewResolutionRecord,
+  RevokeWebhookEndpointResponse,
   RevokeHighLevelConnectionResponse,
   RotateEmailConnectionRequest,
   RotateHighLevelConnectionRequest,
+  RotateWebhookEndpointSecretRequest,
+  RotateWebhookEndpointSecretResponse,
   RunActivityDetail,
   StepContactCandidates,
   StepReviewDecisionRequest,
@@ -63,6 +69,9 @@ import type {
   UpdateDraftRequest,
   ValidateGraphRequest,
   ValidateGraphResponse,
+  WebhookEndpoint,
+  WebhookEndpointListResponse,
+  WebhookEndpointTestResponse,
   WorkflowDefinitionDetail,
   WorkflowDefinitionSummary,
   WorkflowListQuery,
@@ -225,6 +234,26 @@ export interface ApiClient {
   ): Promise<EmailSender>;
   /** 请注入的验证器验证发件人身份；默认验证器拒绝通过。 */
   verifyEmailSender(senderId: string): Promise<EmailSenderVerifyResponse>;
+  /** Webhook 端点列表；读模型不含任何凭据材料（CF-152）。 */
+  listWebhookEndpoints(): Promise<WebhookEndpointListResponse>;
+  /** 创建端点；明文 secret 只在这一次响应里出现。 */
+  createWebhookEndpoint(
+    request: CreateWebhookEndpointRequest,
+  ): Promise<CreateWebhookEndpointResponse>;
+  /** 绑定（或以 ``null`` 解绑）事件进入的工作流。 */
+  bindWebhookEndpointWorkflow(
+    endpointId: string,
+    request: BindWebhookEndpointWorkflowRequest,
+  ): Promise<WebhookEndpoint>;
+  /** 轮换端点 secret；新 secret 只在这一次响应里出现。 */
+  rotateWebhookEndpointSecret(
+    endpointId: string,
+    request?: RotateWebhookEndpointSecretRequest,
+  ): Promise<RotateWebhookEndpointSecretResponse>;
+  /** 撤销端点；重复撤销幂等，返回 ``already_revoked``。 */
+  revokeWebhookEndpoint(endpointId: string): Promise<RevokeWebhookEndpointResponse>;
+  /** 运行合成自测证据采集；出站投递被抑制，不触达真实供应商。 */
+  testWebhookEndpoint(endpointId: string): Promise<WebhookEndpointTestResponse>;
   /** 某个内部联系人的 CRM 外部记录映射（只读）。 */
   listContactCrmMappings(
     contactId: string,
@@ -655,6 +684,44 @@ export function buildFieldMappingVersionPath(version: string): string {
   return `${CRM_PREFIX}/field-mappings/${encodeURIComponent(version)}`;
 }
 
+/*
+ * Webhook 端点生命周期路径（CF-152）。
+ *
+ * 与后端路由逐字一致（apps/api/routers/webhook_endpoints.py）；路径参数一律
+ * 做百分号编码。端点读模型不含凭据本体，secret 只在创建/轮换响应里出现一次。
+ */
+const WEBHOOK_ENDPOINTS_PREFIX = "/api/v1/webhook-endpoints";
+
+/** ``GET``/``POST /api/v1/webhook-endpoints`` 的路径。 */
+export function buildWebhookEndpointsPath(): string {
+  return WEBHOOK_ENDPOINTS_PREFIX;
+}
+
+/** ``GET /api/v1/webhook-endpoints/{endpoint_id}`` 的路径。 */
+export function buildWebhookEndpointPath(endpointId: string): string {
+  return `${WEBHOOK_ENDPOINTS_PREFIX}/${encodeURIComponent(endpointId)}`;
+}
+
+/** ``PATCH /api/v1/webhook-endpoints/{endpoint_id}/workflow-binding`` 的路径。 */
+export function buildWebhookEndpointWorkflowBindingPath(endpointId: string): string {
+  return `${buildWebhookEndpointPath(endpointId)}/workflow-binding`;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{endpoint_id}/rotate-secret`` 的路径。 */
+export function buildWebhookEndpointRotateSecretPath(endpointId: string): string {
+  return `${buildWebhookEndpointPath(endpointId)}/rotate-secret`;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{endpoint_id}/revoke`` 的路径。 */
+export function buildWebhookEndpointRevokePath(endpointId: string): string {
+  return `${buildWebhookEndpointPath(endpointId)}/revoke`;
+}
+
+/** ``POST /api/v1/webhook-endpoints/{endpoint_id}/test`` 的路径。 */
+export function buildWebhookEndpointTestPath(endpointId: string): string {
+  return `${buildWebhookEndpointPath(endpointId)}/test`;
+}
+
 /** 从 ``document.cookie`` 风格的字符串中读取一个 cookie。 */
 export function readCookie(cookieHeader: string, name: string): string | null {
   if (!cookieHeader) {
@@ -848,6 +915,32 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     verifyEmailSender: (senderId) =>
       request<EmailSenderVerifyResponse>(buildEmailSenderVerifyPath(senderId), {
+        method: "POST",
+      }),
+    listWebhookEndpoints: () =>
+      request<WebhookEndpointListResponse>(buildWebhookEndpointsPath()),
+    createWebhookEndpoint: (body) =>
+      request<CreateWebhookEndpointResponse>(buildWebhookEndpointsPath(), {
+        method: "POST",
+        body,
+      }),
+    bindWebhookEndpointWorkflow: (endpointId, body) =>
+      request<WebhookEndpoint>(buildWebhookEndpointWorkflowBindingPath(endpointId), {
+        method: "PATCH",
+        body,
+      }),
+    rotateWebhookEndpointSecret: (endpointId, body) =>
+      request<RotateWebhookEndpointSecretResponse>(
+        buildWebhookEndpointRotateSecretPath(endpointId),
+        { method: "POST", body },
+      ),
+    revokeWebhookEndpoint: (endpointId) =>
+      request<RevokeWebhookEndpointResponse>(
+        buildWebhookEndpointRevokePath(endpointId),
+        { method: "POST" },
+      ),
+    testWebhookEndpoint: (endpointId) =>
+      request<WebhookEndpointTestResponse>(buildWebhookEndpointTestPath(endpointId), {
         method: "POST",
       }),
     listContactCrmMappings: (contactId, query = {}) =>

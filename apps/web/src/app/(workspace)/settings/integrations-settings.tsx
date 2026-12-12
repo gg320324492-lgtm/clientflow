@@ -9,6 +9,7 @@ import { useSession } from "@/components/session-provider";
 import { CrmConnectionsSection } from "./crm-connections-section";
 import { EmailConnectionsSection } from "./email-connections-section";
 import { FieldMappingsSection } from "./field-mappings-section";
+import { WebhookEndpointsSection } from "./webhook-endpoints-section";
 
 export interface IntegrationsSettingsProps {
   /** 测试注入假客户端；生产默认使用同源代理客户端。 */
@@ -38,6 +39,7 @@ export function IntegrationsSettings({ client: injectedClient }: IntegrationsSet
       )}
       <CrmConnectionsSection client={client} canManage={canManage} />
       <EmailConnectionsSection client={client} canManage={canManage} />
+      <WebhookEndpointsSection client={client} canManage={canManage} />
       <FieldMappingsSection client={client} />
     </div>
   );

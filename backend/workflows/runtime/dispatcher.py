@@ -206,9 +206,13 @@ class OutboxWorkQueue:
         work: ClaimedWork,
         *,
         error_code: str,
-        available_at: datetime,
+        available_at: Timestamp,
     ) -> None:
-        """Release an owned row back to pending for a later attempt."""
+        """Release an owned row back to pending for a later attempt.
+
+        ``available_at`` may be a ``func.now() + interval`` expression so the
+        backoff and the later due comparison share the database clock.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 update(OutboxEvent)
@@ -501,9 +505,13 @@ class DurableJobQueue:
         work: ClaimedWork,
         *,
         error_code: str,
-        available_at: datetime,
+        available_at: Timestamp,
     ) -> None:
-        """Release an owned job back to pending for a later attempt."""
+        """Release an owned job back to pending for a later attempt.
+
+        ``available_at`` may be a ``func.now() + interval`` expression so the
+        backoff and the later due comparison share the database clock.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 update(DurableJob)
@@ -630,6 +638,8 @@ class DurableDispatcher:
     ) -> None:
         self.outbox = outbox
         self.jobs = jobs
+        # Retained for API compatibility; the retryable backoff now also
+        # measures ``available_at`` on the database clock (CF-172).
         self._clock = clock
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
@@ -674,8 +684,11 @@ class DurableDispatcher:
         if permanent or work.attempts >= self.max_attempts:
             await queue.fail(work, error_code=error_code)
             return
+        # The backoff is measured on the database clock (CF-172, was the
+        # process clock): the due comparison at claim time also reads the
+        # database, so the two clocks must agree for the row to wake on time.
         delay = timedelta(seconds=self.retry_backoff_seconds * max(1, work.attempts))
-        await queue.retry(work, error_code=error_code, available_at=self._clock() + delay)
+        await queue.retry(work, error_code=error_code, available_at=func.now() + delay)
 
     async def reclaim_expired(self) -> int:
         """Sweep both sources; safe to run while workers are active."""

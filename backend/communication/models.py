@@ -520,6 +520,10 @@ class CommunicationSuppression(Base):
     # 指向外部系统（供应商 webhook、导入批次、人工工单）的不透明引用。
     evidence_ref: Mapped[str] = mapped_column(String(200), nullable=False)
     policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: OD-29: set when a data subject erasure replaced ``recipient_identifier``
+    #: with its salted hash. The row is retained under Art. 17(3)(b) so the
+    #: recipient stays suppressed; no plaintext address remains.
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

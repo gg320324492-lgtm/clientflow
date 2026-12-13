@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 import backend.agent.actions.models  # noqa: F401  (registers action proposal audit)
 import backend.communication.models  # noqa: F401  (registers communication tables)
 import backend.communication.outbound.models  # noqa: F401  (registers outbound pause)
+import backend.dsr.models  # noqa: F401  (registers DSR request and audit tables)
 import backend.identity.auth.models  # noqa: F401  (registers auth_session)
 import backend.identity.models  # noqa: F401  (registers models on Base.metadata)
 import backend.integrations.contacts.models  # noqa: F401  (registers crm_contact_record)

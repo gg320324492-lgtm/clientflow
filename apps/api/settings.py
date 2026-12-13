@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     environment: Literal["local", "test", "ci", "staging", "production"] = "local"
     database_url: str = DEFAULT_DATABASE_URL
 
+    # --- Data subject erasure (OD-29) --------------------------------------
+    #: HMAC key for the suppression identifier left behind by a DSR erasure.
+    #: Missing or shorter than 16 characters fails the erasure closed; there
+    #: is deliberately no plaintext fallback.
+    dsr_suppression_salt: SecretStr | None = None
+
     # --- Authentication provider -------------------------------------------
     auth_provider: Literal["workos", "mock"] = "mock"
     auth_success_redirect_url: str = "/auth/me"

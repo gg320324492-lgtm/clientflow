@@ -1,8 +1,8 @@
-"""Workspace settings read/update (CF-163, S10a).
+"""Workspace settings read/update (CF-163, CF-168, S10a).
 
-Only ``name`` and ``timezone`` are editable here. ``slug`` is part of the
-workspace identity, ``status`` belongs to the lifecycle, and ``locale`` /
-business hours need a product decision; all four stay read-only in this card.
+``name``, ``timezone`` and ``business_hours`` are editable here. ``slug`` is
+part of the workspace identity and ``status``/``locale`` belong to the
+lifecycle/product surface; those three stay read-only in this card.
 """
 
 from __future__ import annotations
@@ -30,6 +30,17 @@ require_workspace_manage = require_permission(Permission.WORKSPACE_MANAGE)
 
 _TIMEZONE_PATTERN = re.compile(r"^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*)$")
 
+_BUSINESS_HOUR_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_BUSINESS_HOURS_DAY_KEYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+
 
 class WorkspaceSettings(BaseModel):
     """The active workspace's read model."""
@@ -41,15 +52,17 @@ class WorkspaceSettings(BaseModel):
     locale: str
     status: str
     created_at: datetime
+    business_hours: dict[str, object] | None = None
 
 
 class UpdateWorkspaceRequest(BaseModel):
-    """Only the two self-service fields; anything else is a 422."""
+    """Only the self-service fields; anything else is a 422."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    business_hours: dict[str, object] | None = None
 
     @field_validator("name", "timezone", mode="before")
     @classmethod
@@ -67,11 +80,51 @@ class UpdateWorkspaceRequest(BaseModel):
             raise ValueError("timezone must be 'UTC' or an IANA Area/City name.")
         return value
 
+    @field_validator("business_hours")
+    @classmethod
+    def _validate_business_hours(
+        cls,
+        value: dict[str, object] | None,
+    ) -> dict[str, object] | None:
+        if value is None:
+            return None
+        return _validate_business_hours_payload(value)
+
     @model_validator(mode="after")
     def _at_least_one(self) -> UpdateWorkspaceRequest:
-        if self.name is None and self.timezone is None:
-            raise ValueError("At least one of name or timezone is required.")
+        provided = self.model_fields_set
+        if not provided & {"name", "timezone", "business_hours"}:
+            raise ValueError("At least one of name, timezone or business_hours is required.")
         return self
+
+
+def _validate_business_hours_payload(
+    value: dict[str, object],
+) -> dict[str, object]:
+    """Seven day keys exactly; each null (closed) or open<close HH:MM pair."""
+    if set(value.keys()) != set(_BUSINESS_HOURS_DAY_KEYS):
+        raise ValueError(
+            "business_hours must have exactly the seven keys: "
+            "monday, tuesday, wednesday, thursday, friday, saturday, sunday."
+        )
+    validated: dict[str, object] = {}
+    for day in _BUSINESS_HOURS_DAY_KEYS:
+        entry = value[day]
+        if entry is None:
+            validated[day] = None
+            continue
+        if not isinstance(entry, dict) or set(entry.keys()) != {"open", "close"}:
+            raise ValueError(f"{day} must be null or an object with open and close.")
+        opening = entry["open"]
+        closing = entry["close"]
+        if not isinstance(opening, str) or not isinstance(closing, str):
+            raise ValueError(f"{day} open/close must be HH:MM strings.")
+        if not _BUSINESS_HOUR_PATTERN.match(opening) or not _BUSINESS_HOUR_PATTERN.match(closing):
+            raise ValueError(f"{day} open/close must be 24-hour HH:MM values.")
+        if opening >= closing:
+            raise ValueError(f"{day} open must be earlier than close.")
+        validated[day] = {"open": opening, "close": closing}
+    return validated
 
 
 def _to_settings(tenant: Tenant) -> WorkspaceSettings:
@@ -83,13 +136,14 @@ def _to_settings(tenant: Tenant) -> WorkspaceSettings:
         locale=tenant.locale,
         status=tenant.status.value,
         created_at=tenant.created_at,
+        business_hours=tenant.business_hours,
     )
 
 
 @router.get(
     "/api/v1/settings/workspace",
     response_model=WorkspaceSettings,
-    summary="Read the active workspace settings (CF-163)",
+    summary="Read the active workspace settings (CF-163, CF-168)",
 )
 async def read_workspace_settings(
     authz: Annotated[AuthorizationService, Depends(require_workspace_read)],
@@ -109,17 +163,18 @@ async def read_workspace_settings(
 @router.patch(
     "/api/v1/settings/workspace",
     response_model=WorkspaceSettings,
-    summary="Update the active workspace name or timezone (CF-163)",
+    summary="Update the active workspace settings (CF-163, CF-168)",
 )
 async def update_workspace_settings(
     payload: UpdateWorkspaceRequest,
     authz: Annotated[AuthorizationService, Depends(require_workspace_manage)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> WorkspaceSettings:
-    """Update the two self-service fields behind a row lock.
+    """Update the self-service fields behind a row lock.
 
     ``extra="forbid"`` means a caller trying to change ``slug``, ``status`` or
     ``locale`` gets a validation error instead of a silent partial update.
+    A ``null`` ``business_hours`` clears the setting (CF-168).
     """
     tenant = await db.scalar(
         select(Tenant).where(Tenant.id == authz.context.tenant_id).with_for_update()
@@ -134,5 +189,8 @@ async def update_workspace_settings(
         tenant.name = payload.name
     if payload.timezone is not None:
         tenant.timezone = payload.timezone
+    if "business_hours" in payload.model_fields_set:
+        # 显式 null 表示清除；其他情况只在提供了值时写入。
+        tenant.business_hours = payload.business_hours
     await db.commit()
     return _to_settings(tenant)

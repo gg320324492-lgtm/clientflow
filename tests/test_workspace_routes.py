@@ -235,3 +235,165 @@ async def test_rejects_invalid_name_and_timezone(
     assert long_name.status_code == 422
     assert bad_zone.status_code == 422
     assert empty_zone.status_code == 422
+
+
+_FULL_WEEK: dict[str, object] = {
+    "monday": {"open": "09:00", "close": "18:00"},
+    "tuesday": {"open": "09:00", "close": "18:00"},
+    "wednesday": {"open": "09:00", "close": "18:00"},
+    "thursday": {"open": "09:00", "close": "18:00"},
+    "friday": {"open": "09:00", "close": "18:00"},
+    "saturday": None,
+    "sunday": None,
+}
+
+
+def _week_with(**overrides: object) -> dict[str, object]:
+    week = dict(_FULL_WEEK)
+    week.update(overrides)
+    return week
+
+
+async def test_reads_business_hours_null_when_unconfigured(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with _client(workspace_app) as client:
+        await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        response = await client.get("/api/v1/settings/workspace")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["business_hours"] is None
+
+
+async def test_owner_saves_and_rereads_business_hours(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        saved = await _patch(client, csrf, {"business_hours": _FULL_WEEK})
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["business_hours"] == _FULL_WEEK
+
+
+async def test_business_hours_cannot_be_changed_by_viewer(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory, role=MembershipRole.VIEWER)
+        response = await _patch(client, csrf, {"business_hours": _FULL_WEEK})
+
+    _assert_problem(response, status_code=403, code="permission_denied")
+
+
+async def test_business_hours_all_closed_is_kept_as_object(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    all_closed = {day: None for day in _FULL_WEEK}
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        saved = await _patch(client, csrf, {"business_hours": all_closed})
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["business_hours"] == all_closed
+
+
+async def test_clearing_business_hours_with_null(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        first = await _patch(client, csrf, {"business_hours": _FULL_WEEK})
+        second = await _patch(client, csrf, {"business_hours": None})
+        third = await _patch(client, csrf, {"name": "Renamed Only"})
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert second.json()["business_hours"] is None
+    assert third.status_code == 200, third.text
+    # 不带 business_hours 的更新不清除已保存的值。
+    assert third.json()["business_hours"] is None
+
+
+async def test_business_hours_partial_patch_keeps_existing_value(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        first = await _patch(client, csrf, {"business_hours": _FULL_WEEK})
+        second = await _patch(client, csrf, {"name": "Still Open"})
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert second.json()["business_hours"] == _FULL_WEEK
+
+
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [
+        ({"business_hours": {"monday": _FULL_WEEK["monday"]}}, "missing days"),
+        ({**_FULL_WEEK, "holiday": None}, "extra day"),
+        ({"business_hours": _week_with(monday={"open": "09:00"})}, "missing close"),
+        ({"business_hours": _week_with(monday={"open": "9:00", "close": "18:00"})}, "bad format"),
+        (
+            {"business_hours": _week_with(monday={"open": "24:00", "close": "25:00"})},
+            "out of range",
+        ),
+        (
+            {"business_hours": _week_with(monday={"open": "18:00", "close": "09:00"})},
+            "crosses midnight",
+        ),
+        (
+            {"business_hours": _week_with(monday={"open": "18:00", "close": "18:00"})},
+            "open equals close",
+        ),
+        ({"business_hours": _week_with(monday="09:00-18:00")}, "day not an object"),
+        ({}, "empty body"),
+    ],
+)
+async def test_rejects_invalid_business_hours(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+    payload: dict[str, object],
+    reason: str,  # noqa: ARG001 - 只用于可读的失败消息
+) -> None:
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        response = await _patch(client, csrf, payload)
+
+    assert response.status_code == 422, f"{reason}: {response.text}"
+
+
+async def test_business_hours_update_does_not_touch_another_tenant(
+    workspace_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    other_tenant_id: UUID | None = None
+    async with _client(workspace_app) as client:
+        csrf = await _complete_login(client)
+        await _seed_workspace(auth_session_factory)
+        async with auth_session_factory() as db:
+            other = Tenant(name="Other Workspace", slug=f"ws-{uuid4().hex[:12]}")
+            db.add(other)
+            await db.commit()
+            other_tenant_id = other.id
+        response = await _patch(client, csrf, {"business_hours": _FULL_WEEK})
+
+    assert response.status_code == 200, response.text
+    async with auth_session_factory() as db:
+        refreshed = await db.scalar(select(Tenant).where(Tenant.id == other_tenant_id))
+        assert refreshed is not None
+        assert refreshed.business_hours is None

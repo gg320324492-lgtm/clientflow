@@ -1337,6 +1337,15 @@ export interface QualificationSettingsResponse {
  * 工作区设置（CF-163）
  * ------------------------------------------------------------------------- */
 
+/** 一天的营业时间；``null`` 表示当天休息。 */
+export interface BusinessHoursDay {
+  open: string;
+  close: string;
+}
+
+/** 七个键必须齐全（monday…sunday）；整个字段可为 ``null`` 表示未配置。 */
+export type BusinessHours = Record<string, BusinessHoursDay | null>;
+
 /** ``GET/PATCH /api/v1/settings/workspace`` 的读模型。 */
 export interface WorkspaceSettings {
   id: string;
@@ -1346,11 +1355,14 @@ export interface WorkspaceSettings {
   locale: string;
   status: "active" | "suspended";
   created_at: string;
+  business_hours: BusinessHours | null;
 }
 
-/** 只允许修改 name 与 timezone；额外字段由服务端 422 拒绝。 */
+/** 只允许修改 name/timezone/business_hours；额外字段由服务端 422 拒绝。 */
 export interface UpdateWorkspaceRequest {
   name?: string;
   timezone?: string;
+  /** 显式 ``null`` 清除营业时间；不传则保持不变。 */
+  business_hours?: BusinessHours | null;
 }
 

@@ -18,6 +18,16 @@ function recordedCall(fetchImpl: typeof fetch, index = 0): [string, RequestInit]
   return [String(url), init ?? {}];
 }
 
+const BUSINESS_HOURS = {
+  monday: { open: "09:00", close: "18:00" },
+  tuesday: { open: "09:00", close: "18:00" },
+  wednesday: { open: "09:00", close: "18:00" },
+  thursday: { open: "09:00", close: "18:00" },
+  friday: { open: "09:00", close: "18:00" },
+  saturday: null,
+  sunday: null,
+};
+
 function makeWorkspace() {
   return {
     id: "tenant-1",
@@ -27,6 +37,7 @@ function makeWorkspace() {
     locale: "en",
     status: "active",
     created_at: "2026-12-01T00:00:00Z",
+    business_hours: null,
   };
 }
 
@@ -97,5 +108,50 @@ describe("工作区设置方法", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(422);
+  });
+});
+
+describe("营业时间（CF-168）", () => {
+  it("GET 解析 business_hours 读模型", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, { ...makeWorkspace(), business_hours: BUSINESS_HOURS }),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, cookieReader: () => "cf_csrf=token" });
+
+    const response = await client.getWorkspaceSettings();
+
+    expect(response.business_hours).toEqual(BUSINESS_HOURS);
+    expect(response.business_hours?.saturday).toBeNull();
+  });
+
+  it("PATCH 保存七天营业时间并携带 CSRF", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, { ...makeWorkspace(), business_hours: BUSINESS_HOURS }),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, cookieReader: () => "cf_csrf=token" });
+
+    const response = await client.updateWorkspaceSettings({
+      business_hours: BUSINESS_HOURS,
+    });
+
+    const [url, init] = recordedCall(fetchImpl);
+    expect(init.method).toBe("PATCH");
+    expect(new Headers(init.headers).get("X-CSRF-Token")).toBe("token");
+    expect(JSON.parse(String(init.body))).toEqual({ business_hours: BUSINESS_HOURS });
+    expect(response.business_hours?.monday).toEqual({ open: "09:00", close: "18:00" });
+  });
+
+  it("显式 null 清除营业时间", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, makeWorkspace()),
+    ) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, cookieReader: () => "cf_csrf=token" });
+
+    const response = await client.updateWorkspaceSettings({ business_hours: null });
+
+    expect(JSON.parse(String(recordedCall(fetchImpl)[1].body))).toEqual({
+      business_hours: null,
+    });
+    expect(response.business_hours).toBeNull();
   });
 });

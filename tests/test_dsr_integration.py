@@ -78,7 +78,10 @@ from tests.conftest import CSRF_TOKEN, csrf_client, install_csrf_session
 
 TEST_DATABASE_URL = os.environ.get(
     "DSR_TEST_DATABASE_URL",
-    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test2",
+    os.environ.get(
+        "DATABASE_URL",
+        "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test2",
+    ),
 )
 SCHEMA = "dsr_integration"
 TENANT_ID = UUID("11111111-2222-4333-8444-555555555555")

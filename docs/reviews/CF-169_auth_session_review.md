@@ -76,7 +76,7 @@ user = await self._db.scalar(select(User).where(func.lower(User.email) == email)
 if user is not None:
     if user.auth_subject is not None:
         raise IdentityConflictError(...)
-    user.auth_subject = subject   # 直接绑定
+    user.auth_subject = subject  # 直接绑定
 ```
 
 **影响**

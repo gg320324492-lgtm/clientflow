@@ -36,6 +36,8 @@ from backend.communication.delivery.dto import (
     WorkflowGateContext,
 )
 from backend.communication.delivery.errors import (
+    SendBypassError,
+    SendEntryError,
     SendGateConfigurationError,
     SendGateLockError,
 )
@@ -44,20 +46,36 @@ from backend.communication.delivery.gate import (
     SendGate,
     evaluate_send_gate,
 )
+from backend.communication.delivery.send import (
+    GateEvaluator,
+    SendAuthorization,
+    SendPermit,
+    SendRefused,
+    authorize_send,
+    dispatch_email,
+)
 
 __all__ = [
     "GATE_CHECK_ORDER",
     "GateAuditSnapshot",
     "GateBlocker",
     "GateCheck",
+    "GateEvaluator",
+    "SendAuthorization",
+    "SendBypassError",
+    "SendEntryError",
     "SendGate",
     "SendGateConfigurationError",
     "SendGateDecision",
     "SendGateInputs",
     "SendGateLockError",
     "SendGateRequest",
+    "SendPermit",
+    "SendRefused",
     "SenderIdentity",
     "SenderIdentityResolver",
     "WorkflowGateContext",
+    "authorize_send",
+    "dispatch_email",
     "evaluate_send_gate",
 ]

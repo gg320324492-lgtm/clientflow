@@ -439,6 +439,36 @@ The `endpoint_key` is in the create/list response. Responses:
 | `429` | `rate_limited` — per-endpoint fixed window. |
 | `503` | `endpoint_unavailable` or `event_persistence_failed`. |
 
+### 4.6 One tenant per provider for provider webhooks
+
+Provider webhook receivers (`POST /api/v1/webhooks/email/{provider}`) resolve
+the tenant from server-side configuration, not from the request. Today that
+configuration maps **one provider name to exactly one tenant per process**.
+This is a deliberate limit, not a tunable: two tenants sharing a provider name
+would make routing depend on configuration order and could write a real
+unsubscribe or complaint into the wrong tenant's suppression list.
+
+Operational rules:
+
+- A shared deployment must run **one process (and one database) per tenant**,
+  or use distinct provider names per tenant (for example separate provider
+  accounts with distinct names). Do not put two tenants under the same
+  provider name in one deployment.
+- `StaticWebhookConfigResolver` validates this at construction and raises
+  `WebhookConfigError` when one provider maps to more than one tenant, so the
+  process fails at startup rather than misrouting deliveries. If you wire a
+  custom resolver, call `validate_single_tenant_per_provider` in your startup
+  configuration path before the service accepts traffic.
+- The default production resolver rejects every provider (`Rejecting...`), so
+  an unconfigured process accepts no provider webhook at all. Configure
+  intentionally and restart through your normal deployment process.
+- After any configuration change, re-check §4.3: send a signed test delivery
+  and confirm it lands in the expected tenant's suppression/event records.
+
+The multi-tenant `provider_account` model (tenant-dimensioned routing,
+per-account secrets, key rotation) is tracked separately; until it lands, do
+not promise shared-provider multi-tenancy to a pilot customer.
+
 ## 5. Email connection and sender identity
 
 Routes live in `apps/api/routers/email_connections.py`. Reads need

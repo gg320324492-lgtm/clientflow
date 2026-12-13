@@ -151,4 +151,17 @@ CF-183 修复了本报告中的 M1 与低危 L1/L2/L3/L5；L4（退订仅按渠�
 | L3 · provider 白名单不一致 | **已修复** | 路由、签名解析与数据库 `CHECK` 统一由 `backend/communication/providers.py` 的 `SUPPORTED_PROVIDERS` 派生；未知 provider 在读取 body 前返回与业务层相同的通用 401。 |
 | L5 · 退订 token TTL 无上限 | **已修复（签发上限）** | `issue_unsubscribe_token` 新增 `max_ttl`，默认 `DEFAULT_MAX_UNSUBSCRIBE_TOKEN_TTL`（30 天）；超限抛出 `ValueError` 而非静默截断。配置项 `UNSUBSCRIBE_TOKEN_MAX_TTL_SECONDS` 供调用方传入。过期 token 仍按既有语义返回 `invalid`。token 表的主动清理仍归 OD-29 工作（CF-185）。 |
 | L4 · 退订仅按渠道 | 未处理 | 记录在案，建议随 M2/OD-29 结构调整。 |
-| M2/M3/M4 | 未处理 | 仍按下述独立卡片推进。 |
+| M3 · 发送门无生产入口 | **已修复（CF-184）** | 见下节「后续处置状态（CF-184）」。 |
+| M2 · webhook 仅支持单租户 | **护栏已落地（CF-184）**；多租户账号模型未做 | 配置构造时校验每个 provider 只映射一个租户，冲突则启动失败；共享部署要求写入 runbook。完整的 `provider_account` 模型仍待独立卡片。 |
+| M4 · OD-29 明文地址 | 未处理 | 归 CF-185。 |
+
+---
+
+## 后续处置状态（CF-184，2026年12月13日）
+
+CF-184 把 M3 固化为代码护栏，并为 M2 增加启动期配置校验与运营文档；不实现真实发送 adapter，也不引入多租户 webhook 账号模型。
+
+| 发现 | 状态 | 落地内容 |
+| --- | --- | --- |
+| M3 · 发送门是孤岛 | **已修复** | 新增唯一发送入口 [`backend/communication/delivery/send.py`](../../backend/communication/delivery/send.py)：`authorize_send` 是生产代码里唯一的 `SendGate()` 构造点，只对 `allowed` 且无 blocker 的决策签发不可伪造的 `SendPermit`（构造需要模块私有 token）；`dispatch_email` 是唯一 adapter 调用点，运行时校验 permit 类型、token、决策、operation key 与收件人后才发送。架构测试用 AST 扫描 `backend/` 与 `apps/`，断言 `SendGate(` 只出现在该入口；反例测试证明直接构造 permit、伪造对象、携带拒绝决策或复用其他 operation key 的发送都会被拒绝。 |
+| M2 · webhook 路由只能服务单租户 | **护栏已落地，模型未改** | [`signature.py`](../../backend/communication/webhooks/signature.py) 新增 `validate_single_tenant_per_provider`，`StaticWebhookConfigResolver` 在构造时校验：同一 provider 映射到多个 tenant 立即抛出 `WebhookConfigError`，进程启动失败而不是按 dict 顺序路由。`docs/runbooks/pilot-onboarding.md` §4.6 记录每 provider 单租户限制与共享部署要求。完整的租户维度路由、`provider_account` 表、密钥轮换与 provider 白名单统一仍按索引中的多租户卡片推进。 |

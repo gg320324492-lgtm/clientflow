@@ -16,7 +16,7 @@ exception message.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -27,6 +27,7 @@ from backend.communication.webhooks.errors import (
     InvalidSignatureError,
     MissingSignatureError,
     StaleSignatureError,
+    WebhookConfigError,
     WebhookUnauthorizedError,
 )
 from backend.shared.security.tokens import constant_time_compare
@@ -81,13 +82,43 @@ class RejectingWebhookConfigResolver:
         return None
 
 
+def validate_single_tenant_per_provider(
+    configs: Iterable[ProviderWebhookConfig],
+) -> None:
+    """Fail closed when one provider name maps to more than one tenant.
+
+    The resolver API resolves a delivery from the provider name alone, so a
+    process can only host one tenant per provider. Two tenants under the same
+    provider would make routing depend on dict order and could write a real
+    unsubscribe or complaint into another tenant's suppression list. Shared
+    deployments must use one process/database per tenant until the
+    provider-account model lands (CF-181 M2 / CF-184).
+    """
+
+    tenants: dict[str, UUID] = {}
+    for config in configs:
+        existing = tenants.get(config.provider)
+        if existing is None:
+            tenants[config.provider] = config.tenant_id
+        elif existing != config.tenant_id:
+            raise WebhookConfigError(
+                f"provider {config.provider!r} is configured for multiple tenants; "
+                "a deployment may map each provider to exactly one tenant"
+            )
+
+
 class StaticWebhookConfigResolver:
-    """Deterministic resolver for tests and single-tenant deployments."""
+    """Deterministic resolver for tests and single-tenant deployments.
+
+    Construction validates the single-tenant-per-provider constraint, so a
+    shared deployment cannot start with an ambiguous mapping.
+    """
 
     def __init__(
         self,
         configs: Mapping[str, ProviderWebhookConfig],
     ) -> None:
+        validate_single_tenant_per_provider(configs.values())
         self._configs = dict(configs)
 
     def resolve(self, provider: str) -> ProviderWebhookConfig | None:

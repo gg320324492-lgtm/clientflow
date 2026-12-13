@@ -23,6 +23,7 @@ the CF-034 ledger because nothing here resubmits it.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -87,6 +88,10 @@ from backend.workflows.runtime.state_machine import (
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
+
+#: Runtime logger (CF-174). Records never carry payloads, payload refs or
+#: credentials: only the work identity, type and handler error code.
+_LOGGER = logging.getLogger(__name__)
 
 
 class HandlerOutcome(StrEnum):
@@ -762,8 +767,24 @@ class WorkflowWorker:
                 result = await handler.handle(work)
             except LeaseLostError:
                 # The handler itself observed the loss; treat it the same way.
+                _LOGGER.warning(
+                    "handler lost its lease error_code=handler_error work_source=%s work_id=%s",
+                    work.source.value,
+                    work.id,
+                )
                 return HandlerResult.retry("handler_error"), False
             except Exception:  # noqa: BLE001 - a handler bug must not kill the tick
+                # CF-174: keep the traceback. Before this the tick retried the
+                # row silently, so a recurring handler bug exhausted the budget
+                # with nothing in the logs. No payload is passed in.
+                _LOGGER.exception(
+                    "handler raised error_code=handler_error work_source=%s work_id=%s "
+                    "work_type=%s attempt=%d",
+                    work.source.value,
+                    work.id,
+                    work.event_type or work.job_type,
+                    work.attempts,
+                )
                 result = HandlerResult.retry("handler_error")
         finally:
             heartbeat.cancel()
@@ -778,6 +799,13 @@ class WorkflowWorker:
         for work in claimed:
             handler = self._handlers.resolve(work)
             if handler is None:
+                _LOGGER.warning(
+                    "no handler registered error_code=unsupported_work_type work_source=%s "
+                    "work_id=%s work_type=%s",
+                    work.source.value,
+                    work.id,
+                    work.event_type or work.job_type,
+                )
                 result = HandlerResult.failed("unsupported_work_type")
             else:
                 try:
@@ -815,6 +843,17 @@ class WorkflowWorker:
                     failed += 1
             except LeaseLostError:
                 lost += 1
+        # CF-174: one INFO summary per tick so an operator can see that the
+        # worker is alive and whether work is draining without parsing rows.
+        _LOGGER.info(
+            "worker tick worker_id=%s claimed=%d completed=%d retried=%d failed=%d lost=%d",
+            self._worker_id,
+            len(claimed),
+            completed,
+            retried,
+            failed,
+            lost,
+        )
         return TickResult(
             worker_id=self._worker_id,
             claimed=len(claimed),

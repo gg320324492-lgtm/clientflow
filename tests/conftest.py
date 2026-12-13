@@ -1,5 +1,6 @@
 """Shared test fixtures. Synthetic values only; no database is required."""
 
+import os
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -26,8 +27,13 @@ from backend.shared.database.engine import create_session_factory
 from backend.shared.database.urls import database_url_from_environment
 from backend.shared.security.tokens import hash_token
 
-TEST_DATABASE_URL = (
-    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test"
+# CI owns ``clientflow_test``. A developer running several worktrees in
+# parallel points this at their own database (for example
+# ``clientflow_test2``) with ``CLIENTFLOW_TEST_DATABASE_URL`` so the suites do
+# not fight over one schema.
+TEST_DATABASE_URL = os.environ.get(
+    "CLIENTFLOW_TEST_DATABASE_URL",
+    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test",
 )
 AUTH_SCHEMA_NAME = "auth_route_test"
 

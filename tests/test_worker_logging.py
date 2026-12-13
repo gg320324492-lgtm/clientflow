@@ -24,6 +24,7 @@ from uuid import uuid4
 import pytest
 
 import apps.worker.main as worker_main
+from backend.shared.logging import JsonLogFormatter
 from backend.workflows.runtime.dispatcher import DurableDispatcher
 from backend.workflows.runtime.leasing import ClaimedWork, WorkSource
 from backend.workflows.runtime.worker import (
@@ -193,15 +194,17 @@ async def test_reclaimed_leases_are_logged(
 
 def test_configure_logging_honours_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """``CLIENTFLOW_LOG_LEVEL`` selects the level; an unknown value falls back."""
-    # ``basicConfig`` only installs the root level when it adds a handler, so
-    # this asserts the parsing contract rather than a second installation.
+    # ``basicConfig`` only installs a handler once in a real process, so this
+    # asserts the parsing and formatter contract without touching pytest's
+    # root handlers.
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr(logging, "basicConfig", lambda **kwargs: calls.append(kwargs))
 
     monkeypatch.setenv("CLIENTFLOW_LOG_LEVEL", "warning")
     worker_main._configure_logging()  # noqa: SLF001 - the entrypoint contract
     assert calls[-1]["level"] == logging.WARNING
-    assert calls[-1]["format"] == worker_main._LOG_FORMAT  # noqa: SLF001
+    handler = calls[-1]["handlers"][0]
+    assert isinstance(handler.formatter, JsonLogFormatter)
 
     monkeypatch.setenv("CLIENTFLOW_LOG_LEVEL", "not-a-level")
     worker_main._configure_logging()  # noqa: SLF001

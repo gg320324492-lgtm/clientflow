@@ -50,7 +50,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import logging
 import os
 import sys
 from dataclasses import asdict
@@ -71,6 +70,7 @@ from backend.shared.database.engine import (
     create_database_engine,
     create_session_factory,
 )
+from backend.shared.logging import configure_logging as configure_json_logging
 from backend.workflows.runtime.dispatcher import (
     DurableDispatcher,
     DurableJobQueue,
@@ -106,19 +106,15 @@ def _default_worker_id() -> str:
     return f"worker-{os.getpid()}-{uuid4().hex[:8]}"
 
 
-#: One line per record so a process supervisor can keep stdout machine-readable.
-_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
-
-
 def _configure_logging() -> None:
-    """Configure stdlib logging for every worker command (CF-174).
+    """Configure JSON logging for every worker command (CF-174, M9).
 
-    ``basicConfig`` only installs the root handler once, so an embedding
-    process (tests, a supervisor with its own handlers) keeps its setup.
+    The formatter and ``CLIENTFLOW_LOG_LEVEL`` handling are shared with the
+    API, so an operator reads the same line shape in both processes. Worker
+    lines omit ``request_id`` unless a caller supplies one; that is expected,
+    since durable work is correlated by ``correlation_id``.
     """
-    level_name = os.environ.get("CLIENTFLOW_LOG_LEVEL", "INFO").upper()
-    level = getattr(logging, level_name, logging.INFO)
-    logging.basicConfig(level=level, format=_LOG_FORMAT)
+    configure_json_logging()
 
 
 async def _run(args: argparse.Namespace) -> int:

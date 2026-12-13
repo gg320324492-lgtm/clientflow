@@ -83,6 +83,9 @@ class Contact(Base):
     # OD-05: ``NULL`` means the contact is live. Deactivating a contact also
     # hides every lead that belongs to it (see the inbox read path).
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Why the row was hidden from read paths (``"retention"`` / ``"dsr"``).
+    #: No personal data; see OD-05a and OD-05c.
+    deleted_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class ContactIdentifier(Base):

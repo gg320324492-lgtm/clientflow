@@ -43,6 +43,7 @@ from backend.communication.suppression import (
     evaluate_suppression,
     normalize_recipient_identifier,
 )
+from backend.dsr.erasure import lookup_identifiers
 from backend.shared.database.clock import due_reference
 
 _TOKEN_BYTES = 32
@@ -113,9 +114,14 @@ async def is_suppressed(
 
     target = normalize_recipient_identifier(recipient_identifier)
     reference = due_reference(now)
+    # OD-29: an erased suppression stores only a salted hash of the address.
+    # Match both the plaintext form and the configured salted form so an
+    # erasure never makes a previously suppressed recipient contactable
+    # again. See backend.dsr.erasure for the fail-closed salt contract.
+    stored_candidates = lookup_identifiers(target)
     statement = select(CommunicationSuppression).where(
         CommunicationSuppression.tenant_id == tenant_id,
-        CommunicationSuppression.recipient_identifier == target,
+        CommunicationSuppression.recipient_identifier.in_(stored_candidates),
         CommunicationSuppression.channel == channel,
         CommunicationSuppression.captured_at <= reference,
     )
@@ -123,7 +129,10 @@ async def is_suppressed(
     records = tuple(
         SuppressionRecord(
             suppression_id=row.id,
-            recipient_identifier=row.recipient_identifier,
+            # The decision compares the stored value with the caller's
+            # normalized address. A matched salted row is the same subject,
+            # so present it under the requested identifier.
+            recipient_identifier=target,
             channel=row.channel,
             reason=row.reason,
             source=row.source,

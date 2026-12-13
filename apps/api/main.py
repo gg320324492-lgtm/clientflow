@@ -17,6 +17,7 @@ from apps.api.routers import (
     communication,
     communication_webhooks,
     crm_mappings,
+    dsr,
     email_connections,
     follow_up,
     followup_stops,
@@ -225,6 +226,7 @@ def create_app(
     app.include_router(onboarding.router)
     app.include_router(overview.router)
     app.include_router(outbound_pause.router)
+    app.include_router(dsr.router)
     return app
 
 

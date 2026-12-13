@@ -55,6 +55,7 @@ ADMIN_EXTRA = frozenset(
         Permission.WORKFLOW_MANAGE,
         Permission.OPERATION_RECONCILE,
         Permission.COMMUNICATION_MANAGE,
+        Permission.DSR_MANAGE,
     }
 )
 OWNER_EXTRA = frozenset(

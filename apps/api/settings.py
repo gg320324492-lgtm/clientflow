@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     session_cookie_samesite: Literal["lax", "strict"] = "lax"
     auth_state_ttl_seconds: int = 10 * 60
 
+    # --- Sign-in rate limiting (CF-180, F-04) ------------------------------
+    # Fixed window per client IP and route. Process-local: with more than one
+    # API replica each replica enforces its own budget (acceptable for the
+    # single-instance pilot; cross-instance limits need shared state).
+    auth_rate_limit_enabled: bool = True
+    auth_rate_limit_requests: int = 20
+    auth_rate_limit_window_seconds: int = 60
+
     # --- Inbound webhooks (CF-021) -----------------------------------------
     webhook_max_payload_bytes: int = 64 * 1024
     webhook_timestamp_tolerance_seconds: int = 5 * 60
@@ -128,6 +136,10 @@ class Settings(BaseSettings):
             )
         if self.auth_state_ttl_seconds <= 0:
             raise ValueError("AUTH_STATE_TTL_SECONDS must be positive")
+        if self.auth_rate_limit_requests <= 0:
+            raise ValueError("AUTH_RATE_LIMIT_REQUESTS must be positive")
+        if self.auth_rate_limit_window_seconds <= 0:
+            raise ValueError("AUTH_RATE_LIMIT_WINDOW_SECONDS must be positive")
 
         if self.webhook_max_payload_bytes <= 0:
             raise ValueError("WEBHOOK_MAX_PAYLOAD_BYTES must be positive")

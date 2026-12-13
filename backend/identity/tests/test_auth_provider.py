@@ -5,7 +5,13 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from backend.identity.auth.contracts import ProviderIdentity
+from backend.identity.auth.contracts import (
+    MAX_IDENTITY_DISPLAY_NAME_LENGTH,
+    MAX_IDENTITY_EMAIL_LENGTH,
+    MAX_IDENTITY_SUBJECT_LENGTH,
+    IdentityClaimsError,
+    ProviderIdentity,
+)
 from backend.identity.auth.provider import (
     DEFAULT_MOCK_EMAIL,
     DEFAULT_MOCK_SUBJECT,
@@ -212,3 +218,45 @@ def test_mock_support_is_limited_to_development_environments() -> None:
     assert supports_mock_provider("ci")
     assert not supports_mock_provider("staging")
     assert not supports_mock_provider("production")
+
+
+def _payload(**overrides: object) -> dict[str, object]:
+    profile: dict[str, object] = {
+        "id": "user_01",
+        "email": "ada@example.test",
+        "email_verified": True,
+        "name": "Ada Lovelace",
+    }
+    profile.update(overrides)
+    return {"profile": profile}
+
+
+@pytest.mark.parametrize(
+    "profile_overrides",
+    [
+        {"id": "s" * (MAX_IDENTITY_SUBJECT_LENGTH + 1)},
+        {"email": "a" * MAX_IDENTITY_EMAIL_LENGTH + "@example.test"},
+        {"name": "n" * (MAX_IDENTITY_DISPLAY_NAME_LENGTH + 1)},
+    ],
+    ids=["subject", "email", "display-name"],
+)
+def test_identity_from_payload_rejects_oversized_claims(
+    profile_overrides: dict[str, object],
+) -> None:
+    with pytest.raises(IdentityClaimsError):
+        identity_from_payload(_payload(**profile_overrides))
+
+
+def test_identity_from_payload_accepts_claims_at_the_limit() -> None:
+    identity = identity_from_payload(
+        _payload(
+            id="s" * MAX_IDENTITY_SUBJECT_LENGTH,
+            email="a" * (MAX_IDENTITY_EMAIL_LENGTH - len("@example.test")) + "@example.test",
+            name="n" * MAX_IDENTITY_DISPLAY_NAME_LENGTH,
+        )
+    )
+
+    assert len(identity.subject) == MAX_IDENTITY_SUBJECT_LENGTH
+    assert len(identity.email) == MAX_IDENTITY_EMAIL_LENGTH
+    assert identity.display_name is not None
+    assert len(identity.display_name) == MAX_IDENTITY_DISPLAY_NAME_LENGTH

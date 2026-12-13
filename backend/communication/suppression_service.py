@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -47,6 +47,12 @@ from backend.dsr.erasure import lookup_identifiers
 from backend.shared.database.clock import due_reference
 
 _TOKEN_BYTES = 32
+
+#: Hard cap on how far in the future an unsubscribe token may expire (CF-183).
+#: Callers may request a shorter lifetime; anything longer is rejected rather
+#: than silently truncated so an issuance bug cannot mint decades-long links.
+#: The API exposes this as ``unsubscribe_token_max_ttl_seconds``.
+DEFAULT_MAX_UNSUBSCRIBE_TOKEN_TTL = timedelta(days=30)
 
 
 def _require_aware(value: datetime, field: str) -> datetime:
@@ -164,13 +170,26 @@ async def issue_unsubscribe_token(
     channel: CommunicationChannel,
     issued_at: datetime,
     expires_at: datetime,
+    max_ttl: timedelta | None = None,
 ) -> IssuedUnsubscribeToken:
-    """Create a random opaque token and persist only its hash."""
+    """Create a random opaque token and persist only its hash.
+
+    ``max_ttl`` bounds the requested lifetime; it defaults to
+    :data:`DEFAULT_MAX_UNSUBSCRIBE_TOKEN_TTL`. A caller asking for a longer
+    lifetime gets a ``ValueError`` (fail closed) instead of a silently clamped
+    expiry, so an issuance bug is visible rather than hiding behind a shorter
+    link.
+    """
 
     _require_aware(issued_at, "issued_at")
     _require_aware(expires_at, "expires_at")
     if expires_at <= issued_at:
         raise ValueError("expires_at must be after issued_at")
+    effective_max_ttl = DEFAULT_MAX_UNSUBSCRIBE_TOKEN_TTL if max_ttl is None else max_ttl
+    if effective_max_ttl <= timedelta(0):
+        raise ValueError("max_ttl must be positive")
+    if expires_at - issued_at > effective_max_ttl:
+        raise ValueError("expires_at exceeds the maximum unsubscribe token lifetime")
 
     token = secrets.token_urlsafe(_TOKEN_BYTES)
     row = CommunicationUnsubscribeToken(

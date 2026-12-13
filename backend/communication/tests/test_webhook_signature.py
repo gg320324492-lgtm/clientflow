@@ -261,3 +261,45 @@ def test_fingerprint_ignores_event_id_and_changes_with_content() -> None:
 def test_payload_digest_is_stable() -> None:
     assert payload_digest(BODY) == payload_digest(BODY)
     assert payload_digest(BODY) != payload_digest(BODY + b" ")
+
+
+def test_previous_secret_is_accepted_during_rotation() -> None:
+    config = ProviderWebhookConfig(
+        provider="sparkpost",
+        tenant_id=TENANT_ID,
+        secret="new-secret-0002",
+        previous_secret=SECRET,
+    )
+
+    verify_webhook_signature(
+        config=config,
+        headers=_headers(secret=SECRET),
+        raw_body=BODY,
+        now=NOW,
+    )
+
+
+def test_unrelated_secret_is_still_rejected_when_previous_is_configured() -> None:
+    config = ProviderWebhookConfig(
+        provider="sparkpost",
+        tenant_id=TENANT_ID,
+        secret="new-secret-0002",
+        previous_secret=SECRET,
+    )
+
+    with pytest.raises(InvalidSignatureError):
+        verify_webhook_signature(
+            config=config,
+            headers=_headers(secret="attacker-secret"),
+            raw_body=BODY,
+            now=NOW,
+        )
+
+
+def test_unsupported_provider_is_rejected_before_signature_check() -> None:
+    resolver = StaticWebhookConfigResolver(
+        {"sendgrid": ProviderWebhookConfig(provider="sendgrid", tenant_id=TENANT_ID, secret=SECRET)}
+    )
+
+    with pytest.raises(WebhookUnauthorizedError):
+        resolve_provider_config(resolver, "sendgrid")

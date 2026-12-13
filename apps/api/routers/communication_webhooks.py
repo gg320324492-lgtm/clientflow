@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.dependencies import get_db_session
 from apps.api.problems import problem_response
+from backend.communication.providers import normalize_supported_provider
 from backend.communication.unsubscribe import (
     UnsubscribeOutcome,
     UnsubscribeResult,
@@ -36,7 +37,14 @@ from backend.communication.webhooks import (
     RejectingWebhookConfigResolver,
     WebhookIngestOutcome,
     WebhookIngressError,
+    WebhookUnauthorizedError,
 )
+from backend.shared.http import (
+    InvalidContentLengthError,
+    RequestBodyTooLargeError,
+    read_limited_body,
+)
+from backend.shared.security.rate_limit import FixedWindowRateLimiter
 
 router = APIRouter(tags=["communication-webhooks"])
 
@@ -62,6 +70,28 @@ def get_email_webhook_service(request: Request) -> EmailWebhookService:
     return build_default_email_webhook_service()
 
 
+def _client_ip(request: Request) -> str:
+    """Return the peer address, or a stable placeholder when unknown."""
+
+    client = request.client
+    return client.host if client is not None else "unknown"
+
+
+def _rate_limiter(request: Request) -> FixedWindowRateLimiter | None:
+    limiter = getattr(request.app.state, "communication_webhook_rate_limiter", None)
+    return limiter if isinstance(limiter, FixedWindowRateLimiter) else None
+
+
+def _ingress_problem(request: Request, *, status_code: int, code: str, detail: str) -> JSONResponse:
+    return problem_response(
+        status_code=status_code,
+        code=code,
+        detail=detail,
+        request_id=getattr(request.state, "request_id", None)
+        or request.headers.get("X-Request-ID"),
+    )
+
+
 @router.post("/api/v1/webhooks/email/{provider}")
 async def receive_email_webhook(
     provider: str,
@@ -69,22 +99,72 @@ async def receive_email_webhook(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     service: Annotated[EmailWebhookService, Depends(get_email_webhook_service)],
 ) -> JSONResponse:
-    """Authenticate and durably store one provider delivery."""
+    """Authenticate and durably store one provider delivery.
 
-    raw_body = await request.body()
+    Resource limits run before the body is read (CF-183, CF-181 M1):
+
+    * the provider segment is checked against the same whitelist the service
+      and the database enforce, so an unknown provider costs no body read;
+    * a fixed-window limiter keyed by provider and client IP returns ``429``
+      before buffering a potentially hostile body;
+    * the body is streamed and capped at ``webhook_max_payload_bytes``; an
+      oversized delivery is rejected with ``413`` before signature work begins.
+
+    A rejected request never echoes the secret, signature, payload or tenant.
+    """
+
+    normalized = normalize_supported_provider(provider)
+    if normalized is None:
+        unauthorized = WebhookUnauthorizedError()
+        return _ingress_problem(
+            request,
+            status_code=unauthorized.status_code,
+            code=unauthorized.code,
+            detail=unauthorized.detail,
+        )
+
+    limiter = _rate_limiter(request)
+    if limiter is not None and not limiter.allow(
+        f"communication-webhook:{normalized}:{_client_ip(request)}"
+    ):
+        return _ingress_problem(
+            request,
+            status_code=429,
+            code="webhook_rate_limited",
+            detail="Too many webhook deliveries. Retry later.",
+        )
+
+    settings = request.app.state.settings
+    try:
+        raw_body = await read_limited_body(request, settings.webhook_max_payload_bytes)
+    except RequestBodyTooLargeError:
+        return _ingress_problem(
+            request,
+            status_code=413,
+            code="webhook_payload_too_large",
+            detail="The webhook payload is too large.",
+        )
+    except InvalidContentLengthError:
+        return _ingress_problem(
+            request,
+            status_code=400,
+            code="webhook_payload_invalid",
+            detail="A valid Content-Length is required.",
+        )
+
     try:
         result = await service.ingest(
             session,
-            provider=provider,
+            provider=normalized,
             raw_body=raw_body,
             headers=request.headers,
         )
     except WebhookIngressError as exc:
-        return problem_response(
+        return _ingress_problem(
+            request,
             status_code=exc.status_code,
             code=exc.code,
             detail=exc.detail,
-            request_id=request.headers.get("X-Request-ID"),
         )
 
     status_code = 202 if result.outcome is WebhookIngestOutcome.ACCEPTED else 200

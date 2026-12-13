@@ -14,6 +14,11 @@ path (never the query string), status and duration, plus the tenant id once an
 authenticated tenant context was resolved. Headers, cookies, CSRF tokens,
 authorization values and request bodies are never read for logging.
 
+The token in ``/api/v1/unsubscribe/{token}`` is a bearer capability carried in
+the path, so the logged path is redacted to a fixed marker (CF-183, CF-181 L2):
+an access log, log shipper or scanner cannot turn a log line into a working
+unsubscribe link.
+
 ``/health/live`` and ``/health/ready`` are logged at DEBUG so container probes
 do not drown a pilot's INFO log.
 """
@@ -37,7 +42,18 @@ _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 #: Probe endpoints are noisy; keep them out of INFO.
 _QUIET_PATHS = frozenset({"/health/live", "/health/ready"})
 
+#: Unsubscribe tokens are bearer capabilities in the path; never log them.
+_UNSUBSCRIBE_PATH_PREFIX = "/api/v1/unsubscribe/"
+
 _ACCESS_LOGGER = logging.getLogger(ACCESS_LOGGER_NAME)
+
+
+def redact_logged_path(path: str) -> str:
+    """Return a log-safe path with any unsubscribe token removed."""
+
+    if path.startswith(_UNSUBSCRIBE_PATH_PREFIX):
+        return f"{_UNSUBSCRIBE_PATH_PREFIX}[redacted]"
+    return path
 
 
 def request_id_from_scope(scope: Scope) -> str | None:
@@ -134,11 +150,12 @@ def _log_access(
     exc_info: bool = False,
 ) -> None:
     tenant_id = (scope.get("state") or {}).get("tenant_id")
+    safe_path = redact_logged_path(path)
     extra: dict[str, object] = {
         "event": "http_request",
         "request_id": request_id,
         "method": method,
-        "path": path,
+        "path": safe_path,
         "status": status,
         "duration_ms": round((time.perf_counter() - started) * 1000, 2),
     }
@@ -146,7 +163,7 @@ def _log_access(
         extra["tenant_id"] = str(tenant_id)
     _ACCESS_LOGGER.log(
         level,
-        f"{method} {path} -> {status}",
+        f"{method} {safe_path} -> {status}",
         extra=extra,
         exc_info=exc_info,
     )

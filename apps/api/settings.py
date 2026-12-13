@@ -83,6 +83,19 @@ class Settings(BaseSettings):
     webhook_rate_limit_window_seconds: int = 60
     webhook_rate_limit_enabled: bool = True
 
+    # --- Communication provider webhooks (CF-183, CF-181 M1) ----------------
+    # Separate budget from lead intake: provider retries can legitimately burst
+    # after an upstream incident, and the shared ``webhook_max_payload_bytes``
+    # cap above applies to this ingress too. The limiter is keyed per provider
+    # and client IP. Process-local, like the sign-in budget.
+    communication_webhook_rate_limit_enabled: bool = True
+    communication_webhook_rate_limit_requests: int = 240
+    communication_webhook_rate_limit_window_seconds: int = 60
+
+    #: Upper bound on an issued unsubscribe link lifetime (CF-183). Issuance
+    #: rejects a longer expiry instead of silently shortening it.
+    unsubscribe_token_max_ttl_seconds: int = 30 * 24 * 60 * 60
+
     # --- Webhook endpoint lifecycle (CF-105) -------------------------------
     # Encrypts generated HMAC signing secrets at rest. When omitted, a
     # domain-separated key is derived from ``session_secret`` (local/test only).
@@ -190,6 +203,12 @@ class Settings(BaseSettings):
             raise ValueError("WEBHOOK_RATE_LIMIT_REQUESTS must be positive")
         if self.webhook_rate_limit_window_seconds <= 0:
             raise ValueError("WEBHOOK_RATE_LIMIT_WINDOW_SECONDS must be positive")
+        if self.communication_webhook_rate_limit_requests <= 0:
+            raise ValueError("COMMUNICATION_WEBHOOK_RATE_LIMIT_REQUESTS must be positive")
+        if self.communication_webhook_rate_limit_window_seconds <= 0:
+            raise ValueError("COMMUNICATION_WEBHOOK_RATE_LIMIT_WINDOW_SECONDS must be positive")
+        if self.unsubscribe_token_max_ttl_seconds <= 0:
+            raise ValueError("UNSUBSCRIBE_TOKEN_MAX_TTL_SECONDS must be positive")
 
         encryption_key = self.webhook_secret_encryption_key
         if encryption_key is not None:

@@ -43,6 +43,11 @@ from backend.leads.intake.repository import (
     WebhookEndpointRepository,
 )
 from backend.leads.intake.service import WebhookIntakeService
+from backend.shared.http import (
+    InvalidContentLengthError,
+    RequestBodyTooLargeError,
+    read_limited_body,
+)
 
 router = APIRouter(tags=["webhooks"])
 
@@ -113,21 +118,17 @@ def get_webhook_intake_service(request: Request) -> WebhookIntakeService:
 
 
 async def _read_limited_body(request: Request, limit: int) -> bytes:
-    """Stream the body while refusing to buffer more than ``limit`` bytes."""
-    declared = request.headers.get("content-length")
-    if declared is not None:
-        try:
-            if int(declared) > limit:
-                raise PayloadTooLargeError()
-        except ValueError as exc:
-            raise InvalidPayloadError("A valid Content-Length is required.") from exc
+    """Stream the body while refusing to buffer more than ``limit`` bytes.
 
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > limit:
-            raise PayloadTooLargeError()
-    return bytes(body)
+    The streaming implementation lives in :mod:`backend.shared.http` so the
+    lead-intake and provider-webhook ingress cannot drift (CF-183).
+    """
+    try:
+        return await read_limited_body(request, limit)
+    except RequestBodyTooLargeError as exc:
+        raise PayloadTooLargeError() from exc
+    except InvalidContentLengthError as exc:
+        raise InvalidPayloadError("A valid Content-Length is required.") from exc
 
 
 def _require_json_content_type(request: Request) -> None:

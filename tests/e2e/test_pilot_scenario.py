@@ -116,7 +116,7 @@ from backend.workflows.operations.service import OperationLedgerService
 from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
-from tests.conftest import StubReadinessProbe
+from tests.conftest import TEST_CSRF_COOKIE_NAME, StubReadinessProbe
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
 pytestmark = [pytest.mark.integration]
@@ -173,7 +173,7 @@ async def _login_owner(
 ) -> tuple[SyntheticTenant, UUID]:
     """Log in through the mock provider and attach exactly one tenant."""
     await _complete_login(client)
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(TEST_CSRF_COOKIE_NAME)
     assert csrf
     client.headers["X-CSRF-Token"] = csrf
     user = await factory.user_by_email(DEFAULT_MOCK_EMAIL)

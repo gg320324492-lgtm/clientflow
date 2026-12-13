@@ -25,7 +25,7 @@ from backend.leads.contacts.models import Contact, ContactIdentifier, ContactIde
 from backend.leads.domain.models import Lead
 from backend.leads.qualification.models import LeadExtractionResult
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
-from tests.conftest import StubReadinessProbe
+from tests.conftest import TEST_CSRF_COOKIE_NAME, StubReadinessProbe
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = [pytest.mark.integration]
@@ -82,7 +82,7 @@ async def _login(
     selected = await client.post(
         "/auth/tenant",
         json={"membership_id": str(membership.id)},
-        headers={"X-CSRF-Token": client.cookies.get("cf_csrf") or ""},
+        headers={"X-CSRF-Token": client.cookies.get(TEST_CSRF_COOKIE_NAME) or ""},
     )
     assert selected.status_code == 200, selected.text
     return tenant.id
@@ -190,7 +190,7 @@ async def _retry(
 ) -> AsyncClient.Response:
     return await client.post(
         f"/api/v1/leads/{lead_id}/qualification/retry",
-        headers={"X-CSRF-Token": client.cookies.get("cf_csrf") or ""},
+        headers={"X-CSRF-Token": client.cookies.get(TEST_CSRF_COOKIE_NAME) or ""},
     )
 
 

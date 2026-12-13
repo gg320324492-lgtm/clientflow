@@ -16,7 +16,7 @@ def set_issued_session_cookies(
 ) -> None:
     max_age = settings.session_absolute_ttl_seconds
     response.set_cookie(
-        key=settings.session_cookie_name,
+        key=settings.effective_session_cookie_name,
         value=issued.token,
         max_age=max_age,
         expires=issued.session.absolute_expires_at,
@@ -26,7 +26,7 @@ def set_issued_session_cookies(
         samesite=settings.session_cookie_samesite,
     )
     response.set_cookie(
-        key=settings.csrf_cookie_name,
+        key=settings.effective_csrf_cookie_name,
         value=issued.csrf_token,
         max_age=max_age,
         expires=issued.session.absolute_expires_at,
@@ -68,8 +68,8 @@ def clear_transient_cookies(response: Response, settings: Settings) -> None:
 
 def clear_session_cookies(response: Response, settings: Settings) -> None:
     for key, httponly in (
-        (settings.session_cookie_name, True),
-        (settings.csrf_cookie_name, False),
+        (settings.effective_session_cookie_name, True),
+        (settings.effective_csrf_cookie_name, False),
     ):
         response.delete_cookie(
             key=key,

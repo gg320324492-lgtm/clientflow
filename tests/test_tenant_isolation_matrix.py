@@ -26,6 +26,7 @@ from backend.identity.models import (
     TenantStatus,
     UserStatus,
 )
+from tests.conftest import TEST_CSRF_COOKIE_NAME
 from tests.fixtures.tenant_isolation_app import (
     SyntheticWidget,
     WidgetStore,
@@ -93,7 +94,7 @@ async def _complete_login(client: AsyncClient) -> str:
     assert login.status_code == 303
     callback = await client.get(login.headers["location"])
     assert callback.status_code == 303
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(TEST_CSRF_COOKIE_NAME)
     assert csrf
     return csrf
 

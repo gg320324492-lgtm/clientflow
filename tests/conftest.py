@@ -35,6 +35,14 @@ AUTH_SCHEMA_NAME = "auth_route_test"
 CSRF_TOKEN = "test-csrf-token"
 CSRF_USER_ID = UUID("99999999-9999-4999-8999-999999999999")
 
+# Route suites build secure apps (``session_cookie_secure=True``), so the
+# effective cookie names carry the ``__Host-`` prefix (CF-179). Deriving them
+# from Settings keeps tests in sync with the configuration instead of
+# duplicating the prefix.
+_SECURE_TEST_SETTINGS = Settings(environment="test", session_cookie_secure=True, _env_file=None)
+TEST_SESSION_COOKIE_NAME = _SECURE_TEST_SETTINGS.effective_session_cookie_name
+TEST_CSRF_COOKIE_NAME = _SECURE_TEST_SETTINGS.effective_csrf_cookie_name
+
 
 def install_csrf_session(app: FastAPI, *, token: str = CSRF_TOKEN) -> None:
     """Bind a synthetic session so ``require_csrf`` can validate the token.
@@ -67,17 +75,26 @@ def install_csrf_session(app: FastAPI, *, token: str = CSRF_TOKEN) -> None:
 class CsrfAsyncClient(AsyncClient):
     """AsyncClient that echoes the session cookie like the SPA client does.
 
-    After login the app sets ``cf_csrf``; the SPA copies that value into
-    ``X-CSRF-Token`` for every unsafe method. Tests that exercise a *missing*
-    or *wrong* header keep using a plain ``AsyncClient``.
+    After login the app sets the configured CSRF cookie; the SPA copies that
+    value into ``X-CSRF-Token`` for every unsafe method. Tests that exercise a
+    *missing* or *wrong* header keep using a plain ``AsyncClient``.
     """
+
+    def _csrf_cookie_name(self) -> str:
+        """Read the effective name from the app bound to the transport."""
+        transport = getattr(self, "_transport", None)
+        app = getattr(transport, "app", None)
+        settings: Settings | None = getattr(getattr(app, "state", None), "settings", None)
+        if settings is not None:
+            return settings.effective_csrf_cookie_name
+        return TEST_CSRF_COOKIE_NAME
 
     async def send(self, request, **kwargs):  # type: ignore[no-untyped-def]
         if (
             request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
             and "x-csrf-token" not in request.headers
         ):
-            token = self.cookies.get("cf_csrf")
+            token = self.cookies.get(self._csrf_cookie_name())
             if token:
                 request.headers["X-CSRF-Token"] = token
         return await super().send(request, **kwargs)
@@ -92,7 +109,7 @@ def csrf_client(
     """Build a client that echoes the session CSRF token like the SPA does."""
     settings: Settings = app.state.settings
     client = AsyncClient(transport=ASGITransport(app=app), base_url=base_url)
-    client.cookies.set(settings.csrf_cookie_name, token)
+    client.cookies.set(settings.effective_csrf_cookie_name, token)
     client.headers["X-CSRF-Token"] = token
     return client
 

@@ -1,6 +1,55 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, NetworkError, createApiClient, readCookie } from "./index";
+import {
+  ApiError,
+  NetworkError,
+  createApiClient,
+  readCookie,
+  resolveCsrfCookieName,
+} from "./index";
+
+// 共享包不依赖 ``@types/node``；测试运行在 Node 下，这里只声明读取的字段。
+declare const process: { env: { NEXT_PUBLIC_CSRF_COOKIE_NAME?: string } };
+
+const originalCsrfCookieName = process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME;
+
+afterEach(() => {
+  if (originalCsrfCookieName === undefined) {
+    delete process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME;
+  } else {
+    process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME = originalCsrfCookieName;
+  }
+});
+
+describe("CSRF cookie name", () => {
+  it("默认使用未加前缀的名称", () => {
+    delete process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME;
+
+    expect(resolveCsrfCookieName()).toBe("cf_csrf");
+  });
+
+  it("读取 NEXT_PUBLIC_CSRF_COOKIE_NAME 以匹配 __Host- 配置", () => {
+    process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME = "__Host-cf_csrf";
+
+    expect(resolveCsrfCookieName()).toBe("__Host-cf_csrf");
+  });
+
+  it("创建客户端时用配置名称读取 cookie", async () => {
+    process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME = "__Host-cf_csrf";
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse(200, { ok: true }),
+    );
+    const client = createApiClient({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      cookieReader: () => "__Host-cf_csrf=secure-token; cf_csrf=plain-token",
+    });
+
+    await client.request("/api/v1/test", { method: "POST", body: {} });
+
+    const init = fetchImpl.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("X-CSRF-Token")).toBe("secure-token");
+  });
+});
 
 function jsonResponse(status: number, body: unknown, contentType = "application/json"): Response {
   return new Response(JSON.stringify(body), {

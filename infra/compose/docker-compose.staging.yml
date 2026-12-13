@@ -150,6 +150,8 @@ services:
         # Stable service address inside the compose network; unrelated to the
         # pilot host and therefore to OD-07.
         CLIENTFLOW_API_ORIGIN: ${CLIENTFLOW_API_ORIGIN:-http://api:8000}
+        # Must match the API's effective CSRF cookie name (CF-179).
+        NEXT_PUBLIC_CSRF_COOKIE_NAME: ${NEXT_PUBLIC_CSRF_COOKIE_NAME:-__Host-cf_csrf}
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-3000}:3000"

@@ -39,6 +39,7 @@ from apps.api.routers import (
     workflows,
     workspace,
 )
+from apps.api.security_headers import SecurityHeadersMiddleware
 from apps.api.settings import Settings
 from backend.agent.actions.audit import SqlActionProposalAuditSink
 from backend.agent.audit import InMemoryAgentAuditLog
@@ -111,6 +112,13 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = resolved_settings
+    # CF-179: nosniff / frame-ancestors / Referrer-Policy on every response.
+    # HSTS is tied to the Secure session cookie setting, which is mandatory in
+    # staging and production and therefore means the origin is served over TLS.
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        hsts=resolved_settings.session_cookie_secure,
+    )
     app.state.readiness_probe = readiness_probe
     app.state.session_factory = session_factory
     # The read-only assistant fails closed until a provider adapter is wired.

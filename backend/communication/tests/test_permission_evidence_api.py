@@ -141,12 +141,26 @@ def _client(app: FastAPI) -> AsyncClient:
     )
 
 
+def _csrf_cookie_name(client: AsyncClient) -> str:
+    """Read the effective CSRF cookie name from the app bound to the transport.
+
+    Secure environments use the ``__Host-`` prefix (CF-179), so tests must not
+    hardcode the plain cookie name.
+    """
+    transport = getattr(client, "_transport", None)
+    app = getattr(transport, "app", None)
+    settings: Settings | None = getattr(getattr(app, "state", None), "settings", None)
+    if settings is not None:
+        return settings.effective_csrf_cookie_name
+    return "cf_csrf"
+
+
 async def _login(client: AsyncClient) -> str:
     login = await client.get("/auth/login")
     assert login.status_code == 303
     callback = await client.get(login.headers["location"])
     assert callback.status_code == 303
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(_csrf_cookie_name(client))
     assert csrf
     return csrf
 

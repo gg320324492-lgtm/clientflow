@@ -69,6 +69,7 @@ start when a required value is missing (`${VAR:?…}`).
 | `AUTH_PROVIDER` | Must be `workos` in staging; `mock` is rejected by `Settings` |
 | `SESSION_SECRET` | Non-default; `Settings` rejects the built-in development secret |
 | `SESSION_COOKIE_SECURE` | Must be `true` in staging; `Settings` rejects `false` |
+| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | Frontend copy of the effective CSRF cookie name; defaults to `__Host-cf_csrf` for the staging web build. Change it together with `CSRF_COOKIE_NAME` |
 | `WEBHOOK_SECRET_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Required when `AUTH_PROVIDER=workos` |

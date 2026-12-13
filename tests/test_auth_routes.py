@@ -14,7 +14,7 @@ from backend.identity.auth.contracts import ProviderIdentity
 from backend.identity.auth.models import AuthSession
 from backend.identity.auth.provider import DEFAULT_MOCK_EMAIL, MockIdentityProvider
 from backend.identity.models import User
-from tests.conftest import StubReadinessProbe
+from tests.conftest import TEST_CSRF_COOKIE_NAME, TEST_SESSION_COOKIE_NAME, StubReadinessProbe
 
 pytestmark = pytest.mark.integration
 
@@ -55,7 +55,7 @@ async def _complete_login(client: AsyncClient) -> str:
     assert login.status_code == 303
     callback = await client.get(login.headers["location"])
     assert callback.status_code == 303
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(TEST_CSRF_COOKIE_NAME)
     assert csrf
     return csrf
 
@@ -87,8 +87,21 @@ async def test_session_and_csrf_cookies_are_scoped_correctly(auth_app: FastAPI) 
         callback = await client.get(login.headers["location"])
 
         cookies = callback.headers.get_list("set-cookie")
-        session_cookie = next(value for value in cookies if value.startswith("cf_session="))
-        csrf_cookie = next(value for value in cookies if value.startswith("cf_csrf="))
+        session_cookie = next(
+            value for value in cookies if value.startswith(f"{TEST_SESSION_COOKIE_NAME}=")
+        )
+        csrf_cookie = next(
+            value for value in cookies if value.startswith(f"{TEST_CSRF_COOKIE_NAME}=")
+        )
+
+        # CF-179: secure deployments use the __Host- prefix, which browsers
+        # only accept with Secure, Path=/ and no Domain attribute.
+        assert TEST_SESSION_COOKIE_NAME == "__Host-cf_session"
+        assert TEST_CSRF_COOKIE_NAME == "__Host-cf_csrf"
+        assert "domain=" not in session_cookie.lower()
+        assert "domain=" not in csrf_cookie.lower()
+        assert "path=/" in session_cookie.lower()
+        assert "path=/" in csrf_cookie.lower()
 
         assert "httponly" in session_cookie.lower()
         assert "secure" in session_cookie.lower()
@@ -110,7 +123,7 @@ async def test_me_requires_a_session(auth_app: FastAPI) -> None:
 async def test_logout_requires_csrf_and_revokes_the_session(auth_app: FastAPI) -> None:
     async with _client(auth_app) as client:
         csrf = await _complete_login(client)
-        session_token = client.cookies.get("cf_session")
+        session_token = client.cookies.get(TEST_SESSION_COOKIE_NAME)
         assert session_token
 
         missing = await client.post("/auth/logout")
@@ -127,7 +140,9 @@ async def test_logout_requires_csrf_and_revokes_the_session(auth_app: FastAPI) -
         assert after.status_code == 401
 
     async with _client(auth_app) as replay:
-        replayed = await replay.get("/auth/me", headers={"Cookie": f"cf_session={session_token}"})
+        replayed = await replay.get(
+            "/auth/me", headers={"Cookie": f"{TEST_SESSION_COOKIE_NAME}={session_token}"}
+        )
         assert replayed.status_code == 401
 
 
@@ -177,7 +192,7 @@ async def test_unverified_provider_email_is_rejected_without_creating_a_user(
     assert response.status_code == 403
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == "email_not_verified"
-    assert client.cookies.get("cf_session") is None
+    assert client.cookies.get(TEST_SESSION_COOKIE_NAME) is None
 
     async with auth_session_factory() as session:
         assert (await session.scalars(select(User))).all() == []

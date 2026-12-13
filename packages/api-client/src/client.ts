@@ -97,8 +97,24 @@ import type {
   WorkflowVersionDetail,
 } from "./types";
 
+// Next.js 在构建时把 ``process.env.NEXT_PUBLIC_*`` 内联为字面量；Node 与
+// vitest 环境使用真实的 ``process``。这里只声明读取的字段，避免让共享包
+// 依赖 ``@types/node``。
+declare const process: { env: { NEXT_PUBLIC_CSRF_COOKIE_NAME?: string } };
+
 export const DEFAULT_CSRF_COOKIE_NAME = "cf_csrf";
 export const DEFAULT_CSRF_HEADER_NAME = "X-CSRF-Token";
+
+/**
+ * 可读的 CSRF cookie 名。
+ *
+ * 后端在 HTTPS（``SESSION_COOKIE_SECURE=true``）下使用 ``__Host-cf_csrf``，
+ * 部署时通过 ``NEXT_PUBLIC_CSRF_COOKIE_NAME`` 把同一名称传给前端，两边只
+ * 在一个配置项上对齐，避免各调用点硬编码。
+ */
+export function resolveCsrfCookieName(): string {
+  return process.env.NEXT_PUBLIC_CSRF_COOKIE_NAME || DEFAULT_CSRF_COOKIE_NAME;
+}
 
 /** 后端返回非 2xx 时抛出的错误，保留 HTTP 状态与 problem-details。 */
 export class ApiError extends Error {
@@ -912,7 +928,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const fetchImpl: typeof fetch =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   const cookieReader = options.cookieReader ?? defaultCookieReader;
-  const csrfCookieName = options.csrfCookieName ?? DEFAULT_CSRF_COOKIE_NAME;
+  const csrfCookieName = options.csrfCookieName ?? resolveCsrfCookieName();
   const csrfHeaderName = options.csrfHeaderName ?? DEFAULT_CSRF_HEADER_NAME;
 
   async function request<T>(path: string, requestOptions: ApiRequestOptions = {}): Promise<T> {

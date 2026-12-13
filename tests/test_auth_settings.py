@@ -209,3 +209,51 @@ def test_ai_provider_defaults_to_unconfigured() -> None:
     settings = Settings(environment="test", _env_file=None)
 
     assert settings.ai_provider == "unconfigured"
+
+
+def test_secure_cookies_use_the_host_prefix() -> None:
+    settings = Settings(environment="test", session_cookie_secure=True, _env_file=None)
+
+    assert settings.effective_session_cookie_name == "__Host-cf_session"
+    assert settings.effective_csrf_cookie_name == "__Host-cf_csrf"
+
+
+def test_insecure_cookies_keep_the_configured_names() -> None:
+    settings = Settings(environment="test", session_cookie_secure=False, _env_file=None)
+
+    assert settings.effective_session_cookie_name == "cf_session"
+    assert settings.effective_csrf_cookie_name == "cf_csrf"
+
+
+def test_configured_cookie_names_are_prefixed_once() -> None:
+    settings = Settings(
+        environment="test",
+        session_cookie_secure=True,
+        session_cookie_name="workspace_session",
+        csrf_cookie_name="workspace_csrf",
+        _env_file=None,
+    )
+
+    assert settings.effective_session_cookie_name == "__Host-workspace_session"
+    assert settings.effective_csrf_cookie_name == "__Host-workspace_csrf"
+
+
+def test_already_prefixed_cookie_names_are_not_prefixed_twice() -> None:
+    settings = Settings(
+        environment="test",
+        session_cookie_secure=True,
+        session_cookie_name="__Host-cf_session",
+        _env_file=None,
+    )
+
+    assert settings.effective_session_cookie_name == "__Host-cf_session"
+
+
+def test_host_prefixed_names_require_the_secure_flag() -> None:
+    with pytest.raises(ValidationError, match="SESSION_COOKIE_SECURE"):
+        Settings(
+            environment="test",
+            session_cookie_secure=False,
+            session_cookie_name="__Host-cf_session",
+            _env_file=None,
+        )

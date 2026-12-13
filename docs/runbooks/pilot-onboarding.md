@@ -28,12 +28,13 @@ Each step states:
 API calls use the browser session cookie issued by `/auth/login`. Every write
 call made from outside the SPA must also send the CSRF token:
 
-- The CSRF token is in the `cf_csrf` cookie. Echo its value in the
-  `X-CSRF-Token` request header. After signing in with `curl -c cookies.txt`,
-  extract it from the cookie jar:
+- The CSRF token is in the `cf_csrf` cookie, or `__Host-cf_csrf` when
+  `SESSION_COOKIE_SECURE=true` (the default in staging). The name follows
+  `CSRF_COOKIE_NAME`; echo the value in the `X-CSRF-Token` request header.
+  After signing in with `curl -c cookies.txt`, extract it from the cookie jar:
 
   ```bash
-  CSRF=$(awk '$6 == "cf_csrf" {print $7}' cookies.txt)
+  CSRF=$(awk '$6 ~ /(^|-)cf_csrf$/ {print $7}' cookies.txt)
   ```
 - Tenant identity is never sent by the client. The server derives it from the
   session's membership. A `tenant_id` in a body, query string or header is
@@ -771,7 +772,7 @@ none, create a new connection (section 3).
 - `403 permission_denied` — the role lacks the permission named in the detail.
   Compare with `GET /auth/permissions`.
 - A write rejected with `csrf_failed` — the `X-CSRF-Token` header is missing or
-  does not match the `cf_csrf` cookie.
+  does not match the CSRF cookie (`cf_csrf`, or `__Host-cf_csrf` on HTTPS).
 
 ### 8.7 "A run looks stuck"
 

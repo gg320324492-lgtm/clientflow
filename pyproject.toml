@@ -58,5 +58,6 @@ markers = [
     "authorization: role and object authorization checks",
     "reliability: fault-injection and resilience checks",
     "redteam: deterministic prompt-injection red-team suite (CF-056)",
+    "security: security hardening checks (cookies, headers, CSRF)",
 ]
 pythonpath = ["."]

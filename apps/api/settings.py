@@ -16,6 +16,19 @@ from backend.shared.database.urls import DEFAULT_DATABASE_URL
 
 DEFAULT_SESSION_SECRET = "local-development-only-secret"
 PROTECTED_ENVIRONMENTS = frozenset({"staging", "production"})
+HOST_COOKIE_PREFIX = "__Host-"
+
+
+def _with_host_prefix(name: str, *, secure: bool) -> str:
+    """Apply the ``__Host-`` prefix only where the browser can accept it.
+
+    ``__Host-`` requires ``Secure``, ``Path=/`` and no ``Domain`` attribute.
+    Callers already set the path and omit the domain, so the only precondition
+    left is the secure flag: on plain HTTP the cookie would be rejected.
+    """
+    if not secure or name.startswith(HOST_COOKIE_PREFIX):
+        return name
+    return f"{HOST_COOKIE_PREFIX}{name}"
 
 
 class Settings(BaseSettings):
@@ -90,6 +103,18 @@ class Settings(BaseSettings):
     # because a synthetic extraction must never stand in for a real one.
     ai_provider: Literal["unconfigured", "mock"] = "unconfigured"
 
+    # --- Effective cookie names (CF-179) -----------------------------------
+    # Authentication, CSRF checks, cookie helpers and tests must all read the
+    # session through these properties: the ``__Host-`` prefix is applied once
+    # here instead of being hardcoded at each call site.
+    @property
+    def effective_session_cookie_name(self) -> str:
+        return _with_host_prefix(self.session_cookie_name, secure=self.session_cookie_secure)
+
+    @property
+    def effective_csrf_cookie_name(self) -> str:
+        return _with_host_prefix(self.csrf_cookie_name, secure=self.session_cookie_secure)
+
     @model_validator(mode="after")
     def _validate_authentication(self) -> Self:
         if self.auth_provider == "mock" and self.environment not in MOCK_PROVIDER_ENVIRONMENTS:
@@ -119,6 +144,14 @@ class Settings(BaseSettings):
 
         if self.environment in PROTECTED_ENVIRONMENTS and not self.session_cookie_secure:
             raise ValueError("SESSION_COOKIE_SECURE must be true in staging and production")
+
+        if not self.session_cookie_secure:
+            for cookie_name in (self.session_cookie_name, self.csrf_cookie_name):
+                if cookie_name.startswith(HOST_COOKIE_PREFIX):
+                    raise ValueError(
+                        f"{cookie_name} requires SESSION_COOKIE_SECURE=true; "
+                        "browsers reject __Host- cookies without Secure"
+                    )
 
         if self.environment in PROTECTED_ENVIRONMENTS:
             redirect_uri = urlsplit(self.workos_redirect_uri)

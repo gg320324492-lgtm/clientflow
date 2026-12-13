@@ -203,3 +203,22 @@ async def test_handler_exception_still_completes_the_lease_path() -> None:
     assert result.retried == 1
     assert len(dispatcher.retried) == 1
     assert dispatcher.retried[0][1] == "handler_error"
+
+
+async def test_handler_exception_after_heartbeat_loss_counts_lost() -> None:
+    """A handler bug must not resurrect a lost lease: no fail, no complete."""
+    dispatcher = FakeDispatcher(fail_renew_after=1)  # pre-renew ok, beats fail
+
+    class SlowBrokenHandler:
+        async def handle(self, work: ClaimedWork) -> HandlerResult:
+            await asyncio.sleep(0.08)  # the heartbeat loses the lease during this
+            raise RuntimeError("handler bug")
+
+    result = await _worker(dispatcher, SlowBrokenHandler()).run_once()
+
+    assert result.lost_leases == 1
+    assert result.retried == 0
+    assert result.completed == 0
+    assert dispatcher.completed == []
+    assert dispatcher.failed == []
+    assert dispatcher.retried == []

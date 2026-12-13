@@ -736,7 +736,10 @@ class WorkflowWorker:
     ) -> tuple[HandlerResult, bool]:
         """Run a handler while a heartbeat renews its lease.
 
-        Returns the handler result and whether the lease was still held. The
+        Returns the handler result and whether the lease was still held. A
+        handler bug (any non-``LeaseLostError`` exception) becomes a retry
+        result here, so a lease lost mid-handler is never swallowed by the
+        error path: the caller sees ``lease_held=False`` either way. The
         heartbeat stops the moment the handler ends, so no renew task outlives
         the tick (an abandoned task would raise "never awaited" warnings and
         keep renewing rows the worker no longer owns).
@@ -755,7 +758,13 @@ class WorkflowWorker:
 
         heartbeat = asyncio.create_task(_beat())
         try:
-            result = await handler.handle(work)
+            try:
+                result = await handler.handle(work)
+            except LeaseLostError:
+                # The handler itself observed the loss; treat it the same way.
+                return HandlerResult.retry("handler_error"), False
+            except Exception:  # noqa: BLE001 - a handler bug must not kill the tick
+                result = HandlerResult.retry("handler_error")
         finally:
             heartbeat.cancel()
             with suppress(asyncio.CancelledError):
@@ -783,9 +792,6 @@ class WorkflowWorker:
                 except LeaseLostError:
                     lost += 1
                     continue
-                except Exception:  # noqa: BLE001 - a handler bug must not kill the tick
-                    result = HandlerResult.retry("handler_error")
-                    lease_held = True
                 if not lease_held:
                     # The new owner already took the row; applying our result
                     # would overwrite its claim. Leave the outcome to the owner.

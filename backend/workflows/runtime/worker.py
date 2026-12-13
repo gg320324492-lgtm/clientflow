@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -706,6 +707,7 @@ class WorkflowWorker:
         handlers: HandlerRegistry,
         worker_id: str,
         clock: Callable[[], datetime] = utc_now,
+        heartbeat_interval: float | None = None,
     ) -> None:
         if not worker_id:
             raise ValueError("worker_id is required")
@@ -713,10 +715,52 @@ class WorkflowWorker:
         self._handlers = handlers
         self._worker_id = worker_id
         self._clock = clock
+        # ``None`` derives the interval from the dispatcher's lease so a
+        # heartbeat always fires well before the lease can expire (CF-172).
+        self._heartbeat_interval = heartbeat_interval
 
     @property
     def worker_id(self) -> str:
         return self._worker_id
+
+    def _heartbeat_seconds(self) -> float:
+        """Return the renew cadence: a third of the lease, at least one second."""
+        if self._heartbeat_interval is not None:
+            return self._heartbeat_interval
+        return max(self._dispatcher.lease_seconds / 3, 1.0)
+
+    async def _run_with_heartbeat(
+        self,
+        handler: WorkHandler,
+        work: ClaimedWork,
+    ) -> tuple[HandlerResult, bool]:
+        """Run a handler while a heartbeat renews its lease.
+
+        Returns the handler result and whether the lease was still held. The
+        heartbeat stops the moment the handler ends, so no renew task outlives
+        the tick (an abandoned task would raise "never awaited" warnings and
+        keep renewing rows the worker no longer owns).
+        """
+        lost_lease = False
+
+        async def _beat() -> None:
+            nonlocal lost_lease
+            while True:
+                await asyncio.sleep(self._heartbeat_seconds())
+                try:
+                    await self._dispatcher.renew(work)
+                except LeaseLostError:
+                    lost_lease = True
+                    return
+
+        heartbeat = asyncio.create_task(_beat())
+        try:
+            result = await handler.handle(work)
+        finally:
+            heartbeat.cancel()
+            with suppress(asyncio.CancelledError):
+                await heartbeat
+        return result, not lost_lease
 
     async def run_once(self, *, limit: int = 10) -> TickResult:
         """Claim and process at most ``limit`` due rows."""
@@ -728,12 +772,25 @@ class WorkflowWorker:
                 result = HandlerResult.failed("unsupported_work_type")
             else:
                 try:
-                    result = await handler.handle(work)
+                    # Re-assert the lease before executing: a batch claimed
+                    # earlier in this tick may already be near expiry (CF-172).
+                    await self._dispatcher.renew(work)
+                except LeaseLostError:
+                    lost += 1
+                    continue
+                try:
+                    result, lease_held = await self._run_with_heartbeat(handler, work)
                 except LeaseLostError:
                     lost += 1
                     continue
                 except Exception:  # noqa: BLE001 - a handler bug must not kill the tick
                     result = HandlerResult.retry("handler_error")
+                    lease_held = True
+                if not lease_held:
+                    # The new owner already took the row; applying our result
+                    # would overwrite its claim. Leave the outcome to the owner.
+                    lost += 1
+                    continue
             try:
                 if result.outcome is HandlerOutcome.SUCCEEDED:
                     await self._dispatcher.complete(work)

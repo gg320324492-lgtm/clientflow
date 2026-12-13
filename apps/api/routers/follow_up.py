@@ -29,7 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from backend.communication.models import (
     CommunicationChannel,
@@ -231,6 +231,7 @@ async def read_follow_up_policy(
 
 @router.put(
     "/api/v1/settings/follow-up",
+    dependencies=[Depends(require_csrf)],
     response_model=FollowUpPolicyResponse,
     status_code=201,
     summary="Append an immutable follow-up policy version (CF-164)",

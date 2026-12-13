@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from backend.communication.models import (
     CommunicationChannel,
@@ -189,6 +189,7 @@ async def list_permission_evidence(
 
 @router.post(
     "/permission-evidence",
+    dependencies=[Depends(require_csrf)],
     response_model=PermissionEvidenceItem,
     status_code=201,
 )

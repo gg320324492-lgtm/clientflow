@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -215,6 +215,7 @@ async def list_review_queue(
 
 @router.post(
     "/api/v1/reviews/{routing_decision_id}/override",
+    dependencies=[Depends(require_csrf)],
     response_model=ReviewResolutionResponse,
     status_code=201,
 )

@@ -33,7 +33,7 @@ from backend.identity.models import (
     Tenant,
     User,
 )
-from tests.conftest import StubReadinessProbe
+from tests.conftest import CsrfAsyncClient, StubReadinessProbe
 
 pytestmark = [pytest.mark.integration, pytest.mark.tenant]
 
@@ -62,7 +62,7 @@ def policy_app(
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(
+    return CsrfAsyncClient(
         transport=ASGITransport(app=app),
         base_url="https://api.test",
         follow_redirects=False,

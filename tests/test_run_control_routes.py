@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -45,6 +45,7 @@ from backend.workflows.tests.fakes import (
     FakeOperationRepository,
     FakeRuntimeRepository,
 )
+from tests.conftest import csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -171,11 +172,12 @@ def _build_app(
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(
         _context(role, tenant_id)
     )
+    install_csrf_session(app)
     return app
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    return csrf_client(app)
 
 
 async def test_viewer_cannot_preview_or_retry() -> None:

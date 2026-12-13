@@ -327,15 +327,25 @@ async def test_tenant_selection_requires_csrf(
     auth_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with _client(tenant_app) as client:
-        await _complete_login(client)
+        csrf = await _complete_login(client)
         _, membership_id = await _seed_membership(auth_session_factory, slug="csrf")
+        body = {"membership_id": str(membership_id)}
 
-        response = await client.post(
-            "/auth/tenant",
-            json={"membership_id": str(membership_id)},
+        missing = await client.post("/auth/tenant", json=body)
+        cookie_mismatch = await client.post(
+            "/auth/tenant", json=body, headers={"X-CSRF-Token": "wrong-token"}
         )
+        client.cookies.set("cf_csrf", "attacker-token")
+        session_mismatch = await client.post(
+            "/auth/tenant", json=body, headers={"X-CSRF-Token": "attacker-token"}
+        )
+        client.cookies.set("cf_csrf", csrf)
+        accepted = await client.post("/auth/tenant", json=body, headers={"X-CSRF-Token": csrf})
 
-    _assert_problem(response, status_code=403, code="csrf_failed")
+    _assert_problem(missing, status_code=403, code="csrf_failed")
+    _assert_problem(cookie_mismatch, status_code=403, code="csrf_failed")
+    _assert_problem(session_mismatch, status_code=403, code="csrf_failed")
+    assert accepted.status_code == 200
 
 
 async def test_disabled_user_loses_tenant_access(

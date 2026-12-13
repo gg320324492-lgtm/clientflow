@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from backend.communication.outbound import OutboundPauseService, OutboundPauseState
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -81,6 +81,7 @@ async def get_emergency_pause(
 
 @router.post(
     "/emergency-pause",
+    dependencies=[Depends(require_csrf)],
     response_model=EmergencyPauseStateResponse,
     summary="Pause new outbound provider submissions",
 )
@@ -99,6 +100,7 @@ async def pause_outbound(
 
 @router.delete(
     "/emergency-pause",
+    dependencies=[Depends(require_csrf)],
     response_model=EmergencyPauseStateResponse,
     summary="Resume new outbound provider submissions",
 )

@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import problem_response
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
@@ -209,6 +209,7 @@ def _to_sender_item(sender: EmailSenderIdentity, ready: bool) -> EmailSenderItem
 
 @router.post(
     "/api/v1/integrations/email/connections",
+    dependencies=[Depends(require_csrf)],
     response_model=EmailConnectionItem,
     status_code=status.HTTP_201_CREATED,
     summary="Create a provider connection with a one-time credential",
@@ -247,6 +248,7 @@ async def list_email_connections(
 
 @router.post(
     "/api/v1/integrations/email/connections/{connection_id}/rotate",
+    dependencies=[Depends(require_csrf)],
     response_model=EmailConnectionItem,
     summary="Rotate the stored credential and reset verification",
 )
@@ -266,6 +268,7 @@ async def rotate_email_credential(
 
 @router.post(
     "/api/v1/integrations/email/connections/{connection_id}/test",
+    dependencies=[Depends(require_csrf)],
     response_model=EmailConnectionTestResponse,
     summary="Probe the connection through an injected transport",
 )
@@ -287,6 +290,7 @@ async def test_email_connection(
 
 @router.post(
     "/api/v1/integrations/email/connections/{connection_id}/senders",
+    dependencies=[Depends(require_csrf)],
     response_model=EmailSenderItem,
     status_code=status.HTTP_201_CREATED,
     summary="Register an unverified sender identity",
@@ -314,6 +318,7 @@ async def register_email_sender(
 
 @router.post(
     "/api/v1/integrations/email/senders/{sender_id}/verify",
+    dependencies=[Depends(require_csrf)],
     response_model=EmailSenderVerifyResponse,
     summary="Ask the injected verifier to verify a sender identity",
 )

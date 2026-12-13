@@ -132,4 +132,5 @@ CF-174,443,https://github.com/gg320324492-lgtm/clientflow/issues/443,Add outbox-
 CF-175,448,https://github.com/gg320324492-lgtm/clientflow/issues/448,Enforce server-side CSRF on every session write route,E01,M9,P0,completed,
 CF-176,450,https://github.com/gg320324492-lgtm/clientflow/issues/450,Require a verified provider email before binding users,E01,M9,P0,completed,
 CF-177,447,https://github.com/gg320324492-lgtm/clientflow/issues/447,Fix the pilot runbook from the CF-171 gap review,E10,M9,P1,completed,
+CF-178,453,https://github.com/gg320324492-lgtm/clientflow/issues/453,Fix the remaining runtime findings M5/M6/M7,E04,M9,P0,completed,
 CF-170,426,https://github.com/gg320324492-lgtm/clientflow/issues/426,Review workflow runtime and retention reliability,E04,M9,P1,completed,

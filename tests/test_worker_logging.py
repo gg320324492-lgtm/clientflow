@@ -210,3 +210,53 @@ def test_configure_logging_honours_the_environment(monkeypatch: pytest.MonkeyPat
     monkeypatch.delenv("CLIENTFLOW_LOG_LEVEL")
     worker_main._configure_logging()  # noqa: SLF001
     assert calls[-1]["level"] == logging.INFO
+
+
+class _StopLoop(BaseException):
+    """Escapes ``run_forever``: only ``Exception`` is caught and retried."""
+
+
+class _FlakyDispatcher:
+    """``claim`` raises ``failures`` times, then reports an empty tick."""
+
+    lease_seconds = 60.0
+
+    def __init__(self, failures: int) -> None:
+        self._failures = failures
+        self.claims = 0
+
+    async def claim(self, worker_id: str, *, limit: int = 10) -> list[ClaimedWork]:
+        self.claims += 1
+        if self.claims <= self._failures:
+            raise RuntimeError("database temporarily unavailable")
+        return []
+
+
+async def test_run_forever_survives_transient_tick_failures(
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CF-178/M7: a failed tick is logged, backs off, and the loop continues."""
+    dispatcher = _FlakyDispatcher(failures=2)
+    worker = WorkflowWorker(
+        dispatcher=dispatcher,  # type: ignore[arg-type]
+        handlers=HandlerRegistry(),
+        worker_id="worker-test",
+    )
+    delays: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        delays.append(seconds)
+        if len(delays) == 3:
+            raise _StopLoop
+
+    monkeypatch.setattr("backend.workflows.runtime.worker.asyncio.sleep", fake_sleep)
+
+    with caplog.at_level(logging.INFO, logger=WORKER_LOGGER), pytest.raises(_StopLoop):
+        await worker.run_forever(limit=10, idle_seconds=0.5)
+
+    # Two failures, then one empty tick; the third sleep ends the loop.
+    assert dispatcher.claims == 3
+    assert delays == [0.5, 1.0, 0.5], "failure backoff grows and resets on success"
+    assert caplog.text.count("worker tick failed") == 2
+    assert "RuntimeError: database temporarily unavailable" in caplog.text

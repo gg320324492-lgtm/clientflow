@@ -33,9 +33,10 @@ DDL is transactional, so a crash or error rolls the trigger state back with the
 deletes. Foreign-key checks stay active; we do not use
 ``session_replication_role = replica``, which would switch off every trigger
 (including FK enforcement) for the session. The cost is that the ALTER takes an
-``ACCESS EXCLUSIVE`` lock on the table until the transaction commits, so the
-purge is meant for a maintenance window and deletes in batches to bound lock
-duration where possible.
+``ACCESS EXCLUSIVE`` lock on the table until the transaction commits. Each
+batch therefore runs in its own short transaction (CF-178/M5): the lock is
+released between batches, and a crash rolls back at most one batch instead of
+the whole table.
 """
 
 from __future__ import annotations
@@ -100,6 +101,12 @@ STEP_BOUND_JOB_TYPES: tuple[str, ...] = (
     "workflow_step.execute",
     "workflow.step.wait_until",
 )
+
+#: Jobs whose ``aggregate_id`` is a lead id. The extraction job is enqueued by
+#: the outbox handler and points at the lead, not at a run or step, so it has
+#: to be deleted explicitly when the lead is purged (CF-178/M6). No foreign key
+#: ties it to the lead, so nothing else would remove it.
+LEAD_BOUND_JOB_TYPES: tuple[str, ...] = ("lead.qualification.extract",)
 
 
 def _months_before(value: datetime, months: int) -> datetime:
@@ -415,21 +422,35 @@ class PurgeRunner:
                 trigger_bypass=spec.trigger is not None,
             )
 
-        async with self._session_factory() as session, session.begin():
-            if spec.trigger is not None:
-                await session.execute(
-                    text(f'ALTER TABLE "{spec.name}" DISABLE TRIGGER "{spec.trigger}"')
+        deleted = 0
+        batches = 0
+        while True:
+            # CF-178 (M5): one transaction per batch. The trigger bypass DDL,
+            # the job deletes, the row delete and the audit row all commit
+            # together, so the ACCESS EXCLUSIVE lock taken by ``ALTER TABLE``
+            # lasts only for this batch instead of the whole table. A crash
+            # rolls back at most one batch; earlier batches stay committed and
+            # a rerun converges because deleted rows no longer match.
+            async with self._session_factory() as session, session.begin():
+                if spec.trigger is not None:
+                    await session.execute(
+                        text(f'ALTER TABLE "{spec.name}" DISABLE TRIGGER "{spec.trigger}"')
+                    )
+                rows = await self._delete_batch(
+                    session,
+                    spec,
+                    run_id=run_id,
+                    run_at=run_at,
+                    batch_index=batches,
                 )
-            deleted, batches = await self._delete_batches(
-                session,
-                spec,
-                run_id=run_id,
-                run_at=run_at,
-            )
-            if spec.trigger is not None:
-                await session.execute(
-                    text(f'ALTER TABLE "{spec.name}" ENABLE TRIGGER "{spec.trigger}"')
-                )
+                if spec.trigger is not None:
+                    await session.execute(
+                        text(f'ALTER TABLE "{spec.name}" ENABLE TRIGGER "{spec.trigger}"')
+                    )
+            if rows == 0:
+                break
+            deleted += rows
+            batches += 1
         return TableOutcome(
             table=spec.name,
             rows=deleted,
@@ -437,64 +458,68 @@ class PurgeRunner:
             trigger_bypass=spec.trigger is not None,
         )
 
-    async def _delete_batches(
+    async def _delete_batch(
         self,
         session: AsyncSession,
         spec: _TableSpec,
         *,
         run_id: UUID,
         run_at: datetime,
-    ) -> tuple[int, int]:
-        deleted = 0
-        batches = 0
-        while True:
-            batch_ids = (
-                select(spec.table.c.id)
-                .where(spec.condition)
-                .order_by(spec.table.c.id)
-                .limit(self._policy.batch_size)
+        batch_index: int,
+    ) -> int:
+        """Delete at most ``batch_size`` rows and return how many were removed."""
+        batch_ids = (
+            select(spec.table.c.id)
+            .where(spec.condition)
+            .order_by(spec.table.c.id)
+            .limit(self._policy.batch_size)
+        )
+        if spec.job_scope is not None:
+            # Same transaction as the row delete: a job must never outlive
+            # the aggregate it refers to, and no FK enforces that today.
+            run_ids = (
+                batch_ids
+                if spec.job_scope == "run"
+                else select(WorkflowRun.id).where(WorkflowRun.lead_id.in_(batch_ids))
             )
-            if spec.job_scope is not None:
-                # Same transaction as the row delete: a job must never outlive
-                # the aggregate it refers to, and no FK enforces that today.
-                run_ids = (
-                    batch_ids
-                    if spec.job_scope == "run"
-                    else select(WorkflowRun.id).where(WorkflowRun.lead_id.in_(batch_ids))
+            step_ids = select(WorkflowStepRun.id).where(WorkflowStepRun.run_id.in_(run_ids))
+            await session.execute(
+                delete(DurableJob).where(
+                    DurableJob.job_type.in_(RUN_BOUND_JOB_TYPES),
+                    DurableJob.aggregate_id.in_(run_ids),
                 )
-                step_ids = select(WorkflowStepRun.id).where(WorkflowStepRun.run_id.in_(run_ids))
+            )
+            await session.execute(
+                delete(DurableJob).where(
+                    DurableJob.job_type.in_(STEP_BOUND_JOB_TYPES),
+                    DurableJob.aggregate_id.in_(step_ids),
+                )
+            )
+            if spec.job_scope == "lead":
+                # CF-178/M6: the extraction job points straight at the lead.
                 await session.execute(
                     delete(DurableJob).where(
-                        DurableJob.job_type.in_(RUN_BOUND_JOB_TYPES),
-                        DurableJob.aggregate_id.in_(run_ids),
+                        DurableJob.job_type.in_(LEAD_BOUND_JOB_TYPES),
+                        DurableJob.aggregate_id.in_(batch_ids),
                     )
                 )
-                await session.execute(
-                    delete(DurableJob).where(
-                        DurableJob.job_type.in_(STEP_BOUND_JOB_TYPES),
-                        DurableJob.aggregate_id.in_(step_ids),
-                    )
-                )
-            result = cast(
-                CursorResult[Any],
-                await session.execute(delete(spec.table).where(spec.table.c.id.in_(batch_ids))),
-            )
-            rows = int(result.rowcount or 0)
-            if rows == 0:
-                break
+        result = cast(
+            CursorResult[Any],
+            await session.execute(delete(spec.table).where(spec.table.c.id.in_(batch_ids))),
+        )
+        rows = int(result.rowcount or 0)
+        if rows:
             session.add(
                 RetentionPurgeAudit(
                     purge_run_id=run_id,
                     table_name=spec.name,
-                    batch_index=batches,
+                    batch_index=batch_index,
                     rows_deleted=rows,
                     window_start=spec.cutoff,
                     window_end=run_at,
                 )
             )
-            deleted += rows
-            batches += 1
-        return deleted, batches
+        return rows
 
 
 async def run_purge(

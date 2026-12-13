@@ -348,8 +348,14 @@ class SoftDeleteRunner:
 
         marked = 0
         batches = 0
-        async with self._session_factory() as session, session.begin():
-            while True:
+        while True:
+            # CF-178 (M5): one transaction per batch. The audit row commits
+            # with the rows it describes, and the row locks are released
+            # between batches instead of being held until the whole table has
+            # been scanned. An interrupted run leaves every earlier batch
+            # committed; rerunning converges because the ``deleted_at IS NULL``
+            # predicate no longer matches marked rows.
+            async with self._session_factory() as session, session.begin():
                 batch_ids = (
                     select(spec.table.c.id)
                     .where(spec.condition)
@@ -365,21 +371,22 @@ class SoftDeleteRunner:
                     ),
                 )
                 rows = int(result.rowcount or 0)
-                if rows == 0:
-                    break
-                session.add(
-                    RetentionSoftDeleteAudit(
-                        soft_delete_run_id=run_id,
-                        tenant_id=spec.tenant_id,
-                        table_name=spec.name,
-                        batch_index=batches,
-                        rows_marked=rows,
-                        cutoff=cutoff,
-                        run_at=run_at,
+                if rows:
+                    session.add(
+                        RetentionSoftDeleteAudit(
+                            soft_delete_run_id=run_id,
+                            tenant_id=spec.tenant_id,
+                            table_name=spec.name,
+                            batch_index=batches,
+                            rows_marked=rows,
+                            cutoff=cutoff,
+                            run_at=run_at,
+                        )
                     )
-                )
-                marked += rows
-                batches += 1
+            if rows == 0:
+                break
+            marked += rows
+            batches += 1
         return marked, batches
 
 

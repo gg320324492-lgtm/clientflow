@@ -929,6 +929,107 @@ async def test_durable_jobs_do_not_outlive_their_run(
     assert await _count_jobs(session_factory, ids["step"]) == 0
 
 
+async def test_extraction_job_is_purged_with_its_lead(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """CF-178/M6: the lead-bound extraction job must not become an orphan."""
+    tenant = await _commit_tenant(session_factory)
+    purged_lead = await _commit_lead(session_factory, tenant.id, deleted_at=OLD_SOFT)
+    bare_lead = await _commit_lead(session_factory, tenant.id, deleted_at=OLD_SOFT)
+    retained_lead = await _commit_lead(session_factory, tenant.id, deleted_at=RECENT_SOFT)
+    jobs = [
+        _job(
+            tenant.id,
+            aggregate_type="lead",
+            aggregate_id=purged_lead.id,
+            job_type="lead.qualification.extract",
+        ),
+        _job(
+            tenant.id,
+            aggregate_type="lead",
+            aggregate_id=retained_lead.id,
+            job_type="lead.qualification.extract",
+        ),
+    ]
+    async with session_factory() as session:
+        session.add_all(jobs)
+        await session.commit()
+
+    await run_purge(session_factory, apply=True, now=NOW)
+
+    assert not await _exists(session_factory, Lead, purged_lead.id)
+    # A lead with no job is purged without an error.
+    assert not await _exists(session_factory, Lead, bare_lead.id)
+    assert await _exists(session_factory, Lead, retained_lead.id)
+    assert await _count_jobs(session_factory, purged_lead.id) == 0
+    assert await _count_jobs(session_factory, retained_lead.id) == 1
+
+
+class _FlakySessionFactory:
+    """Fail the ``fail_on``-th time a session is opened (CF-178/M5)."""
+
+    def __init__(
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        *,
+        fail_on: int,
+    ) -> None:
+        self._factory = factory
+        self._fail_on = fail_on
+        self.calls = 0
+
+    def __call__(self) -> AsyncSession:
+        self.calls += 1
+        if self.calls == self._fail_on:
+            raise RuntimeError("injected interruption")
+        return self._factory()
+
+
+async def test_interrupted_purge_keeps_committed_batches_and_converges(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Each purge batch commits on its own (CF-178/M5)."""
+    tenant = await _commit_tenant(session_factory)
+    for _ in range(3):
+        await _commit_lead(session_factory, tenant.id, deleted_at=OLD_SOFT)
+
+    # With one row per batch the spec order is: workflow_run (empty batch),
+    # lead_extraction_result (empty batch), then lead batch 1. Call 4 opens
+    # lead batch 2, after batch 1 has already committed.
+    flaky = _FlakySessionFactory(session_factory, fail_on=4)
+    with pytest.raises(RuntimeError, match="injected interruption"):
+        await run_purge(
+            flaky,  # type: ignore[arg-type]
+            apply=True,
+            policy=PurgePolicy(batch_size=1),
+            now=NOW,
+        )
+
+    async with session_factory() as session:
+        remaining = await session.scalar(select(func.count()).select_from(Lead))
+        audits = (
+            await session.scalars(
+                select(RetentionPurgeAudit).where(RetentionPurgeAudit.table_name == "lead")
+            )
+        ).all()
+    assert remaining == 2, "the batch committed before the interruption must survive"
+    assert len(audits) == 1
+    assert audits[0].rows_deleted == 1
+
+    await run_purge(session_factory, apply=True, policy=PurgePolicy(batch_size=1), now=NOW)
+
+    async with session_factory() as session:
+        remaining = await session.scalar(select(func.count()).select_from(Lead))
+        audits = (
+            await session.scalars(
+                select(RetentionPurgeAudit).where(RetentionPurgeAudit.table_name == "lead")
+            )
+        ).all()
+    assert remaining == 0
+    assert len(audits) == 3
+    assert sum(row.rows_deleted for row in audits) == 3
+
+
 async def test_dry_run_counts_runs_without_changing_rows(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

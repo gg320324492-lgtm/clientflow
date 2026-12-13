@@ -118,6 +118,8 @@ export type {
   FollowUpPolicyRuleInput,
   UpdateWorkspaceRequest,
   WorkspaceSettings,
+  BusinessHours,
+  BusinessHoursDay,
   LeadActivityQuery,
   LeadAssignmentRequest,
   AddLeadNoteRequest,

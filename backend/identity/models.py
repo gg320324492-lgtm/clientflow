@@ -24,6 +24,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.shared.database.base import Base
@@ -85,6 +86,8 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
     locale: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'en'"))
+    # CF-168: 可空；未配置为 null。形状由 API 层校验（七个键，null=休息）。
+    business_hours: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[TenantStatus] = mapped_column(
         Enum(
             TenantStatus,

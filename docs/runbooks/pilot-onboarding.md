@@ -863,6 +863,48 @@ no edit or delete, and the activity read applies the usual redaction. A blank or
 over-long note answers `422 invalid_note`; a missing or foreign lead answers
 `404 lead_not_found` — the detail-page form shows both as inline messages.
 
+### 8.12 "How do I follow one request through the logs?"
+
+Every API response carries an `X-Request-ID` header. If the caller sends a
+well-formed `X-Request-ID` (`A–Z`, `a–z`, `0–9`, `.`, `_`, `:`, `-`, at most 64
+characters), the API reuses it; otherwise it generates one. The same value is
+also returned as `request_id` in `application/problem+json` error bodies and is
+attached to every access line, so one grep finds the whole request:
+
+```bash
+# API container (Compose)
+docker compose logs api | grep '"request_id": "pilot-trace-42"'
+```
+
+The API and worker emit one JSON object per line on stdout. The fields an
+operator uses are `time`, `level`, `logger`, `event`, `request_id`, `method`,
+`path`, `status`, `duration_ms` and `tenant_id` (present once the session's
+tenant is resolved; worker lines omit `request_id`). The path never includes
+the query string, and cookies, CSRF tokens, `Authorization` headers and request
+bodies are never logged. `CLIENTFLOW_LOG_LEVEL` (default `INFO`) raises or
+lowers verbosity in both processes. `/health/live` and `/health/ready` are
+logged at `DEBUG`, so probes do not fill an `INFO` log.
+
+For the current backlog, an Admin or Owner calls the read-only summary:
+
+```bash
+curl -s -b "cf_session=<session-cookie>" \
+  https://<host>/ops/status | jq
+```
+
+It returns tenant-scoped counters and no customer data:
+
+- `workflow_jobs` / `step_jobs`: `pending`, `retrying` (pending with at least
+  one failed attempt), `processing`, `failed` durable jobs;
+- `outbox`: `pending`, `processing`, `failed` outbox rows;
+- `retention`: the newest `soft_delete` and `purge` run with its status,
+  timestamps, processed row count and `stale: true` when a `running` row is
+  older than an hour (a stranded scheduler run).
+
+A growing `pending` with a flat `processing` means the worker is not making
+progress; a growing `failed` needs the matching worker-retry command. The
+endpoint is diagnostic only and cannot enqueue, retry or delete anything.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

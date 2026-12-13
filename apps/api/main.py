@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.api.auth_wiring import build_identity_provider
 from apps.api.problems import ApiProblem, api_problem_handler
+from apps.api.request_context import RequestContextMiddleware
 from apps.api.routers import (
     action_proposals,
     activity,
@@ -26,6 +27,7 @@ from apps.api.routers import (
     leads,
     onboarding,
     operations,
+    ops,
     outbound_pause,
     overview,
     qualification_settings,
@@ -59,6 +61,7 @@ from backend.shared.database.engine import (
     create_session_factory,
 )
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
+from backend.shared.logging import configure_logging
 from backend.shared.security.rate_limit import FixedWindowRateLimiter
 from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
@@ -85,6 +88,7 @@ def create_app(
     both the probe and request sessions and is disposed on shutdown.
     """
     resolved_settings = settings or Settings()
+    configure_logging()
 
     engine: AsyncEngine | None = None
     if readiness_probe is None:
@@ -113,6 +117,10 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = resolved_settings
+    # M9: request id + one structured access line per request. Registered
+    # first so it wraps every other middleware and response.
+    app.add_middleware(RequestContextMiddleware)
+
     # CF-179: nosniff / frame-ancestors / Referrer-Policy on every response.
     # HSTS is tied to the Secure session cookie setting, which is mandatory in
     # staging and production and therefore means the origin is served over TLS.
@@ -199,6 +207,7 @@ def create_app(
         followup_stops.followup_stop_problem_handler,
     )
     app.include_router(health.router)
+    app.include_router(ops.router)
     app.include_router(auth.router)
     app.include_router(tenant.router)
     app.include_router(team.router)

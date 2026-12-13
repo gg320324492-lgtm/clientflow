@@ -45,10 +45,14 @@ def problem_response(
 async def api_problem_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ApiProblem):
         raise exc
+    # The middleware assigns the id before routing, so this is the same value
+    # that appears in the response header and the access log. Fall back to the
+    # inbound header for handlers invoked without the middleware (unit tests).
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID")
     return problem_response(
         status_code=exc.status_code,
         code=exc.code,
         detail=exc.detail,
         status=exc.status,
-        request_id=request.headers.get("X-Request-ID"),
+        request_id=request_id,
     )

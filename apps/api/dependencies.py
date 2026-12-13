@@ -112,12 +112,13 @@ def get_tenant_context_service(
 
 
 async def get_current_tenant(
+    request: Request,
     resolved: Annotated[ResolvedSession, Depends(get_current_session)],
     service: Annotated[TenantContextService, Depends(get_tenant_context_service)],
 ) -> TenantContext:
     """Resolve tenant scope from the session only; request input is ignored."""
     try:
-        return await service.resolve(
+        context = await service.resolve(
             resolved.user.id,
             resolved.session.selected_membership_id,
         )
@@ -133,6 +134,10 @@ async def get_current_tenant(
             code="tenant_access_denied",
             detail="No active tenant membership is available.",
         ) from None
+    # M9: the access log includes tenant_id once an authenticated context
+    # exists. It is server-derived and never read from the request.
+    request.state.tenant_id = str(context.tenant_id)
+    return context
 
 
 def get_authorization_service(

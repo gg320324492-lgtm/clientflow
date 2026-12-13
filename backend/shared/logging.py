@@ -35,6 +35,12 @@ DEFAULT_LOG_LEVEL = "INFO"
 #: agree without importing the FastAPI application.
 ACCESS_LOGGER_NAME = "clientflow.access"
 
+#: Third-party loggers that print raw URLs at INFO — including query strings
+#: with authorization codes and state tokens. They stay at WARNING so a
+#: secret never reaches a log line (found by the CF-182 CI run, which captured
+#: an httpx line carrying ``code=...&state=...``).
+QUIET_LOGGERS = ("httpx", "httpcore")
+
 #: Structured fields that may arrive through ``extra=``. They are promoted to
 #: top-level JSON keys and never duplicated in the catch-all extras block.
 STRUCTURED_FIELDS = (
@@ -129,6 +135,8 @@ def configure_logging(level_name: str | None = None) -> None:
         handlers=[_build_handler()],
         force=False,
     )
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def _build_handler() -> logging.Handler:

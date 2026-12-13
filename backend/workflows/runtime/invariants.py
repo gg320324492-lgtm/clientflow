@@ -13,15 +13,26 @@ admits no next step.
 A run has a path forward when any of these holds:
 
 * it is ``queued`` — the scheduler materialises its dispatch job;
-* it has a ``pending`` or ``retryable_failed`` step — the scheduler enqueues it
+* it has a ``pending`` step with no terminal job — the scheduler enqueues it
   once its graph predecessors are satisfied (an unsatisfied predecessor is
   itself one of these states, so the chain terminates at a startable step);
+* it has a ``pending``, ``retryable_failed`` or ``running`` step with a live
+  (pending/processing) durable job — a worker owns it or will claim it;
 * it has a ``waiting`` step with a ``due_at`` — the scheduler wakes it;
-* it has a ``needs_review`` step — a human decision resolves it;
-* it has a ``running`` step with a live (pending/processing) durable job — a
-  worker owns it.
+* it has a ``needs_review`` step — a human decision resolves it.
 
-Anything else is stuck: no sweep and no operator action can move it.
+CF-173 tightened the job condition. CF-170 (H2) found the chain break where a
+``running`` step's job was terminalised to ``FAILED`` after the attempt budget
+was exhausted: the scheduler never re-enqueues a running step and a ``FAILED``
+job blocks a re-enqueue, so only a live job means a worker owns the work. The
+same alignment fixes the M4 false negative: a ``retryable_failed`` (or
+``pending``) step whose execute job is ``FAILED`` has no automatic path — the
+scheduler neither retries that state nor can it enqueue past a blocking job —
+so the run is reported instead of being shown as healthy. A manual retry (or
+the CF-173 ``repair-step-jobs`` command) is the recovery; the invariant's job
+is to make the break visible.
+
+Anything else is stuck: no sweep and no automatic recovery can move it.
 
 This is deliberately read-only. It reports; it never repairs.
 """
@@ -35,7 +46,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus
+from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.models import (
     WorkflowRun,
     WorkflowRunState,
@@ -47,12 +58,6 @@ from backend.workflows.runtime.state_machine import TERMINAL_RUN_STATES
 #: Run states that still admit a next step.
 NON_TERMINAL_RUN_STATES: tuple[WorkflowRunState, ...] = tuple(
     state for state in WorkflowRunState if state not in TERMINAL_RUN_STATES
-)
-
-#: Steps the scheduler may still enqueue.
-_SCHEDULABLE_STEP_STATES = (
-    WorkflowStepRunState.PENDING,
-    WorkflowStepRunState.RETRYABLE_FAILED,
 )
 
 #: A job in one of these states means a worker owns (or will own) the work.
@@ -111,27 +116,28 @@ async def find_stuck_runs(
     ).all():
         steps_by_run[step.run_id].append(step)
 
-    # ``aggregate_id`` is nullable; only a step id can make a step live.
-    live_job_aggregates: set[UUID] = {
-        aggregate_id
-        for aggregate_id in (
-            await session.scalars(
-                select(DurableJob.aggregate_id).where(
-                    DurableJob.tenant_id == tenant_id,
-                    DurableJob.status.in_(_LIVE_JOB_STATUSES),
-                    DurableJob.aggregate_id.in_(
-                        [step.id for steps in steps_by_run.values() for step in steps]
-                    ),
-                )
-            )
-        ).all()
-        if aggregate_id is not None
-    }
+    # ``aggregate_id`` is nullable; only a step id can make a step live. The
+    # execute-job filter matches the scheduler's blocking check (CF-173): a
+    # ``FAILED`` execute job blocks a re-enqueue, so a step whose only job is
+    # terminal has no automatic path even when its state looks schedulable.
+    step_ids = [step.id for steps in steps_by_run.values() for step in steps]
+    execute_jobs = select(DurableJob.aggregate_id, DurableJob.status).where(
+        DurableJob.tenant_id == tenant_id,
+        DurableJob.job_type == str(DurableJobType.EXECUTE_WORKFLOW_STEP),
+        DurableJob.aggregate_id.in_(step_ids),
+    )
+    live_job_aggregates: set[UUID] = set()
+    failed_job_aggregates: set[UUID] = set()
+    for aggregate_id, status in (await session.execute(execute_jobs)).all():
+        if status in _LIVE_JOB_STATUSES:
+            live_job_aggregates.add(aggregate_id)
+        elif status is DurableJobStatus.FAILED:
+            failed_job_aggregates.add(aggregate_id)
 
     stuck: list[StuckRun] = []
     for run in runs:
         steps = steps_by_run[run.id]
-        if _has_path_forward(run, steps, live_job_aggregates):
+        if _has_path_forward(run, steps, live_job_aggregates, failed_job_aggregates):
             continue
         stuck.append(
             StuckRun(
@@ -147,17 +153,30 @@ def _has_path_forward(
     run: WorkflowRun,
     steps: Sequence[WorkflowStepRun],
     live_job_aggregates: set[UUID],
+    failed_job_aggregates: set[UUID],
 ) -> bool:
     if run.state is WorkflowRunState.QUEUED:
         # The scheduler materialises the dispatch job for any queued run.
         return True
     for step in steps:
-        if step.state in _SCHEDULABLE_STEP_STATES:
-            return True
-        if step.state is WorkflowStepRunState.WAITING and step.due_at is not None:
-            return True
-        if step.state is WorkflowStepRunState.NEEDS_REVIEW:
-            return True
-        if step.state is WorkflowStepRunState.RUNNING and step.id in live_job_aggregates:
+        if step.state is WorkflowStepRunState.PENDING:
+            # The scheduler enqueues a pending step unless a terminal job
+            # blocks it (CF-173). No job row at all is still schedulable.
+            if step.id not in failed_job_aggregates or step.id in live_job_aggregates:
+                return True
+        elif step.state is WorkflowStepRunState.RETRYABLE_FAILED:
+            # Only a live job makes an automatic retry real (CF-170 M4);
+            # otherwise the manual retry is the only way forward.
+            if step.id in live_job_aggregates:
+                return True
+        elif step.state is WorkflowStepRunState.RUNNING:
+            # A running step without a live job is the CF-170 H2 chain break.
+            if step.id in live_job_aggregates:
+                return True
+        elif (
+            step.state is WorkflowStepRunState.WAITING
+            and step.due_at is not None
+            or step.state is WorkflowStepRunState.NEEDS_REVIEW
+        ):
             return True
     return False

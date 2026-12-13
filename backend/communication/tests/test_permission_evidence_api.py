@@ -22,6 +22,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from tests.conftest import CsrfAsyncClient
 from tests.fixtures.tenants import SyntheticMembership, SyntheticTenant, TenantDataFactory
 
 import backend.communication.models  # noqa: F401  (register communication tables)
@@ -133,7 +134,7 @@ def api_app(api_session_factory: async_sessionmaker[AsyncSession]) -> FastAPI:
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(
+    return CsrfAsyncClient(
         transport=ASGITransport(app=app),
         base_url="https://api.test",
         follow_redirects=False,

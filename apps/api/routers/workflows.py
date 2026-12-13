@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import problem_response
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -253,6 +253,7 @@ async def list_workflows(
 
 @router.post(
     "",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowDefinitionDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Create a logical workflow with its first draft version",
@@ -310,6 +311,7 @@ async def get_node_registry(
 
 @router.post(
     "/{workflow_id}/pause",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowDefinitionSummary,
     summary="Pause an automation: block new triggers, keep in-flight runs",
 )
@@ -328,6 +330,7 @@ async def pause_automation(
 
 @router.post(
     "/{workflow_id}/resume",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowDefinitionSummary,
     summary="Resume a paused automation after graph revalidation",
 )
@@ -389,6 +392,7 @@ async def get_version(
 
 @router.post(
     "/{workflow_id}/versions",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowVersionDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Create the next draft version without mutating published history",
@@ -410,6 +414,7 @@ async def create_draft(
 
 @router.put(
     "/{workflow_id}/versions/{version_id}",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowVersionDetail,
     summary="Save edits to a draft version in place; published rows stay immutable",
 )
@@ -432,6 +437,7 @@ async def update_draft(
 
 @router.post(
     "/{workflow_id}/versions/validate",
+    dependencies=[Depends(require_csrf)],
     response_model=ValidateGraphResponse,
     summary="Validate a graph without persisting or executing anything",
 )
@@ -454,6 +460,7 @@ async def validate_graph(
 
 @router.post(
     "/{workflow_id}/versions/{version_id}/publish",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowVersionDetail,
     summary="Publish one draft version; published rows are immutable",
 )
@@ -474,6 +481,7 @@ async def publish_version(
 
 @router.post(
     "/{workflow_id}/rollback",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowDefinitionDetail,
     summary="Point the definition at an earlier published version",
 )

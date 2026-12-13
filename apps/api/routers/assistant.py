@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.agent.audit import AgentAuditSink
@@ -56,7 +56,9 @@ from backend.workflows.observability.service import RunHistoryService
 from backend.workflows.operations.repository import SqlExternalOperationRepository
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 
-router = APIRouter(prefix="/api/v1/assistant", tags=["assistant"])
+router = APIRouter(
+    prefix="/api/v1/assistant", tags=["assistant"], dependencies=[Depends(require_csrf)]
+)
 
 require_assistant_query = require_permission(Permission.ASSISTANT_QUERY)
 

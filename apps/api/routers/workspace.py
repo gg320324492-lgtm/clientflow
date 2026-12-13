@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -162,6 +162,7 @@ async def read_workspace_settings(
 
 @router.patch(
     "/api/v1/settings/workspace",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkspaceSettings,
     summary="Update the active workspace settings (CF-163, CF-168)",
 )

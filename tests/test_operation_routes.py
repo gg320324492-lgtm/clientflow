@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -29,6 +29,7 @@ from backend.workflows.operations.models import (
     ExternalOperationState,
 )
 from backend.workflows.operations.service import ReconciliationPreview
+from tests.conftest import csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 USER_ID = UUID("33333333-3333-4333-8333-333333333333")
@@ -156,11 +157,12 @@ def _build_app(
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(
         _context(role)
     )
+    install_csrf_session(app)
     return app, service
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    return csrf_client(app)
 
 
 async def test_operator_can_list_and_read_operation_history() -> None:

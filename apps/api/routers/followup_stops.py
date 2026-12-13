@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import problem_response
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -112,6 +112,7 @@ def _view(record: FollowupStop) -> FollowupStopView:
 
 @router.post(
     "/leads/{lead_id}/followup-stops",
+    dependencies=[Depends(require_csrf)],
     response_model=FollowupStopView,
     status_code=201,
     summary="Register a manual pause or policy stop for a lead",

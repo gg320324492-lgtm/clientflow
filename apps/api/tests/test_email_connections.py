@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
+from tests.conftest import csrf_client, install_csrf_session
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -202,8 +203,7 @@ class FakeEmailConnectionService:
 
 @asynccontextmanager
 async def _client(app: FastAPI) -> AsyncIterator[AsyncClient]:
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+    async with csrf_client(app) as http_client:
         yield http_client
 
 
@@ -219,6 +219,7 @@ def _build_app(
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(
         _context(role)
     )
+    install_csrf_session(app)
     return app, service
 
 

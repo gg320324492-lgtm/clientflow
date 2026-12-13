@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
 from backend.workflows.operations.models import ExternalOperationState, OperationErrorClass
@@ -48,7 +48,9 @@ from backend.workflows.runtime.retry import RetryPolicy, RetryReason
 from backend.workflows.runtime.retry_service import RetryService
 from backend.workflows.runtime.service import WorkflowRuntimeService
 
-router = APIRouter(prefix="/api/v1/runs", tags=["run-control"])
+router = APIRouter(
+    prefix="/api/v1/runs", tags=["run-control"], dependencies=[Depends(require_csrf)]
+)
 
 require_operation_retry = require_permission(Permission.OPERATION_RETRY)
 require_operation_reconcile = require_permission(Permission.OPERATION_RECONCILE)

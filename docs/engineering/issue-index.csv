@@ -129,4 +129,7 @@ CF-171,436,https://github.com/gg320324492-lgtm/clientflow/issues/436,Review the 
 CF-172,438,https://github.com/gg320324492-lgtm/clientflow/issues/438,Renew worker leases during handlers and use the DB clock for backoff,E04,M9,P0,completed,
 CF-173,442,https://github.com/gg320324492-lgtm/clientflow/issues/442,Recover running steps whose execute job is terminal,E04,M9,P0,completed,
 CF-174,443,https://github.com/gg320324492-lgtm/clientflow/issues/443,Add outbox-retry and runtime structured logging,E04,M9,P1,completed,
+CF-175,448,https://github.com/gg320324492-lgtm/clientflow/issues/448,Enforce server-side CSRF on every session write route,E01,M9,P0,completed,
+CF-176,450,https://github.com/gg320324492-lgtm/clientflow/issues/450,Require a verified provider email before binding users,E01,M9,P0,completed,
+CF-177,447,https://github.com/gg320324492-lgtm/clientflow/issues/447,Fix the pilot runbook from the CF-171 gap review,E10,M9,P1,completed,
 CF-170,426,https://github.com/gg320324492-lgtm/clientflow/issues/426,Review workflow runtime and retention reliability,E04,M9,P1,completed,

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.identity.auth.contracts import (
     AccountDisabledError,
     AuthenticatedUser,
+    EmailNotVerifiedError,
     IdentityConflictError,
     IssuedSession,
     ProviderIdentity,
@@ -214,7 +215,14 @@ class AuthenticationService:
         Email linking is limited to rows whose ``auth_subject`` is still null
         (pre-provisioned invitations). A row already bound to another subject
         is a conflict, never an implicit takeover.
+
+        CF-176: an identity whose email the provider has not verified is
+        refused before any lookup or write. Otherwise a same-email but
+        unverified identity could bind a pre-provisioned invitation and take
+        over that membership.
         """
+        if not identity.email_verified:
+            raise EmailNotVerifiedError("provider identity email is not verified")
         subject = identity.subject.strip()
         email = identity.email.strip().lower()
         if not subject or not email:

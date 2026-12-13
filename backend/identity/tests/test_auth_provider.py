@@ -7,10 +7,13 @@ import pytest
 
 from backend.identity.auth.contracts import ProviderIdentity
 from backend.identity.auth.provider import (
+    DEFAULT_MOCK_EMAIL,
+    DEFAULT_MOCK_SUBJECT,
     MockIdentityProvider,
     ProviderError,
     WorkOSAuthKitAdapter,
     WorkOSAuthKitConfig,
+    identity_from_payload,
     supports_mock_provider,
 )
 
@@ -52,6 +55,7 @@ async def test_exchange_code_sends_form_and_parses_profile() -> None:
                 "profile": {
                     "id": "user_01",
                     "email": "ada@example.test",
+                    "email_verified": True,
                     "first_name": "Ada",
                     "last_name": "Lovelace",
                 }
@@ -69,6 +73,7 @@ async def test_exchange_code_sends_form_and_parses_profile() -> None:
     assert identity == ProviderIdentity(
         subject="user_01",
         email="ada@example.test",
+        email_verified=True,
         display_name="Ada Lovelace",
     )
     assert len(seen) == 1
@@ -84,7 +89,14 @@ async def test_exchange_code_accepts_authkit_user_shape() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
-            json={"user": {"id": "user_02", "email": "grace@example.test", "name": "Grace Hopper"}},
+            json={
+                "user": {
+                    "id": "user_02",
+                    "email": "grace@example.test",
+                    "email_verified": True,
+                    "name": "Grace Hopper",
+                }
+            },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -94,7 +106,10 @@ async def test_exchange_code_accepts_authkit_user_shape() -> None:
         )
 
     assert identity == ProviderIdentity(
-        subject="user_02", email="grace@example.test", display_name="Grace Hopper"
+        subject="user_02",
+        email="grace@example.test",
+        email_verified=True,
+        display_name="Grace Hopper",
     )
 
 
@@ -122,9 +137,39 @@ async def test_missing_claims_are_rejected() -> None:
             )
 
 
+@pytest.mark.parametrize(
+    "profile",
+    [
+        {"id": "user_04", "email": "unverified@example.test"},
+        {"id": "user_04", "email": "unverified@example.test", "email_verified": False},
+        {"id": "user_04", "email": "unverified@example.test", "email_verified": "true"},
+        {"id": "user_04", "email": "unverified@example.test", "email_verified": 1},
+        {"id": "user_04", "email": "unverified@example.test", "email_verified": None},
+    ],
+    ids=["missing", "false", "string", "integer", "null"],
+)
+def test_payload_without_boolean_true_email_verified_fails_closed(
+    profile: dict[str, object],
+) -> None:
+    identity = identity_from_payload({"profile": profile})
+
+    assert identity.email_verified is False
+
+
+def test_payload_email_verified_true_is_preserved() -> None:
+    identity = identity_from_payload(
+        {"profile": {"id": "user_05", "email": "verified@example.test", "email_verified": True}}
+    )
+
+    assert identity.email_verified is True
+
+
 async def test_mock_provider_returns_its_callback_and_identity() -> None:
     identity = ProviderIdentity(
-        subject="mock|someone", email="someone@example.test", display_name="Synthetic"
+        subject="mock|someone",
+        email="someone@example.test",
+        email_verified=True,
+        display_name="Synthetic",
     )
     adapter = MockIdentityProvider(callback_url="https://api.test/auth/callback", identity=identity)
 
@@ -145,6 +190,20 @@ async def test_mock_provider_returns_its_callback_and_identity() -> None:
         )
         == identity
     )
+
+
+async def test_mock_provider_default_identity_is_email_verified() -> None:
+    adapter = MockIdentityProvider(callback_url="https://api.test/auth/callback")
+
+    identity = await adapter.exchange_code(
+        code="mock-authorization-code",
+        redirect_uri="https://api.test/auth/callback",
+        code_verifier="verifier",
+    )
+
+    assert identity.subject == DEFAULT_MOCK_SUBJECT
+    assert identity.email == DEFAULT_MOCK_EMAIL
+    assert identity.email_verified is True
 
 
 def test_mock_support_is_limited_to_development_environments() -> None:

@@ -14,10 +14,16 @@ from uuid import UUID
 
 @dataclass(frozen=True, slots=True)
 class ProviderIdentity:
-    """The minimal identity claims ClientFlow needs from an identity provider."""
+    """The minimal identity claims ClientFlow needs from an identity provider.
+
+    ``email_verified`` is required so every adapter states the provenance of
+    the email explicitly. Only a verified email may create or bind an
+    application user (CF-176); callers must never infer verification.
+    """
 
     subject: str
     email: str
+    email_verified: bool
     display_name: str | None = None
 
 
@@ -98,3 +104,7 @@ class AccountDisabledError(AuthenticationError):
 
 class IdentityConflictError(AuthenticationError):
     """The provider identity cannot be linked to an application user safely."""
+
+
+class EmailNotVerifiedError(AuthenticationError):
+    """The provider did not assert a verified email, so linking is refused."""

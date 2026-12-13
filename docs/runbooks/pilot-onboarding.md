@@ -29,7 +29,12 @@ API calls use the browser session cookie issued by `/auth/login`. Every write
 call made from outside the SPA must also send the CSRF token:
 
 - The CSRF token is in the `cf_csrf` cookie. Echo its value in the
-  `X-CSRF-Token` request header.
+  `X-CSRF-Token` request header. After signing in with `curl -c cookies.txt`,
+  extract it from the cookie jar:
+
+  ```bash
+  CSRF=$(awk '$6 == "cf_csrf" {print $7}' cookies.txt)
+  ```
 - Tenant identity is never sent by the client. The server derives it from the
   session's membership. A `tenant_id` in a body, query string or header is
   ignored.
@@ -43,6 +48,21 @@ is the web proxy, so use `http://localhost:3000` as `${BASE}`. Use the same
 hostname for `/auth/login` and the callback: the transient state and PKCE
 cookies are host-scoped, and mixing `localhost` with `127.0.0.1` makes the
 callback return `400 auth_state_invalid`.
+
+Under Compose the API and database publish no host ports, so one-shot backend
+and database commands must run inside their service container. Set one variable
+for the examples in this runbook:
+
+```bash
+COMPOSE="docker compose -f infra/compose/docker-compose.staging.yml"
+```
+
+Then run backend commands as
+`$COMPOSE exec worker python -m apps.worker.main ...`, scheduler one-shots as
+`$COMPOSE exec scheduler python -m apps.scheduler.main ...`, and database shells
+as `$COMPOSE exec postgres psql -U clientflow -d clientflow`. Running the same
+command directly on the host fails because the connection settings live in the
+container environment.
 
 ## 1. Prerequisites
 
@@ -68,12 +88,12 @@ curl -sS -o /dev/null -w '%{http_code}\n' "${BASE}/health/ready"
 
 ## 2. Tenant and members
 
-**There is no tenant-creation API or invitation API.** `GET /auth/tenant` and
+**There is no tenant-creation API.** `GET /auth/tenant` and
 `GET /auth/permissions` only read the server-derived context. `POST /auth/tenant`
 selects one of the memberships the signed-in user already has; it does not
-create one. Existing memberships can be listed and have their role or status
-changed through the settings team API (CF-158); adding a new person is still a
-database operation until the invitation flow exists.
+create one. Member invitations and role or status changes do have APIs
+(CF-158/CF-159, below); creating a tenant and removing a person remain direct
+database operations.
 
 The supported shape is:
 
@@ -86,7 +106,10 @@ The supported shape is:
 3. A row in `membership` linking the user to the tenant with an active status.
 
 Use a superuser or the database owner account. Run this once per tenant, with
-real values substituted, and keep the generated tenant id:
+real values substituted, and keep the generated tenant id. On the Compose stack
+open a shell in the database container first
+(`$COMPOSE exec postgres psql -U clientflow -d clientflow`); the SQL below is
+otherwise unchanged.
 
 ```sql
 BEGIN;
@@ -130,6 +153,9 @@ the workspace's memberships joined with their user identity; `PATCH
 cannot be assigned here (ownership transfer is a separate flow), an owner's role
 is immutable, you cannot modify your own membership, and the last active owner
 cannot be suspended. The same operations are available at `/settings/team`.
+Failure codes to expect: `404 membership_not_found`, `409 cannot_modify_self`,
+`409 owner_role_immutable`, `409 last_owner`, `422 invalid_status`, and
+`422 owner_role_requires_transfer` when the body tries to set `role: owner`.
 
 **Invitations (CF-159).** `POST /api/v1/settings/team/invitations`
 (`team:manage`) takes `{email, display_name?, role}` and creates an `app_user`
@@ -137,14 +163,21 @@ cannot be suspended. The same operations are available at `/settings/team`.
 and no token or link is created**: tell the invitee to sign in with that email;
 the existing first-login binding attaches the provider subject. The invited row
 appears at `/settings/team`, where an admin can accept it (invited → active) or
-suspend it.
+suspend it. Success is `201 Created`. Failure codes: `409 member_exists` (the
+person is already a member), `409 user_disabled` (the user row is not active),
+`409 invitation_exists` (a concurrent invitation already exists), and
+`422 owner_role_requires_transfer` — like the team PATCH, an invitation cannot
+grant the owner role.
 
 **Workspace settings (CF-163/CF-168).** `GET /api/v1/settings/workspace`
 (`workspace:read`) returns the workspace id, name, slug, timezone, locale,
 status, creation time and optional `business_hours`. `PATCH
 /api/v1/settings/workspace` (`workspace:manage`, Owner) accepts only `name`, an
 IANA `timezone`, and `business_hours`; `slug`, `status` and `locale` are
-read-only and extra fields are a `422`. `business_hours` is either `null`
+read-only and extra fields are a `422`. At least one of `name`, `timezone` or
+`business_hours` must be present — an empty body is a `422` — `name` is 1–200
+characters and `timezone` is at most 64; a missing workspace answers
+`404 workspace_not_found`. `business_hours` is either `null`
 (not configured, cleared with an explicit `null`) or exactly seven day keys,
 each `null` (closed) or `{"open": "HH:MM", "close": "HH:MM"}` with
 `open < close`; overnight windows are not supported. The Settings page at
@@ -502,7 +535,7 @@ both the connection and the sender identity are verified. Verification fails
 closed in this build (`verification_disabled`), so the check stays blocked
 (section 10.1).
 
-### 5.5 Follow-up policy visibility (CF-162)
+### 5.5 Follow-up policy visibility (CF-162/CF-164)
 
 ```http
 GET /api/v1/settings/follow-up
@@ -520,11 +553,13 @@ blocks sending in that state, and the page says so. The Settings page at
 Creating a version is append-only: `PUT /api/v1/settings/follow-up`
 (`communication:policy_manage`, Owner) takes `policy_version`, `description`,
 an aware `effective_from`, and at least one rule validated by the same rule
-model. Re-submitting an existing version is `409 policy_version_exists`;
-versions cannot be edited or deleted, so a change is a new version. The Settings
-page exposes the same form to owners. A rule scope is unique **per version**, so
-a new version must re-declare the (jurisdiction, channel, purpose) rules it
-intends to keep.
+model. Success is `201 Created` (append-only — the resource is a new version,
+not an updated one). Re-submitting an existing version is
+`409 policy_version_exists`; declaring the same (jurisdiction, channel, purpose)
+scope twice answers `409 duplicate_rule_scope`; versions cannot be edited or
+deleted, so a change is a new version. The Settings page exposes the same form
+to owners. A rule scope is unique **per version**, so a new version must
+re-declare the (jurisdiction, channel, purpose) rules it intends to keep.
 
 ## 6. Test event
 
@@ -532,9 +567,12 @@ You can prove that intake works and that an accepted delivery reaches the
 inbox. Since CF-127 an accepted delivery projects a contact and one lead in the
 same database transaction (§6.2). Since CF-130 it also starts the automation the
 endpoint is bound to, in that same transaction; an endpoint with no binding still
-projects the lead only. What you cannot prove here is that a run reaches a
-verdict: `Qualify` fails with `node_qualify_extraction_missing` until something
-produces extraction rows, and `CRMUpsert` / `SendEmail` have no executor.
+projects the lead only. Whether the run reaches a verdict depends on the
+provider configuration: with `AI_PROVIDER=mock` (allowed in local/test/ci) the
+accepted delivery enqueues extraction (CF-147) and `Qualify` runs to a verdict
+end to end; with the default `unconfigured` it stops on
+`node_qualify_extraction_missing`. This build ships no vendor adapter.
+`CRMUpsert` / `SendEmail` have no executor either way.
 
 ### 6.1 Prove the endpoint accepts deliveries
 
@@ -742,8 +780,8 @@ terminal but the run is still `running`, or a step waits on a job that no
 worker owns. The read-only diagnostic is:
 
 ```bash
-python -m apps.worker.main stuck-runs
-python -m apps.worker.main stuck-runs --tenant-id <tenant-uuid> --limit 500
+$COMPOSE exec worker python -m apps.worker.main stuck-runs
+$COMPOSE exec worker python -m apps.worker.main stuck-runs --tenant-id <tenant-uuid> --limit 500
 ```
 
 Without `--tenant-id` it scans every tenant that owns a workflow run and prints
@@ -764,8 +802,8 @@ no sweep retries it, and `Qualify` keeps failing with
 those leads with:
 
 ```bash
-python -m apps.worker.main extract-retry --dry-run
-python -m apps.worker.main extract-retry --apply --tenant-id <tenant-uuid>
+$COMPOSE exec worker python -m apps.worker.main extract-retry --dry-run
+$COMPOSE exec worker python -m apps.worker.main extract-retry --apply --tenant-id <tenant-uuid>
 ```
 
 The command scans failed `lead.qualification.extract` jobs (optionally scoped
@@ -801,7 +839,9 @@ To assign several leads at once, select them in the inbox and use the bulk bar;
 it calls `POST /api/v1/leads/bulk-assignment` with 1–100 unique lead ids (CF-167).
 The batch is all-or-nothing: one missing, foreign or soft-deleted lead rolls the
 whole batch back with `404 lead_not_found`; the response reports `requested`
-and `changed`. Assigning the current owner again is a no-op.
+and `changed`. Assigning the current owner again is a no-op. Both the single and
+bulk paths answer `404 assignee_not_found` for a missing or foreign membership
+and `422 assignee_inactive` for a suspended one.
 
 ### 8.10 "Why was this lead auto-qualified or auto-rejected?"
 
@@ -818,15 +858,17 @@ A member with `lead:write` can add a note from the lead detail's 「添加备注
 form; it calls `POST /api/v1/leads/{lead_id}/notes` with
 `{"note": "..."}` (1–500 characters after trimming) and appends one `note`
 activity event with the acting member (CF-166). Notes are append-only: there is
-no edit or delete, and the activity read applies the usual redaction.
+no edit or delete, and the activity read applies the usual redaction. A blank or
+over-long note answers `422 invalid_note`; a missing or foreign lead answers
+`404 lead_not_found` — the detail-page form shows both as inline messages.
 
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of
 `apps/api/routers/` finds no export route. `apps/api/routers/tenant.py` exposes
-only `/auth/tenant`, `/auth/permissions` and `/auth/tenant/memberships`, none of
-which deletes data. The `lead:delete` permission exists in the role model but no
-route uses it.
+`GET /auth/tenant`, `GET /auth/permissions`, `GET /auth/tenant/memberships` and
+`POST /auth/tenant` (select an existing membership); none of them deletes data.
+The `lead:delete` permission exists in the role model but no route uses it.
 
 OD-05 decided the retention periods and the deletion mechanism on 2026-12-09
 ([DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md)).
@@ -834,14 +876,16 @@ All of its layers now exist:
 
 - `lead`, `contact` and `lead_extraction_result` have a `deleted_at` column, and
   the read paths filter on it (OD-05a).
-- `python -m apps.worker.main soft-delete --dry-run | --apply` sets `deleted_at`
-  on rows past the retention window, using `created_at` as the only clock
+- `$COMPOSE exec worker python -m apps.worker.main soft-delete --dry-run |
+  --apply` sets `deleted_at` on rows past the retention window, using
+  `created_at` as the only clock
   (OD-05d, PR #278). An aged contact is left alone while it still has a live
   lead inside retention, because marking it would hide that lead from the inbox.
   Extraction rows follow their parent lead. Every batch writes a
   `retention_soft_delete_audit` row.
-- `python -m apps.worker.main purge --dry-run | --apply` physically deletes rows
-  whose `deleted_at` is older than `--grace-days` (default 30), plus evidence
+- `$COMPOSE exec worker python -m apps.worker.main purge --dry-run | --apply`
+  physically deletes rows whose `deleted_at` is older than `--grace-days`
+  (default 30), plus evidence
   older than `--evidence-years` (default 5) and outbox rows older than
   `--outbox-days` (default 30). It writes an audit row per batch
   (OD-05b).
@@ -915,7 +959,7 @@ LIMIT 10;
 Also probe the one-shot path, which exits non-zero when a due task failed:
 
 ```
-python -m apps.scheduler.main run-once
+$COMPOSE exec scheduler python -m apps.scheduler.main run-once
 ```
 
 and watch the `scheduler` container log: each tick prints one JSON line
@@ -1025,8 +1069,9 @@ runbook.
    skips the run with `lead_unavailable` instead of starting it with an empty
    input. The run and step read APIs redact `email`, `phone` and `name` in
    their summaries; the stored value stays exact. CF-138 makes a dead run
-   visible: `python -m apps.worker.main stuck-runs` reports every non-terminal
-   run that no sweep and no operator can advance, and exits non-zero when it
+   visible: `$COMPOSE exec worker python -m apps.worker.main stuck-runs`
+   reports every non-terminal run that no sweep and no operator can advance,
+   and exits non-zero when it
    finds one, so a monitor can alert on it instead of waiting for the next hand
    written probe (section 8.7). CF-139 puts that run on the dashboard: the
    overview page now shows 「等待复核的运行」 next to 「待复核」, because the latter
@@ -1062,8 +1107,10 @@ runbook.
    **Impact:** a bound endpoint now starts a run
    that can pass `Validate`, anchor `WaitUntil` to the event time, resolve the
    contact and stop for a person at `HumanReview`, and since CF-145/CF-146 it
-   also reaches `Qualify` — though that node still fails with
-   `node_qualify_extraction_missing` until something produces extraction rows.
+   also reaches `Qualify` — which yields a verdict only when extraction rows
+   exist: `AI_PROVIDER=mock` in local/test/ci produces them (CF-147), while an
+   unconfigured provider leaves the node failing with
+   `node_qualify_extraction_missing`.
    Delivery remains unimplemented: `CRMUpsert` and `SendEmail` have no executor,
    so a run stops at the first of those nodes.
 3. **Real email sending is blocked.** DECISION-20261207-02 §9 requires a signed
@@ -1078,11 +1125,16 @@ runbook.
    (OD-05c).
    **Impact:** privacy requests need an operator with database access; no
    self-service exists.
-5. **There is no tenant or member management API.** Provisioning, invitations
-   and removal are direct SQL (section 2). **Impact:** onboarding a second
-   person is a database change, not a product action.
-6. **Webhook endpoint lifecycle has no UI.** It is API-only (section 4).
-   **Impact:** the operator needs the API and a way to send the CSRF header.
+5. **Tenant creation and member removal have no API.** Creating a tenant and
+   removing a person are direct SQL (section 2); invitations and role or status
+   changes do have APIs and pages (CF-158/CF-159).
+   **Impact:** onboarding a second person is a product action, but provisioning
+   the workspace and off-boarding still need a database operator.
+6. **Some support operations are terminal-only.** One-shot maintenance
+   (`stuck-runs`, `extract-retry`, `soft-delete`, `purge`) and the DSR export
+   and deletion paths (sections 8 and 9) have no product page.
+   **Impact:** the operator runs them as container commands (section 8), not from
+   the product UI.
 7. **The CRM adapter is read-first.** Write-back and HighLevel webhooks are
    `deferred`/`unsupported`, and `live_calls_enabled` is `false`. **Impact:** no
    CRM data is written back.
@@ -1117,6 +1169,34 @@ onboarded while any **Required** item is unticked.
 - [ ] Each person has an `active` membership with the intended role.
 - [ ] `GET /auth/tenant` returns the expected tenant and membership.
 - [ ] `GET /auth/permissions` matches the intended role.
+- [ ] `POST /api/v1/settings/team/invitations` returned `201` and
+      `/settings/team` shows the new row as `invited`; after the invitee signs
+      in with that email the row becomes `active`.
+- [ ] A `PATCH /api/v1/settings/team/{membership_id}` change to role or status
+      took effect, and attempts to modify your own membership or the last active
+      owner were rejected with the documented 409 codes.
+
+**Workspace**
+
+- [ ] `PATCH /api/v1/settings/workspace` changed `name` and `timezone` (and
+      `business_hours` if the workspace uses them), and `GET` returns them.
+- [ ] A body that tried to change `slug`, `status` or `locale`, or that carried
+      no editable field, was rejected with `422`.
+- [ ] `/settings/workspace` shows the same values as the API.
+
+**Follow-up policy**
+
+- [ ] `PUT /api/v1/settings/follow-up` created a version and returned `201`.
+- [ ] `GET /api/v1/settings/follow-up` returns that version as effective and
+      `/settings/follow-up` shows the same rules.
+- [ ] Re-submitting the same `policy_version` returned
+      `409 policy_version_exists`; a duplicate rule scope returned
+      `409 duplicate_rule_scope`.
+
+**Qualification rules**
+
+- [ ] `GET /api/v1/settings/qualification` matches `/settings/qualification`:
+      the same versions, thresholds and outcome routes are shown.
 
 **CRM**
 
@@ -1139,6 +1219,22 @@ the API checks below remain the handover evidence.
 - [ ] `POST .../{id}/test` returned `replay_check_passed: true` and
       `production_ready: true`.
 - [ ] `GET /api/v1/webhook-endpoints` shows the endpoint with no blockers.
+- [ ] The endpoint's 「投递记录」 panel lists the accepted deliveries, and
+      filtering by `processing_state` (for example `processed`) returns only
+      the matching records (CF-154/CF-161).
+
+**Leads and follow-up work**
+
+- [ ] Assigning one lead appended a single `assigned` activity, and the inbox
+      `assigned_to` filter finds it (CF-160).
+- [ ] A bulk assignment reported the expected `requested`/`changed` counts; one
+      missing or foreign lead rolled the whole batch back with `404
+      lead_not_found` (CF-167).
+- [ ] A manual note appeared on the lead timeline; a blank or over-long note was
+      rejected with `422 invalid_note` (CF-166).
+- [ ] For a lead whose qualification state is `error`, the 「重试资格评估」
+      button was visible and returned `202`; a second retry returned `409
+      no_failed_extraction_job` (CF-156).
 
 **Email**
 
@@ -1172,8 +1268,13 @@ the API checks below remain the handover evidence.
 - [ ] The customer has been told email sending and AI qualification are not
       enabled in this build, so the workspace cannot reach `production_ready`
       (section 10.1).
-- [ ] The customer has been told inbound leads do not reach the inbox
-      (section 10.2).
+- [ ] The customer has been told inbound leads do reach the inbox, and that an
+      inbound event with neither email nor phone creates a new contact every
+      time (section 10.9).
 - [ ] The customer has been told no email is sent (section 10.3).
 - [ ] The customer has been told there is no self-service export or deletion
       (section 10.4).
+- [ ] The customer has been told tenant creation and member removal are database
+      operations (section 10.5).
+- [ ] The customer has been told maintenance and privacy-request work is run by
+      the operator from the terminal (sections 10.6 and 9).

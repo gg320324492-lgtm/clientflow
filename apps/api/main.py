@@ -50,7 +50,6 @@ from backend.integrations.contacts.mapping_registry import (
 )
 from backend.integrations.contacts.queries import CrmMappingQueryError
 from backend.leads.intake.lifecycle import EndpointLifecycleError
-from backend.leads.intake.rate_limit import FixedWindowRateLimiter
 from backend.leads.intake.replay import ReplayGuard
 from backend.leads.intake.secrets import EnvironmentSigningSecretResolver
 from backend.leads.intake.service import WebhookIntakeService
@@ -59,6 +58,7 @@ from backend.shared.database.engine import (
     create_session_factory,
 )
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
+from backend.shared.security.rate_limit import FixedWindowRateLimiter
 from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
 from backend.workflows.runtime.errors import WorkflowRuntimeError
@@ -128,6 +128,15 @@ def create_app(
     # to the request session and fails closed if this factory is absent.
     app.state.action_proposal_audit_factory = SqlActionProposalAuditSink
     app.state.identity_provider = provider
+    # CF-180: process-local sign-in budget, keyed per client IP and route.
+    app.state.auth_rate_limiter = (
+        FixedWindowRateLimiter(
+            limit=resolved_settings.auth_rate_limit_requests,
+            window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+        )
+        if resolved_settings.auth_rate_limit_enabled
+        else None
+    )
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box
     app.state.webhook_intake_service = WebhookIntakeService(

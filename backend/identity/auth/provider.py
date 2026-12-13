@@ -10,7 +10,13 @@ from urllib.parse import urlencode
 
 import httpx
 
-from backend.identity.auth.contracts import ProviderIdentity
+from backend.identity.auth.contracts import (
+    MAX_IDENTITY_DISPLAY_NAME_LENGTH,
+    MAX_IDENTITY_EMAIL_LENGTH,
+    MAX_IDENTITY_SUBJECT_LENGTH,
+    IdentityClaimsError,
+    ProviderIdentity,
+)
 
 MOCK_PROVIDER_ENVIRONMENTS = frozenset({"local", "test", "ci"})
 DEFAULT_MOCK_SUBJECT = "mock|synthetic-owner"
@@ -126,6 +132,17 @@ def identity_from_payload(payload: object) -> ProviderIdentity:
         last = profile.get("last_name")
         parts = [part for part in (first, last) if isinstance(part, str) and part]
         display_name = " ".join(parts) or None
+
+    # CF-180 (F-06): bound every claim to its database column before the
+    # identity leaves the adapter. Fail with a domain error (mapped to a 4xx)
+    # rather than letting the INSERT raise a constraint violation.
+    if len(subject) > MAX_IDENTITY_SUBJECT_LENGTH:
+        raise IdentityClaimsError("identity provider subject exceeds the maximum length")
+    if len(email) > MAX_IDENTITY_EMAIL_LENGTH:
+        raise IdentityClaimsError("identity provider email exceeds the maximum length")
+    if display_name is not None and len(display_name) > MAX_IDENTITY_DISPLAY_NAME_LENGTH:
+        raise IdentityClaimsError("identity provider display name exceeds the maximum length")
+
     return ProviderIdentity(
         subject=subject,
         email=email,

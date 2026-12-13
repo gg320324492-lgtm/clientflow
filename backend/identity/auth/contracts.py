@@ -11,6 +11,13 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+# CF-180 (F-06): provider claims are bounded before they reach the database.
+# The limits match the ``app_user`` column widths so an oversized claim is
+# rejected during parsing instead of failing the insert with a 500.
+MAX_IDENTITY_SUBJECT_LENGTH = 255
+MAX_IDENTITY_EMAIL_LENGTH = 320
+MAX_IDENTITY_DISPLAY_NAME_LENGTH = 200
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderIdentity:
@@ -108,3 +115,11 @@ class IdentityConflictError(AuthenticationError):
 
 class EmailNotVerifiedError(AuthenticationError):
     """The provider did not assert a verified email, so linking is refused."""
+
+
+class IdentityClaimsError(AuthenticationError):
+    """A provider claim is unusable (for example, longer than its column).
+
+    Raised while parsing or validating the identity, before any database
+    write, so the caller can answer with a 4xx instead of a constraint error.
+    """

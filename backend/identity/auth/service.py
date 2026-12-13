@@ -11,9 +11,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.identity.auth.contracts import (
+    MAX_IDENTITY_DISPLAY_NAME_LENGTH,
+    MAX_IDENTITY_EMAIL_LENGTH,
+    MAX_IDENTITY_SUBJECT_LENGTH,
     AccountDisabledError,
     AuthenticatedUser,
     EmailNotVerifiedError,
+    IdentityClaimsError,
     IdentityConflictError,
     IssuedSession,
     ProviderIdentity,
@@ -57,6 +61,21 @@ def _user_snapshot(user: User) -> AuthenticatedUser:
     )
 
 
+def _validate_identity_claims(identity: ProviderIdentity) -> None:
+    """Reject claims that cannot fit the ``app_user`` columns (CF-180, F-06).
+
+    Adapters validate too, but the service is the last stop before a write, so
+    every provider (including the mock) is bounded the same way.
+    """
+    if len(identity.subject.strip()) > MAX_IDENTITY_SUBJECT_LENGTH:
+        raise IdentityClaimsError("identity provider subject exceeds the maximum length")
+    if len(identity.email.strip()) > MAX_IDENTITY_EMAIL_LENGTH:
+        raise IdentityClaimsError("identity provider email exceeds the maximum length")
+    display_name = identity.display_name
+    if display_name is not None and len(display_name) > MAX_IDENTITY_DISPLAY_NAME_LENGTH:
+        raise IdentityClaimsError("identity provider display name exceeds the maximum length")
+
+
 class AuthenticationService:
     """Issue, resolve and revoke application sessions."""
 
@@ -78,6 +97,7 @@ class AuthenticationService:
     ) -> IssuedSession:
         """Link the provider identity to an application user and start a session."""
         moment = _utc(now)
+        _validate_identity_claims(identity)
         user = await self._get_or_create_user(identity)
         if user.status is UserStatus.DISABLED:
             raise AccountDisabledError("user account is disabled")

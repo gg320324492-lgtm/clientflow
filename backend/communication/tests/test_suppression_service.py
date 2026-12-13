@@ -216,6 +216,57 @@ async def test_suppression_history_cannot_be_rewritten(
     await session.rollback()
 
 
+async def test_od29_erased_rewrite_is_the_only_allowed_update(
+    session: AsyncSession,
+    tenants: tuple[TenantFixture, TenantFixture],
+) -> None:
+    tenant, _ = tenants
+    record = await _append(session, tenant)
+    await session.flush()
+
+    # The one permitted transition: plaintext -> salted hash with erased_at.
+    await session.execute(
+        update(CommunicationSuppression)
+        .where(CommunicationSuppression.id == record.id)
+        .values(
+            recipient_identifier="hmac-sha256:" + "a" * 64,
+            evidence_ref="purge-erased:synthetic",
+            erased_at=LATE,
+        )
+    )
+    await session.flush()
+    await session.refresh(record)
+    assert record.erased_at == LATE
+    assert record.recipient_identifier.startswith("hmac-sha256:")
+
+    # Once erased, the row is immutable again: a second update that would
+    # change the evidence pointer is still rejected by the trigger.
+    with pytest.raises(IntegrityError):
+        await session.execute(
+            update(CommunicationSuppression)
+            .where(CommunicationSuppression.id == record.id)
+            .values(evidence_ref="second-rewrite")
+        )
+    await session.rollback()
+
+
+async def test_hash_without_erased_at_is_still_rejected(
+    session: AsyncSession,
+    tenants: tuple[TenantFixture, TenantFixture],
+) -> None:
+    tenant, _ = tenants
+    record = await _append(session, tenant)
+    await session.flush()
+
+    with pytest.raises(IntegrityError):
+        await session.execute(
+            update(CommunicationSuppression)
+            .where(CommunicationSuppression.id == record.id)
+            .values(recipient_identifier="hmac-sha256:" + "b" * 64)
+        )
+    await session.rollback()
+
+
 async def test_issue_stores_only_the_hash(
     session: AsyncSession,
     tenants: tuple[TenantFixture, TenantFixture],

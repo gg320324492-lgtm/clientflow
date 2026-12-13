@@ -56,9 +56,11 @@ import backend.workflows.stops.models  # noqa: F401  (registers workflow stop)
 from apps.api.main import create_app
 from apps.api.settings import Settings
 from backend.communication.models import (
+    APPEND_ONLY_TRIGGER_SQL,
     CommunicationChannel,
     CommunicationPermissionEvidence,
     CommunicationSuppression,
+    CommunicationUnsubscribeToken,
     EvidenceSource,
     EvidenceStatus,
     MessagePurpose,
@@ -117,26 +119,12 @@ async def dsr_env(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_Env]:
     )
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
-        await connection.execute(
-            text(
-                "CREATE OR REPLACE FUNCTION communication_reject_mutation() "
-                "RETURNS trigger AS $$ BEGIN "
-                "RAISE EXCEPTION 'append-only table'; "
-                "END; $$ LANGUAGE plpgsql"
-            )
-        )
-        for table in (
-            "communication_permission_evidence",
-            "communication_policy_version",
-            "communication_jurisdiction_rule",
-        ):
-            await connection.execute(
-                text(
-                    f"CREATE TRIGGER {table}_append_only "
-                    f"BEFORE UPDATE OR DELETE ON {table} "
-                    "FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation()"
-                )
-            )
+        # Install the same triggers production has, including the OD-29
+        # carve-out on communication_suppression. CF-114 shipped the rewrite
+        # without this trigger, so its test never noticed the rewrite would
+        # fail on a migrated database.
+        for statement in APPEND_ONLY_TRIGGER_SQL:
+            await connection.execute(text(statement))
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         yield _Env(engine, factory)
@@ -291,6 +279,19 @@ async def test_delete_purges_rows_and_keeps_only_the_salted_hash(
                 created_at=now - timedelta(days=6 * 365),
             )
         )
+        # A live unsubscribe token carries the plaintext address; erasure must
+        # remove it (OD-29 keeps only the suppression hash).
+        session.add(
+            CommunicationUnsubscribeToken(
+                tenant_id=TENANT_ID,
+                token_hash="c" * 64,
+                recipient_identifier=ALICE_EMAIL,
+                channel=CommunicationChannel.EMAIL,
+                issued_at=now,
+                expires_at=now + timedelta(days=1),
+                created_at=now,
+            )
+        )
         request = await service.create_request(
             session,
             tenant_id=TENANT_ID,
@@ -316,10 +317,12 @@ async def test_delete_purges_rows_and_keeps_only_the_salted_hash(
     assert outcome.summary["leads_soft_deleted"] == 1
     assert outcome.summary["contacts_soft_deleted"] == 1
     assert outcome.summary["suppressions_rewritten"] == 1
+    assert outcome.summary["unsubscribe_tokens_deleted"] == 1
 
     async with dsr_env.factory() as session:
         assert await session.get(Contact, contact_id) is None
         assert await session.get(Lead, lead_id) is None
+        assert await session.scalar(select(CommunicationUnsubscribeToken)) is None
         suppressions = list((await session.scalars(select(CommunicationSuppression))).all())
         assert len(suppressions) == 1
         erased = suppressions[0]

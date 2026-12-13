@@ -746,9 +746,41 @@ APPEND_ONLY_TRIGGER_SQL: tuple[str, ...] = (
     BEFORE UPDATE OR DELETE ON communication_jurisdiction_rule
     FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
     """,
+    # OD-29 (CF-185): a suppression row may be rewritten exactly once, from a
+    # plaintext address to its salted hash. Every other UPDATE and every
+    # DELETE is still rejected, so the history stays append-only.
+    """
+    CREATE OR REPLACE FUNCTION communication_suppression_allow_erased_rewrite()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+        IF TG_OP = 'UPDATE'
+            AND OLD.erased_at IS NULL
+            AND NEW.erased_at IS NOT NULL
+            AND OLD.recipient_identifier NOT LIKE 'hmac-sha256:%'
+            AND NEW.recipient_identifier LIKE 'hmac-sha256:%'
+            AND NEW.id = OLD.id
+            AND NEW.tenant_id = OLD.tenant_id
+            AND NEW.channel = OLD.channel
+            AND NEW.reason = OLD.reason
+            AND NEW.source = OLD.source
+            AND NEW.captured_at = OLD.captured_at
+            AND NEW.policy_version = OLD.policy_version
+            AND NEW.created_at = OLD.created_at
+        THEN
+            RETURN NEW;
+        END IF;
+        RAISE EXCEPTION
+            'communication history is append-only: % on % is not permitted',
+            TG_OP, TG_TABLE_NAME
+            USING ERRCODE = 'integrity_constraint_violation';
+    END;
+    $$;
+    """,
     """
     CREATE TRIGGER communication_suppression_append_only
     BEFORE UPDATE OR DELETE ON communication_suppression
-    FOR EACH ROW EXECUTE FUNCTION communication_reject_mutation();
+    FOR EACH ROW EXECUTE FUNCTION communication_suppression_allow_erased_rewrite();
     """,
 )

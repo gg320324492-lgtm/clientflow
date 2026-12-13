@@ -54,13 +54,20 @@ from backend.communication.models import (
     CommunicationPermissionEvidence,
     CommunicationPolicyVersion,
     CommunicationSuppression,
+    CommunicationUnsubscribeToken,
     EvidenceSource,
     EvidenceStatus,
     MessagePurpose,
     SuppressionReason,
 )
+from backend.communication.suppression_service import is_suppressed
+from backend.dsr.erasure import SuppressionSaltMissingError
 from backend.identity.models import Tenant, TenantStatus
-from backend.leads.contacts.models import Contact
+from backend.leads.contacts.models import (
+    Contact,
+    ContactIdentifier,
+    ContactIdentifierType,
+)
 from backend.leads.domain.models import Lead, LeadSourceEvent
 from backend.leads.intake.outbox import (
     OutboxAggregateType,
@@ -543,6 +550,7 @@ async def _table_counts(
         "communication_policy_version": CommunicationPolicyVersion,
         "communication_permission_evidence": CommunicationPermissionEvidence,
         "communication_suppression": CommunicationSuppression,
+        "communication_unsubscribe_token": CommunicationUnsubscribeToken,
         "lead_source_event": LeadSourceEvent,
         "retention_purge_audit": RetentionPurgeAudit,
     }
@@ -591,6 +599,7 @@ async def test_dry_run_counts_match_apply_and_windows_are_enforced(
         "communication_jurisdiction_rule": 1,
         "communication_policy_version": 1,
         "communication_permission_evidence": 1,
+        "communication_unsubscribe_token": 0,
     }
     assert _rows_by_table(dry) == expected
 
@@ -1084,3 +1093,183 @@ async def test_tenant_isolation_keeps_other_tenants_rows(
     assert await _count_jobs(session_factory, ids_b["step"]) == 2
     assert await _count_jobs(session_factory, ids_a["run"]) == 0
     assert await _count_jobs(session_factory, ids_a["step"]) == 0
+
+
+# --- CF-185: suppression rekey on the normal purge path -------------------
+
+SALT = "test-only-purge-suppression-salt-0123456789"
+
+
+def _suppression_for(tenant_id: UUID, address: str) -> CommunicationSuppression:
+    return CommunicationSuppression(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        recipient_identifier=address,
+        channel=CommunicationChannel.EMAIL,
+        reason=SuppressionReason.UNSUBSCRIBED,
+        source=EvidenceSource.USER,
+        captured_at=OLD_EVIDENCE,
+        evidence_ref="synthetic-suppression",
+        policy_version=POLICY_OLD,
+        created_at=OLD_EVIDENCE,
+    )
+
+
+def _contact_email(tenant_id: UUID, contact_id: UUID, address: str) -> ContactIdentifier:
+    return ContactIdentifier(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        contact_id=contact_id,
+        identifier_type=ContactIdentifierType.EMAIL,
+        normalized_value=address,
+        created_at=OLD_EVIDENCE,
+    )
+
+
+def _token(
+    tenant_id: UUID,
+    *,
+    address: str,
+    expires_at: datetime,
+    seed: str,
+) -> CommunicationUnsubscribeToken:
+    return CommunicationUnsubscribeToken(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        token_hash=seed * 64,
+        recipient_identifier=address,
+        channel=CommunicationChannel.EMAIL,
+        issued_at=expires_at - timedelta(days=30),
+        expires_at=expires_at,
+        created_at=OLD_EVIDENCE,
+    )
+
+
+async def test_purge_rekeys_orphaned_suppression_and_send_gate_still_matches(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    monkeypatch.setenv("DSR_SUPPRESSION_SALT", SALT)
+    tenant = _tenant()
+    orphaned_address = "orphaned@example.test"
+    shared_address = "shared@example.test"
+
+    contact_gone = _contact(tenant.id, deleted_at=OLD_SOFT)
+    contact_shared_old = _contact(tenant.id, deleted_at=OLD_SOFT)
+    contact_shared_live = _contact(tenant.id, deleted_at=RECENT_SOFT)
+
+    orphaned_suppression = _suppression_for(tenant.id, orphaned_address)
+    shared_suppression = _suppression_for(tenant.id, shared_address)
+    expired_token = _token(
+        tenant.id,
+        address=orphaned_address,
+        expires_at=NOW - timedelta(days=40),
+        seed="a",
+    )
+    live_token = _token(
+        tenant.id,
+        address=orphaned_address,
+        expires_at=NOW + timedelta(days=1),
+        seed="b",
+    )
+
+    async with session_factory() as session:
+        # The tenant must exist before the composite foreign keys resolve.
+        session.add(tenant)
+        await session.flush()
+        session.add_all(
+            [
+                contact_gone,
+                contact_shared_old,
+                contact_shared_live,
+                _contact_email(tenant.id, contact_gone.id, orphaned_address),
+                _contact_email(tenant.id, contact_shared_old.id, shared_address),
+                _contact_email(tenant.id, contact_shared_live.id, shared_address),
+                orphaned_suppression,
+                shared_suppression,
+                expired_token,
+                live_token,
+            ]
+        )
+        await session.commit()
+        orphaned_suppression_id = orphaned_suppression.id
+        shared_suppression_id = shared_suppression.id
+        expired_token_id = expired_token.id
+        live_token_id = live_token.id
+
+    report = await run_purge(session_factory, apply=True, now=NOW)
+    assert _rows_by_table(report)["contact"] == 2
+    assert _rows_by_table(report)["communication_unsubscribe_token"] == 1
+
+    async with session_factory() as session:
+        rewritten = await session.get(CommunicationSuppression, orphaned_suppression_id)
+        kept = await session.get(CommunicationSuppression, shared_suppression_id)
+        assert rewritten is not None and kept is not None
+        assert rewritten.recipient_identifier.startswith("hmac-sha256:")
+        assert orphaned_address not in rewritten.recipient_identifier
+        assert rewritten.erased_at == NOW
+        assert rewritten.evidence_ref.startswith("purge-erased:")
+        # The address still belongs to a contact inside its grace period, so
+        # the plaintext representation stays.
+        assert kept.recipient_identifier == shared_address
+        assert kept.erased_at is None
+
+        assert await session.get(CommunicationUnsubscribeToken, expired_token_id) is None
+        assert await session.get(CommunicationUnsubscribeToken, live_token_id) is not None
+
+    # The send-side gate must still see the rewritten row as a suppression.
+    async with session_factory() as session:
+        decision = await is_suppressed(
+            session,
+            tenant_id=tenant.id,
+            recipient_identifier=orphaned_address,
+            channel=CommunicationChannel.EMAIL,
+            now=NOW,
+        )
+    assert decision.suppressed is True
+    assert decision.suppression_id == orphaned_suppression_id
+
+    # A rerun is a no-op: the row is already hashed and stays exactly as it
+    # was, so both the DSR and the purge path converge on one representation.
+    async with session_factory() as session:
+        before = await session.get(CommunicationSuppression, orphaned_suppression_id)
+        assert before is not None
+        snapshot = (before.recipient_identifier, before.evidence_ref, before.erased_at)
+    await run_purge(session_factory, apply=True, now=NOW)
+    async with session_factory() as session:
+        after = await session.get(CommunicationSuppression, orphaned_suppression_id)
+        assert after is not None
+        assert (after.recipient_identifier, after.evidence_ref, after.erased_at) == snapshot
+
+
+async def test_purge_fails_closed_when_a_rekey_needs_a_missing_salt(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    monkeypatch.delenv("DSR_SUPPRESSION_SALT", raising=False)
+    tenant = _tenant()
+    address = "needs-salt@example.test"
+    contact = _contact(tenant.id, deleted_at=OLD_SOFT)
+    suppression = _suppression_for(tenant.id, address)
+
+    async with session_factory() as session:
+        session.add(tenant)
+        await session.flush()
+        session.add(contact)
+        session.add(_contact_email(tenant.id, contact.id, address))
+        session.add(suppression)
+        await session.commit()
+        contact_id = contact.id
+        suppression_id = suppression.id
+
+    with pytest.raises(SuppressionSaltMissingError):
+        await run_purge(session_factory, apply=True, now=NOW)
+
+    # The contact batch rolled back together with the failed rewrite; the
+    # suppression row keeps its plaintext rather than being silently orphaned.
+    assert await _exists(session_factory, Contact, contact_id)
+    async with session_factory() as session:
+        row = await session.get(CommunicationSuppression, suppression_id)
+        assert row is not None
+        assert row.recipient_identifier == address
+        assert row.erased_at is None

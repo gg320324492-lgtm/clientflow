@@ -31,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -40,8 +40,10 @@ from apps.worker.purge import PurgePolicy, PurgeReport, PurgeRunner
 from backend.communication.models import (
     CommunicationPermissionEvidence,
     CommunicationSuppression,
+    CommunicationUnsubscribeToken,
 )
 from backend.communication.suppression import normalize_recipient_identifier
+from backend.communication.suppression_service import rekey_suppressions
 from backend.dsr.erasure import SuppressionSaltMissingError, salted_identifier
 from backend.dsr.models import (
     DsrRequest,
@@ -136,6 +138,7 @@ class DeletionScope:
     leads_soft_deleted: int
     contacts_soft_deleted: int
     suppressions_rewritten: int
+    unsubscribe_tokens_deleted: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -413,6 +416,7 @@ async def process_request(
             "leads_soft_deleted": scope.leads_soft_deleted,
             "contacts_soft_deleted": scope.contacts_soft_deleted,
             "suppressions_rewritten": scope.suppressions_rewritten,
+            "unsubscribe_tokens_deleted": scope.unsubscribe_tokens_deleted,
         }
         _append_event(
             session,
@@ -793,12 +797,18 @@ async def _soft_delete_and_erase(
         salt=salt,
         now=now,
     )
+    tokens_deleted = await _delete_unsubscribe_tokens(
+        session,
+        tenant_id=tenant_id,
+        subject=subject,
+    )
     return DeletionScope(
         contact_ids=contact_ids,
         lead_ids=lead_ids,
         leads_soft_deleted=leads_soft_deleted,
         contacts_soft_deleted=contacts_soft_deleted,
         suppressions_rewritten=rewritten,
+        unsubscribe_tokens_deleted=tokens_deleted,
     )
 
 
@@ -815,25 +825,42 @@ async def _rewrite_suppressions(
         # Suppression only supports the email channel today.
         return 0
 
-    replacement = salted_identifier(subject.value, salt=salt)
-    rows = list(
-        (
-            await session.scalars(
-                select(CommunicationSuppression).where(
-                    CommunicationSuppression.tenant_id == tenant_id,
-                    CommunicationSuppression.recipient_identifier == subject.value,
-                )
-            )
-        ).all()
+    # Shared with the retention purge (CF-185): both paths must leave the same
+    # OD-29 residue. Remove the external evidence pointer; keep only the
+    # non-personal suppression facts (reason, source, captured_at, policy).
+    return await rekey_suppressions(
+        session,
+        tenant_id=tenant_id,
+        identifiers=(subject.value,),
+        salt=salt,
+        evidence_ref_for=lambda row_id: f"dsr-erased:{request_id}:{row_id}",
+        now=now,
     )
-    for row in rows:
-        row.recipient_identifier = replacement
-        # Remove the external evidence pointer; keep only the non-personal
-        # suppression facts (reason, source, captured_at, policy version).
-        row.evidence_ref = f"dsr-erased:{request_id}:{row.id}"
-        row.erased_at = now
-    await session.flush()
-    return len(rows)
+
+
+async def _delete_unsubscribe_tokens(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    subject: Subject,
+) -> int:
+    """Remove the subject's unsubscribe tokens.
+
+    A token row stores the plaintext address next to its digest. OD-29 only
+    lets the suppression history keep a salted hash, and a token is not part
+    of that legal record, so the erasure deletes it instead. The suppression
+    row (now hashed) already enforces the unsubscribe.
+    """
+
+    if subject.type is not DsrSubjectType.EMAIL:
+        return 0
+    result = await session.execute(
+        delete(CommunicationUnsubscribeToken).where(
+            CommunicationUnsubscribeToken.tenant_id == tenant_id,
+            CommunicationUnsubscribeToken.recipient_identifier == subject.value,
+        )
+    )
+    return int(cast("CursorResult[Any]", result).rowcount or 0)
 
 
 async def _verify_convergence(

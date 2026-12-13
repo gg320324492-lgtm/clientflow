@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -43,7 +44,13 @@ from backend.communication.suppression import (
     evaluate_suppression,
     normalize_recipient_identifier,
 )
-from backend.dsr.erasure import lookup_identifiers
+from backend.dsr.erasure import (
+    HASH_PREFIX,
+    SALT_ENVIRONMENT_VARIABLE,
+    SuppressionSaltMissingError,
+    lookup_identifiers,
+    salted_identifier,
+)
 from backend.shared.database.clock import due_reference
 
 _TOKEN_BYTES = 32
@@ -101,6 +108,64 @@ async def append_suppression(
     session.add(record)
     await session.flush()
     return record
+
+
+async def rekey_suppressions(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    identifiers: Iterable[str],
+    salt: str | None,
+    evidence_ref_for: Callable[[UUID], str],
+    now: datetime,
+) -> int:
+    """Rewrite plaintext suppression identifiers to their OD-29 salted hash.
+
+    Both erasure paths share this function so the normal retention purge and a
+    DSR erasure leave the same residue: the append-only suppression facts stay,
+    the address becomes ``hmac-sha256:...``, the external evidence pointer is
+    replaced and ``erased_at`` is stamped. The send-side
+    :func:`is_suppressed` matches both forms, so a rewritten row still blocks
+    delivery.
+
+    The rewrite only touches rows that still hold the plaintext value, which
+    makes repeated calls idempotent. A missing salt fails closed **only when
+    there is something to rewrite**: leaving a plaintext identifier behind
+    would contradict OD-29, and the caller can retry once configured.
+    """
+
+    _require_aware(now, "now")
+    plaintext = {
+        normalized
+        for value in identifiers
+        if not (normalized := normalize_recipient_identifier(value)).startswith(HASH_PREFIX)
+    }
+    if not plaintext:
+        return 0
+
+    rows = list(
+        (
+            await session.scalars(
+                select(CommunicationSuppression).where(
+                    CommunicationSuppression.tenant_id == tenant_id,
+                    CommunicationSuppression.recipient_identifier.in_(plaintext),
+                )
+            )
+        ).all()
+    )
+    if not rows:
+        return 0
+    if salt is None:
+        raise SuppressionSaltMissingError(
+            "an OD-29 salt is required to erase suppression identifiers; "
+            f"set {SALT_ENVIRONMENT_VARIABLE}"
+        )
+    for row in rows:
+        row.recipient_identifier = salted_identifier(row.recipient_identifier, salt=salt)
+        row.evidence_ref = evidence_ref_for(row.id)
+        row.erased_at = now
+    await session.flush()
+    return len(rows)
 
 
 async def is_suppressed(

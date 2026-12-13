@@ -125,4 +125,5 @@ CF-166,420,https://github.com/gg320324492-lgtm/clientflow/issues/420,Add manual 
 CF-167,423,https://github.com/gg320324492-lgtm/clientflow/issues/423,Add bulk lead assignment from the inbox,E07,M7,P0,completed,
 CF-168,430,https://github.com/gg320324492-lgtm/clientflow/issues/430,Add workspace business hours,E07,M7,P0,completed,
 CF-169,433,https://github.com/gg320324492-lgtm/clientflow/issues/433,Review authentication sessions and tenant selection,E01,M9,P1,completed,
+CF-171,436,https://github.com/gg320324492-lgtm/clientflow/issues/436,Review the pilot runbook against the current product,E10,M9,P1,completed,
 CF-170,426,https://github.com/gg320324492-lgtm/clientflow/issues/426,Review workflow runtime and retention reliability,E04,M9,P1,completed,

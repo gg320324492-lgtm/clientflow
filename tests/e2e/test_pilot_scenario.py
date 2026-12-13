@@ -173,6 +173,9 @@ async def _login_owner(
 ) -> tuple[SyntheticTenant, UUID]:
     """Log in through the mock provider and attach exactly one tenant."""
     await _complete_login(client)
+    csrf = client.cookies.get("cf_csrf")
+    assert csrf
+    client.headers["X-CSRF-Token"] = csrf
     user = await factory.user_by_email(DEFAULT_MOCK_EMAIL)
     tenant = await factory.create_tenant()
     membership = await factory.create_membership(

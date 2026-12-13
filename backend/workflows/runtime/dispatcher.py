@@ -9,6 +9,7 @@ duplicating.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -36,6 +37,10 @@ SessionFactory = async_sessionmaker[AsyncSession]
 DEFAULT_LEASE_SECONDS = 60.0
 DEFAULT_MAX_ATTEMPTS = 5
 DEFAULT_RETRY_BACKOFF_SECONDS = 30.0
+
+#: Runtime logger (CF-174). Records carry work identity and error codes only,
+#: never payload refs or handler input.
+_LOGGER = logging.getLogger(__name__)
 
 
 def _claimed_expiry(work: OutboxEvent | DurableJob) -> datetime:
@@ -683,13 +688,37 @@ class DurableDispatcher:
         queue = self.outbox if work.source is WorkSource.OUTBOX else self.jobs
         if permanent or work.attempts >= self.max_attempts:
             await queue.fail(work, error_code=error_code)
+            # CF-174: a terminal failure used to vanish from every log. The
+            # outbox-retry command can now re-drive safe event types.
+            _LOGGER.warning(
+                "work failed permanently source=%s work_id=%s work_type=%s error_code=%s "
+                "attempts=%d",
+                work.source.value,
+                work.id,
+                work.event_type or work.job_type,
+                error_code,
+                work.attempts,
+            )
             return
         # The backoff is measured on the database clock (CF-172, was the
         # process clock): the due comparison at claim time also reads the
         # database, so the two clocks must agree for the row to wake on time.
         delay = timedelta(seconds=self.retry_backoff_seconds * max(1, work.attempts))
         await queue.retry(work, error_code=error_code, available_at=func.now() + delay)
+        _LOGGER.info(
+            "work retry scheduled source=%s work_id=%s work_type=%s error_code=%s "
+            "attempts=%d delay_seconds=%.1f",
+            work.source.value,
+            work.id,
+            work.event_type or work.job_type,
+            error_code,
+            work.attempts,
+            delay.total_seconds(),
+        )
 
     async def reclaim_expired(self) -> int:
         """Sweep both sources; safe to run while workers are active."""
-        return await self.outbox.sweep_expired() + await self.jobs.sweep_expired()
+        reclaimed = await self.outbox.sweep_expired() + await self.jobs.sweep_expired()
+        if reclaimed:
+            _LOGGER.info("reclaimed expired leases count=%d", reclaimed)
+        return reclaimed

@@ -179,6 +179,10 @@ class Lead(Base):
     # OD-05: ``NULL`` means the lead is live. Reads filter this column and a
     # later purge job physically removes rows once the grace period passes.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Why the row was hidden from read paths. ``None`` for a live row,
+    #: ``"retention"`` for the OD-05d producer and ``"dsr"`` for the OD-05c
+    #: data subject erasure. It carries no personal data.
+    deleted_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class LeadSourceEvent(Base):

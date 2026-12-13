@@ -29,6 +29,9 @@ class Permission(StrEnum):
     INTEGRATION_READ = "integration:read"
     WORKFLOW_READ = "workflow:read"
     COMMUNICATION_READ = "communication:read"
+    # Data subject requests are a privileged governance surface, not a normal
+    # operator action: they expose and destroy a person's whole record.
+    DSR_MANAGE = "dsr:manage"
 
     # Operator：处理线索、评审与可重试操作
     LEAD_WRITE = "lead:write"
@@ -95,6 +98,7 @@ ADMIN_PERMISSIONS: frozenset[Permission] = OPERATOR_PERMISSIONS | frozenset(
         Permission.WORKFLOW_MANAGE,
         Permission.OPERATION_RECONCILE,
         Permission.COMMUNICATION_MANAGE,
+        Permission.DSR_MANAGE,
     }
 )
 

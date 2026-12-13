@@ -148,10 +148,32 @@ consume_unsubscribe_token(session, *, tenant_id, token, channel, now=None)
 | 验收标准 | 测试 |
 |---|---|
 | 删除线索后抑制仍生效 | `test_suppression_survives_lead_and_contact_deletion` |
-| UPDATE / DELETE 被触发器拒绝 | `test_suppression_history_cannot_be_rewritten` |
+| 除 OD-29 擦除外，UPDATE / DELETE 被触发器拒绝 | `test_suppression_history_cannot_be_rewritten`、`test_od29_erased_rewrite_is_the_only_allowed_update`、`test_hash_without_erased_at_is_still_rejected` |
 | 令牌不可伪造 / 不可跨租户 / 过期失效 / 重放拒绝 | `test_forged_token_is_rejected`、`test_token_cannot_cross_tenants`、`test_expired_token_is_rejected`、`test_consume_marks_the_token_and_rejects_replay` |
 | 多次抑制取最新且历史保留 | `test_latest_suppression_wins_and_history_is_kept` |
 | 抑制与策略是两道独立关卡 | `test_suppression_and_policy_are_independent_gates`、`test_suppression_gate_and_policy_gate_are_independent` |
 | 迁移往返与 `alembic check` | 0021 迁移，本地已执行 upgrade/downgrade/upgrade 与 `alembic check` |
 
 纯函数分支另见 `backend/communication/tests/test_suppression_policy.py`。
+
+## 7. OD-29 生命周期（CF-114 / CF-185）
+
+suppression 行永不物理删除：抑制必须比触发它的 lead 与 contact 活得更久。
+但地址的表示形式随主体状态变化：
+
+| 主体状态 | 存储形式 | 说明 |
+|---|---|---|
+| 主体仍存在 | 规范化明文 `recipient_identifier` | 发送侧需要精确匹配，且此时主体仍有明文记录 |
+| 主体被 DSR 擦除 | `hmac-sha256:<digest>` + `erased_at` | 仅保留 Art. 17(3)(b) 所需的最小记录；外部 `evidence_ref` 被替换为 `dsr-erased:<request>:<row>` |
+| 主体被正常 purge 物理删除 | `hmac-sha256:<digest>` + `erased_at` | 仅当该地址已不被同租户任何 contact 引用时重键；`evidence_ref` 替换为 `purge-erased:<run>:<row>` |
+
+两条路径共用 `backend.communication.suppression_service.rekey_suppressions`，
+`is_suppressed` 通过 `lookup_identifiers` 同时查询明文与哈希，所以重键后
+发送门仍然命中。触发器只放行「明文 → 哈希、`erased_at` 由 NULL 变为
+时间戳、其余列不变」这一种 UPDATE（迁移 `0041_suppression_erased`）。
+
+退订 token 不参与该最小记录：DSR 删除主体名下的 token 行，purge 删除
+`expires_at` 已早于宽限期截止的 token 行，避免链接失效后明文地址继续留存。
+
+`DSR_SUPPRESSION_SALT` 缺失时，只要存在需要重键的行，purge 与 DSR 都会
+失败并回滚（fail-closed），不会静默保留明文。

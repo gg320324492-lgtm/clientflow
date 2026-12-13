@@ -20,7 +20,15 @@ Two tables are deliberately **never** purged:
   are never written. A tripwire test fails if that ever changes.
 * ``communication_suppression`` — a suppression must outlive the lead and
   contact that triggered it, or an unsubscribed recipient becomes contactable
-  again.
+  again. Its **rows** are never removed, but when a contact is physically
+  purged the rows for an address that no longer appears on any other contact
+  are rewritten to the OD-29 salted hash (CF-185). The same helper is used by
+  the DSR erasure, so both deletion paths leave identical residue and the
+  send-side lookup still matches (it checks plaintext *and* salted hash).
+
+Expired unsubscribe tokens *are* purged: once ``expires_at`` is past the
+grace cutoff the token can no longer be consumed, and the suppression row it
+would have created is the durable record.
 
 Controlled trigger bypass
 -------------------------
@@ -67,8 +75,15 @@ from backend.communication.models import (
     CommunicationJurisdictionRule,
     CommunicationPermissionEvidence,
     CommunicationPolicyVersion,
+    CommunicationUnsubscribeToken,
 )
-from backend.leads.contacts.models import Contact
+from backend.communication.suppression_service import rekey_suppressions
+from backend.dsr.erasure import configured_salt
+from backend.leads.contacts.models import (
+    Contact,
+    ContactIdentifier,
+    ContactIdentifierType,
+)
 from backend.leads.domain.models import Lead
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
 from backend.leads.qualification.models import LeadExtractionResult
@@ -372,6 +387,17 @@ class PurgeRunner:
                 condition=contact_condition,
                 cutoff=soft_cutoff,
             ),
+            # CF-185: an expired unsubscribe token can no longer be consumed,
+            # and its plaintext recipient is not part of the OD-29 legal
+            # record. Deleting it bounds how long that address survives after
+            # the link stops working. The grace days give operators a window
+            # to notice a clock skew before rows are removed.
+            _TableSpec(
+                name="communication_unsubscribe_token",
+                table=_table(CommunicationUnsubscribeToken),
+                condition=CommunicationUnsubscribeToken.expires_at < soft_cutoff,
+                cutoff=soft_cutoff,
+            ),
             _TableSpec(
                 name="outbox_event",
                 table=_table(OutboxEvent),
@@ -458,6 +484,53 @@ class PurgeRunner:
             trigger_bypass=spec.trigger is not None,
         )
 
+    async def _rekey_orphaned_suppressions(
+        self,
+        session: AsyncSession,
+        pairs: list[tuple[UUID, str]],
+        *,
+        run_id: UUID,
+        run_at: datetime,
+    ) -> int:
+        """Rekey suppressions whose plaintext address no longer has a contact.
+
+        Called after a contact batch is deleted, inside the same transaction.
+        An address still present on another contact in the tenant keeps its
+        plaintext row, because the subject is still there and the send-side
+        lookup needs the same representation. Only fully orphaned addresses
+        move to the OD-29 salted hash. The rekey is idempotent and delegates
+        to the same helper as the DSR erasure.
+        """
+
+        orphaned: dict[UUID, set[str]] = {}
+        for tenant_id, value in pairs:
+            remaining = await session.scalar(
+                select(ContactIdentifier.id)
+                .where(
+                    ContactIdentifier.tenant_id == tenant_id,
+                    ContactIdentifier.normalized_value == value,
+                    ContactIdentifier.identifier_type == ContactIdentifierType.EMAIL,
+                )
+                .limit(1)
+            )
+            if remaining is None:
+                orphaned.setdefault(tenant_id, set()).add(value)
+        if not orphaned:
+            return 0
+
+        salt = configured_salt()
+        rewritten = 0
+        for tenant_id, identifiers in orphaned.items():
+            rewritten += await rekey_suppressions(
+                session,
+                tenant_id=tenant_id,
+                identifiers=identifiers,
+                salt=salt,
+                evidence_ref_for=lambda row_id: f"purge-erased:{run_id}:{row_id}",
+                now=run_at,
+            )
+        return rewritten
+
     async def _delete_batch(
         self,
         session: AsyncSession,
@@ -474,6 +547,27 @@ class PurgeRunner:
             .order_by(spec.table.c.id)
             .limit(self._policy.batch_size)
         )
+        # CF-185: capture the email identifiers of the contacts about to be
+        # deleted, so the suppression rows that must survive can be rekeyed
+        # after the delete within the same transaction.
+        contact_email_pairs: list[tuple[UUID, str]] = []
+        if spec.name == "contact":
+            contact_email_pairs = [
+                (row[0], row[1])
+                for row in (
+                    await session.execute(
+                        select(
+                            ContactIdentifier.tenant_id,
+                            ContactIdentifier.normalized_value,
+                        )
+                        .where(
+                            ContactIdentifier.contact_id.in_(batch_ids),
+                            ContactIdentifier.identifier_type == ContactIdentifierType.EMAIL,
+                        )
+                        .distinct()
+                    )
+                ).all()
+            ]
         if spec.job_scope is not None:
             # Same transaction as the row delete: a job must never outlive
             # the aggregate it refers to, and no FK enforces that today.
@@ -508,6 +602,13 @@ class PurgeRunner:
             await session.execute(delete(spec.table).where(spec.table.c.id.in_(batch_ids))),
         )
         rows = int(result.rowcount or 0)
+        if rows and contact_email_pairs:
+            await self._rekey_orphaned_suppressions(
+                session,
+                contact_email_pairs,
+                run_id=run_id,
+                run_at=run_at,
+            )
         if rows:
             session.add(
                 RetentionPurgeAudit(

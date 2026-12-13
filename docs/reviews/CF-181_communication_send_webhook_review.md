@@ -23,7 +23,7 @@
 1. **未认证 provider webhook 入口没有请求体上限，也没有限流**（M1）：仓库已有 `webhook_max_payload_bytes` 与 webhook 限流器，但只被线索入站路由消费，通信 webhook 路由读的是无界的 `request.body()`。
 2. **webhook 路由模型天然只能服务单租户/单 provider**（M2）：resolver 只按 provider 名解析一个配置，数据库又把 provider 白名单固化为三个值；共享部署下无法为不同租户分别接收，配错即跨租户污染 suppression。
 3. **发送门是孤岛，没有任何生产调用点**（M3）：当前不存在发送路径，所以“绕过”暂不成立，但“唯一入口”没有任何工程约束，未来接入 adapter 时极易被重试/后台任务绕过。
-4. **OD-29 衔接缺口**（M4）：suppression 与退订 token 表仍存规范化明文地址，没有加盐哈希列，也没有保留清理任务。
+4. **OD-29 衔接缺口**（M4）：suppression 与退订 token 表仍存规范化明文地址，没有加盐哈希列，也没有保留清理任务。（CF-114 / CF-185 已闭环；见下方逐项状态。）
 
 ---
 
@@ -58,10 +58,20 @@
 
 #### M4 · OD-29 衔接缺口：沟通表仍存明文地址，且无保留清理
 
-- 位置：[models.py:412-423](../../backend/communication/models.py)（suppression 以 `recipient_identifier` 标识收件人；无哈希列）、[models.py:579-581](../../backend/communication/models.py)（退订 token 同样存明文 `recipient_identifier`）、[20261207_0021_communication_suppression.py](../../backend/shared/database/migrations/versions/20261207_0021_communication_suppression.py)（列定义）、[suppression_service.py:65-96](../../backend/communication/suppression_service.py)（写入规范化明文）、[unsubscribe.py:101-112](../../backend/communication/unsubscribe.py)（消费时写 suppression）。
-- 证据：`OD-29` 已决定 suppression 应采用加盐哈希（[DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md) §136/§147 记录该待办为 OD-05c）；但当前 schema 没有任何 `*_hash`/`salt` 列，保留清理任务也未覆盖 `communication_suppression` / `communication_unsubscribe_token`（`apps/worker/purge.py` 无相关表；CF-170 报告亦记录 suppression 被显式排除在保留清理之外）。
-- 影响：DSR 删除或保留到期后，收件人地址仍可长期读取；一旦按 OD-29 改为加盐哈希，现有按明文查询的 `is_suppressed`（[suppression_service.py:99-138](../../backend/communication/suppression_service.py)）与退订消费需要同步改造，属于跨卡的结构性迁移。token 表在消费/过期后也没有清理，PII 无限累积。
-- 修复建议：后续专用卡完成 OD-29：新增盐化哈希列（盐按租户/全局轮换策略管理）、双写与双读迁移期、删除/到期接口；为 `communication_unsubscribe_token` 增加消费后与过期清理任务，并将其纳入 retention 目标清单。
+- 状态（2026年12月14日复评，基线 `c2a131b`）：**已关闭**。以下逐项标注「已由 CF-114 关闭 / 仍存在 → CF-185 修复」。
+- 原位置：[models.py:412-423](../../backend/communication/models.py)（suppression 以 `recipient_identifier` 标识收件人；无哈希列）、[models.py:579-581](../../backend/communication/models.py)（退订 token 同样存明文 `recipient_identifier`）、[20261207_0021_communication_suppression.py](../../backend/shared/database/migrations/versions/20261207_0021_communication_suppression.py)（列定义）、[suppression_service.py:65-96](../../backend/communication/suppression_service.py)（写入规范化明文）、[unsubscribe.py:101-112](../../backend/communication/unsubscribe.py)（消费时写 suppression）。
+- 原证据：`OD-29` 已决定 suppression 应采用加盐哈希（[DECISION-20261209-03](../decisions/DECISION-20261209-03-od05-retention.md) §136/§147 记录该待办为 OD-05c）；但当前 schema 没有任何 `*_hash`/`salt` 列，保留清理任务也未覆盖 `communication_suppression` / `communication_unsubscribe_token`。
+- 原影响：DSR 删除或保留到期后，收件人地址仍可长期读取；token 表在消费/过期后也没有清理，PII 无限累积。
+
+逐项复评：
+
+1. **加盐哈希标识与 `erased_at`** — **已由 CF-114 关闭**。`communication_suppression` 增加 `erased_at`（`0040_dsr_request`），`backend/dsr/erasure.py` 提供 `hmac-sha256:` 加盐派生，`is_suppressed` 通过 `lookup_identifiers` 同时匹配明文与哈希，因此擦除后发送门仍能拦截。
+2. **DSR 擦除路径** — **CF-114 已实现，但存在生产阻断，由 CF-185 修复**。`communication_suppression` 上的 append-only 触发器拒绝一切 UPDATE，而 CF-114 的集成测试没有安装该触发器，掩盖了「擦除 UPDATE 在真实 schema 上失败」的问题。CF-185 新增迁移 `0041_suppression_erased`：仅放行「明文 → `hmac-sha256:...`、`erased_at` 由 NULL 变为时间戳、其余列不变」这一种 UPDATE，其它 UPDATE 与 DELETE 仍然拒绝；测试 schema 改用与迁移等价的触发器定义。
+3. **正常删除路径（purge）** — **仍存在 → CF-185 修复**。`apps/worker/purge.py` 在物理删除 contact 批次后、同一事务内，对该租户中已无任何 contact 引用的地址调用与 DSR 共用的 `rekey_suppressions`（`backend/communication/suppression_service.py`），写入哈希、替换 `evidence_ref` 为 `purge-erased:<run>:<row>` 并标记 `erased_at`。仍被其它 contact 引用的地址保留明文，因为主体仍在。两条路径结果一致且幂等。
+4. **retention 调度** — **仍存在 → CF-185 修复**。suppression 行本身按 OD-05「抑制必须比主体活得更久」永久保留（主体存在时保留明文，主体被物理删除/擦除后仅剩哈希，此为 Art. 17(3)(b) 拒绝删除的最小记录）；`communication_unsubscribe_token` 在 `expires_at` 早于宽限期截止后由 purge 删除，DSR 删除请求也会删除主体名下的 token 行，避免链接失效后明文地址继续留存。
+5. **缺盐行为** — 与 DSR 保持一致：当确有 suppression 行需要重键而 `DSR_SUPPRESSION_SALT` 未配置时，purge 批次失败并回滚，不静默留下明文。
+
+- 证据（CF-185）：[suppression_service.py](../../backend/communication/suppression_service.py) 的 `rekey_suppressions`、[purge.py](../../apps/worker/purge.py) 的 contact 批次重键与过期 token 清理、[dsr/service.py](../../backend/dsr/service.py) 的 token 删除、[20261214_0041_suppression_erased_rewrite.py](../../backend/shared/database/migrations/versions/20261214_0041_suppression_erased_rewrite.py)；回归测试见 `tests/test_retention_purge_integration.py` 与 `tests/test_dsr_integration.py`（两条路径都断言「只剩哈希、发送侧仍命中、幂等」）。
 
 ### 低
 

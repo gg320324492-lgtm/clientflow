@@ -24,6 +24,7 @@ from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.auth.contracts import (
     AccountDisabledError,
+    EmailNotVerifiedError,
     IdentityConflictError,
     IdentityProviderPort,
     ResolvedSession,
@@ -165,6 +166,12 @@ async def callback(
             status_code=403,
             code="account_disabled",
             detail="This account is disabled.",
+        ) from exc
+    except EmailNotVerifiedError as exc:
+        raise ApiProblem(
+            status_code=403,
+            code="email_not_verified",
+            detail="The identity provider has not verified this email address.",
         ) from exc
     except IdentityConflictError as exc:
         raise ApiProblem(

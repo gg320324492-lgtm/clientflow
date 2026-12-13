@@ -8,13 +8,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.identity.auth.contracts import (
     AccountDisabledError,
+    EmailNotVerifiedError,
     IdentityConflictError,
     ProviderIdentity,
     RevocationReason,
 )
 from backend.identity.auth.models import AuthSession
 from backend.identity.auth.service import AuthenticationService
-from backend.identity.models import User, UserStatus
+from backend.identity.models import (
+    Membership,
+    MembershipRole,
+    MembershipStatus,
+    Tenant,
+    User,
+    UserStatus,
+)
 from backend.shared.security.tokens import hash_token
 
 pytestmark = pytest.mark.integration
@@ -23,6 +31,7 @@ NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 IDENTITY = ProviderIdentity(
     subject="workos|synthetic-owner",
     email="owner@example.test",
+    email_verified=True,
     display_name="Synthetic Owner",
 )
 
@@ -162,6 +171,7 @@ async def test_unlinked_email_is_bound_to_the_provider_subject(session: AsyncSes
         ProviderIdentity(
             subject="workos|invited-user",
             email="invited@example.test",
+            email_verified=True,
             display_name="Invited User",
         ),
         now=NOW,
@@ -184,10 +194,85 @@ async def test_email_already_bound_to_another_subject_is_a_conflict(
             ProviderIdentity(
                 subject="workos|different-user",
                 email="taken@example.test",
+                email_verified=True,
                 display_name=None,
             ),
             now=NOW,
         )
+
+
+async def test_verified_email_creates_a_new_user_and_binds_the_subject(
+    session: AsyncSession,
+) -> None:
+    issued = await _service(session).login_from_identity(
+        ProviderIdentity(
+            subject="workos|verified-new-user",
+            email="new-verified@example.test",
+            email_verified=True,
+            display_name="Verified New User",
+        ),
+        now=NOW,
+    )
+
+    user = await session.get(User, issued.user.id)
+    assert user is not None
+    assert user.email == "new-verified@example.test"
+    assert user.auth_subject == "workos|verified-new-user"
+
+
+async def test_unverified_email_cannot_create_a_new_user(session: AsyncSession) -> None:
+    with pytest.raises(EmailNotVerifiedError):
+        await _service(session).login_from_identity(
+            ProviderIdentity(
+                subject="workos|unverified-new-user",
+                email="new-unverified@example.test",
+                email_verified=False,
+                display_name=None,
+            ),
+            now=NOW,
+        )
+
+    assert (await session.scalars(select(User))).all() == []
+    assert (await session.scalars(select(AuthSession))).all() == []
+
+
+async def test_unverified_email_cannot_take_over_a_pre_provisioned_invitation(
+    session: AsyncSession,
+) -> None:
+    tenant = Tenant(name="Acme", slug="acme")
+    session.add(tenant)
+    await session.flush()
+    invited = User(email="invited-unverified@example.test", display_name="Invited Member")
+    session.add(invited)
+    await session.flush()
+    membership = Membership(
+        tenant_id=tenant.id,
+        user_id=invited.id,
+        role=MembershipRole.OPERATOR,
+        status=MembershipStatus.INVITED,
+    )
+    session.add(membership)
+    await session.commit()
+
+    with pytest.raises(EmailNotVerifiedError):
+        await _service(session).login_from_identity(
+            ProviderIdentity(
+                subject="workos|same-email-attacker",
+                email="invited-unverified@example.test",
+                email_verified=False,
+                display_name="Attacker",
+            ),
+            now=NOW,
+        )
+
+    await session.refresh(invited)
+    assert invited.auth_subject is None
+    assert invited.display_name == "Invited Member"
+    refreshed = await session.get(Membership, membership.id)
+    assert refreshed is not None
+    assert refreshed.status is MembershipStatus.INVITED
+    assert refreshed.role is MembershipRole.OPERATOR
+    assert (await session.scalars(select(AuthSession))).all() == []
 
 
 async def test_session_records_are_unique_per_token(session: AsyncSession) -> None:

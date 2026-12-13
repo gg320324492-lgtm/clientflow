@@ -5,11 +5,15 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.api.main import create_app
 from apps.api.settings import Settings
-from backend.identity.auth.provider import DEFAULT_MOCK_EMAIL
+from backend.identity.auth.contracts import ProviderIdentity
+from backend.identity.auth.models import AuthSession
+from backend.identity.auth.provider import DEFAULT_MOCK_EMAIL, MockIdentityProvider
+from backend.identity.models import User
 from tests.conftest import StubReadinessProbe
 
 pytestmark = pytest.mark.integration
@@ -149,3 +153,32 @@ async def test_callback_without_state_cookie_is_rejected(auth_app: FastAPI) -> N
 
     assert response.status_code == 400
     assert response.json()["code"] == "auth_state_invalid"
+
+
+async def test_unverified_provider_email_is_rejected_without_creating_a_user(
+    auth_app: FastAPI,
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    auth_app.state.identity_provider = MockIdentityProvider(
+        callback_url=REDIRECT_URI,
+        identity=ProviderIdentity(
+            subject="mock|unverified-new-user",
+            email="unverified-route@example.test",
+            email_verified=False,
+            display_name="Unverified",
+        ),
+    )
+
+    async with _client(auth_app) as client:
+        login = await client.get("/auth/login")
+        assert login.status_code == 303
+        response = await client.get(login.headers["location"])
+
+    assert response.status_code == 403
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["code"] == "email_not_verified"
+    assert client.cookies.get("cf_session") is None
+
+    async with auth_session_factory() as session:
+        assert (await session.scalars(select(User))).all() == []
+        assert (await session.scalars(select(AuthSession))).all() == []

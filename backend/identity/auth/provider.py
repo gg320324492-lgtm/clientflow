@@ -115,13 +115,23 @@ def identity_from_payload(payload: object) -> ProviderIdentity:
     if not isinstance(email, str) or not email:
         raise ProviderError("identity provider profile has no email")
 
+    # CF-176: only the literal boolean ``true`` counts as verified. A missing,
+    # stringly-typed or otherwise ambiguous claim fails closed so an unverified
+    # identity can never bind a user provisioned by email.
+    email_verified = profile.get("email_verified") is True
+
     display_name = profile.get("name")
     if not isinstance(display_name, str) or not display_name:
         first = profile.get("first_name")
         last = profile.get("last_name")
         parts = [part for part in (first, last) if isinstance(part, str) and part]
         display_name = " ".join(parts) or None
-    return ProviderIdentity(subject=subject, email=email, display_name=display_name)
+    return ProviderIdentity(
+        subject=subject,
+        email=email,
+        email_verified=email_verified,
+        display_name=display_name,
+    )
 
 
 class MockIdentityProvider:
@@ -142,6 +152,7 @@ class MockIdentityProvider:
         self._identity = identity or ProviderIdentity(
             subject=DEFAULT_MOCK_SUBJECT,
             email=DEFAULT_MOCK_EMAIL,
+            email_verified=True,
             display_name=DEFAULT_MOCK_DISPLAY_NAME,
         )
         self._code = code

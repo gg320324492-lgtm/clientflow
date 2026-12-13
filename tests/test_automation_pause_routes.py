@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -25,6 +25,7 @@ from backend.workflows.definitions.models import (
 )
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.tests.fakes import FakeWorkflowRepository
+from tests.conftest import csrf_client, install_csrf_session
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
@@ -96,11 +97,12 @@ def _build_app(
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(
         _context(role)
     )
+    install_csrf_session(app)
     return app, definition
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    return csrf_client(app)
 
 
 @pytest.mark.parametrize("role", [MembershipRole.OPERATOR, MembershipRole.VIEWER])

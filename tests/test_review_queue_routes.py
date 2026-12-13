@@ -16,7 +16,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import Response
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -37,6 +37,7 @@ from backend.leads.review import (
     ReviewTargetNotFoundError,
     ReviewTimelineEntry,
 )
+from tests.conftest import csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -158,6 +159,7 @@ def _build_app(
         app.dependency_overrides[get_review_queue_service] = lambda: queue_service
     if resolution_service is not None:
         app.dependency_overrides[get_review_resolution_service] = lambda: resolution_service
+    install_csrf_session(app)
     return app
 
 
@@ -201,8 +203,7 @@ async def _request(
     path: str,
     json: dict[str, object] | None = None,
 ) -> Response:
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+    async with csrf_client(app, base_url="http://testserver") as client:
         return await client.request(method, path, json=json)
 
 

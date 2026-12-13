@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
@@ -523,6 +523,7 @@ class LeadQualificationRetryResponse(BaseModel):
 
 @router.post(
     "/api/v1/leads/{lead_id}/qualification/retry",
+    dependencies=[Depends(require_csrf)],
     response_model=LeadQualificationRetryResponse,
     status_code=202,
     summary="Re-enqueue the lead's failed extraction job (CF-156)",
@@ -579,6 +580,7 @@ class LeadAssignmentResponse(BaseModel):
 
 @router.patch(
     "/api/v1/leads/{lead_id}/assignment",
+    dependencies=[Depends(require_csrf)],
     response_model=LeadAssignmentResponse,
     summary="Assign or clear the lead owner (CF-160)",
 )
@@ -633,6 +635,7 @@ class LeadNoteResponse(BaseModel):
 
 @router.post(
     "/api/v1/leads/{lead_id}/notes",
+    dependencies=[Depends(require_csrf)],
     status_code=201,
     response_model=LeadNoteResponse,
     summary="Append a manual note to a lead's activity timeline (CF-166)",
@@ -694,6 +697,7 @@ class BulkLeadAssignmentResponse(BaseModel):
 
 @router.post(
     "/api/v1/leads/bulk-assignment",
+    dependencies=[Depends(require_csrf)],
     response_model=BulkLeadAssignmentResponse,
     summary="Assign or clear many lead owners atomically (CF-167)",
 )

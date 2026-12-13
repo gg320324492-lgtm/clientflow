@@ -72,6 +72,7 @@ from backend.leads.intake.models import (
 from backend.leads.qualification.policy import QUALIFICATION_POLICY_V1
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
+from tests.conftest import csrf_client, install_csrf_session
 from tests.fixtures.tenants import (
     SyntheticMembership,
     SyntheticTenant,
@@ -236,11 +237,12 @@ def _build_app(
     app.dependency_overrides[get_email_connection_service] = lambda: FakeEmailConnections()
     app.dependency_overrides[get_qualification_readiness_probe] = _NoQualifyWorkflow
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(context)
+    install_csrf_session(app)
     return app, service
 
 
 async def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    return csrf_client(app, base_url="http://test")
 
 
 async def test_create_returns_secret_once_and_records_server_tenant() -> None:

@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import problem_response
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
@@ -213,6 +213,7 @@ async def get_capabilities(
 
 @router.post(
     "/api/v1/integrations/highlevel/connections",
+    dependencies=[Depends(require_csrf)],
     response_model=ConnectionItem,
     status_code=201,
     summary="Store an encrypted PIT connection",
@@ -284,6 +285,7 @@ async def get_connection(
 
 @router.post(
     "/api/v1/integrations/highlevel/connections/{connection_id}/rotate",
+    dependencies=[Depends(require_csrf)],
     response_model=ConnectionItem,
     summary="Rotate the stored token with a bounded overlap window",
 )
@@ -309,6 +311,7 @@ async def rotate_connection(
 
 @router.post(
     "/api/v1/integrations/highlevel/connections/{connection_id}/revoke",
+    dependencies=[Depends(require_csrf)],
     response_model=RevokeResponse,
     summary="Revoke the connection and erase its credentials",
 )
@@ -336,6 +339,7 @@ async def revoke_connection(
 
 @router.post(
     "/api/v1/integrations/highlevel/connections/{connection_id}/test",
+    dependencies=[Depends(require_csrf)],
     response_model=ConnectionTestResponse,
     summary="Run the synthetic storage connection test",
 )

@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import problem_response
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -208,6 +208,7 @@ async def get_operation(
 
 @router.post(
     "/api/v1/operations/{operation_id}/reconcile-preview",
+    dependencies=[Depends(require_csrf)],
     response_model=ReconcilePreviewResponse,
     summary="Dry-run reconciliation planning (never calls the provider)",
 )

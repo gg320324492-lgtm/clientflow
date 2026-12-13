@@ -57,7 +57,7 @@ from backend.workflows.runtime.models import (
 from backend.workflows.runtime.scheduler import DueJobScheduler
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
-from tests.conftest import StubReadinessProbe
+from tests.conftest import CsrfAsyncClient, StubReadinessProbe
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
 pytestmark = [pytest.mark.integration]
@@ -104,7 +104,7 @@ def trigger_app(
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(
+    return CsrfAsyncClient(
         transport=ASGITransport(app=app),
         base_url="https://api.test",
         follow_redirects=False,

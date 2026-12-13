@@ -21,7 +21,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem
 from backend.identity.authorization.permissions import Permission
 from backend.identity.authorization.service import AuthorizationService
@@ -226,6 +226,7 @@ async def _create_invitation(
 
 @router.post(
     "/invitations",
+    dependencies=[Depends(require_csrf)],
     response_model=TeamMember,
     status_code=201,
     summary="Invite a member to the active workspace",
@@ -265,6 +266,7 @@ async def invite_team_member(
 
 @router.patch(
     "/{membership_id}",
+    dependencies=[Depends(require_csrf)],
     response_model=TeamMember,
     summary="Update one team member's role or status",
 )

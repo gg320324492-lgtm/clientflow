@@ -11,7 +11,6 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -34,7 +33,7 @@ from backend.identity.models import MembershipRole
 from backend.identity.tenant.context import TenantContext
 from backend.leads.domain.inbox import LeadInboxRow
 from backend.leads.domain.models import QualificationState
-from tests.conftest import StubReadinessProbe
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 USER_ID = UUID("33333333-3333-4333-8333-333333333333")
@@ -77,6 +76,7 @@ def _build_app(service: AssistantService, role: MembershipRole) -> FastAPI:
     app.dependency_overrides[get_authorization_service] = lambda: AuthorizationService(
         _context(role)
     )
+    install_csrf_session(app)
     return app
 
 
@@ -120,7 +120,7 @@ def _enabled_service(message_summary: str = "Widget demo") -> AssistantService:
 async def test_viewer_without_permission_receives_403() -> None:
     app = _build_app(_disabled_service()[0], MembershipRole.OPERATOR)
     app.dependency_overrides[get_authorization_service] = lambda: _DenyAuthorization()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with csrf_client(app, base_url="http://test") as client:
         response = await client.post("/api/v1/assistant/query", json={"question": "hi"})
 
     assert response.status_code == 403
@@ -130,7 +130,7 @@ async def test_viewer_without_permission_receives_403() -> None:
 async def test_disabled_assistant_returns_503_and_never_calls_the_provider() -> None:
     service, provider = _disabled_service()
     app = _build_app(service, MembershipRole.OPERATOR)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with csrf_client(app, base_url="http://test") as client:
         response = await client.post("/api/v1/assistant/query", json={"question": "hi"})
 
     assert response.status_code == 503
@@ -140,7 +140,7 @@ async def test_disabled_assistant_returns_503_and_never_calls_the_provider() -> 
 
 async def test_enabled_assistant_returns_sources_and_tools() -> None:
     app = _build_app(_enabled_service(), MembershipRole.OPERATOR)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with csrf_client(app, base_url="http://test") as client:
         response = await client.post(
             "/api/v1/assistant/query", json={"question": "find widget leads"}
         )
@@ -157,7 +157,7 @@ async def test_enabled_assistant_returns_sources_and_tools() -> None:
 
 async def test_request_body_cannot_supply_a_tenant() -> None:
     app = _build_app(_disabled_service()[0], MembershipRole.OPERATOR)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with csrf_client(app, base_url="http://test") as client:
         response = await client.post(
             "/api/v1/assistant/query",
             json={"question": "hi", "tenant_id": str(TENANT_ID)},
@@ -168,7 +168,7 @@ async def test_request_body_cannot_supply_a_tenant() -> None:
 
 async def test_empty_question_is_rejected() -> None:
     app = _build_app(_disabled_service()[0], MembershipRole.OPERATOR)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with csrf_client(app, base_url="http://test") as client:
         response = await client.post("/api/v1/assistant/query", json={"question": ""})
 
     assert response.status_code == 422

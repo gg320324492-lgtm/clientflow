@@ -43,7 +43,7 @@ from backend.leads.intake.outbox_repository import (
     fingerprint_payload,
 )
 from backend.leads.intake.payload import InboundEvent, InboundLead
-from tests.conftest import StubReadinessProbe
+from tests.conftest import CsrfAsyncClient, StubReadinessProbe
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
 pytestmark = [pytest.mark.integration]
@@ -75,7 +75,7 @@ def projection_app(
 
 
 def _client(app: FastAPI) -> AsyncClient:
-    return AsyncClient(
+    return CsrfAsyncClient(
         transport=ASGITransport(app=app),
         base_url="https://api.test",
         follow_redirects=False,

@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_db_session, require_permission
+from apps.api.dependencies import get_db_session, require_csrf, require_permission
 from apps.api.problems import ApiProblem, problem_response
 from apps.api.settings import Settings
 from backend.identity.authorization.permissions import Permission
@@ -235,6 +235,7 @@ def _tenant_ids(authz: AuthorizationService) -> tuple[UUID, UUID]:
 
 @router.post(
     "/api/v1/webhook-endpoints",
+    dependencies=[Depends(require_csrf)],
     response_model=CreateEndpointResponse,
     status_code=201,
     summary="Create a webhook endpoint and return its one-time secret",
@@ -356,6 +357,7 @@ def _delivery_problem(error: WebhookDeliveryError) -> ApiProblem:
 
 @router.patch(
     "/api/v1/webhook-endpoints/{endpoint_id}/workflow-binding",
+    dependencies=[Depends(require_csrf)],
     response_model=EndpointItem,
     summary="Bind or unbind the workflow an endpoint's accepted events start",
 )
@@ -380,6 +382,7 @@ async def bind_workflow(
 
 @router.post(
     "/api/v1/webhook-endpoints/{endpoint_id}/rotate-secret",
+    dependencies=[Depends(require_csrf)],
     response_model=RotateSecretResponse,
     summary="Rotate an endpoint secret with an explicit overlap window",
 )
@@ -409,6 +412,7 @@ async def rotate_secret(
 
 @router.post(
     "/api/v1/webhook-endpoints/{endpoint_id}/revoke",
+    dependencies=[Depends(require_csrf)],
     response_model=RevokeResponse,
     summary="Revoke a webhook endpoint",
 )
@@ -431,6 +435,7 @@ async def revoke_endpoint(
 
 @router.post(
     "/api/v1/webhook-endpoints/{endpoint_id}/test",
+    dependencies=[Depends(require_csrf)],
     response_model=EndpointTestResponse,
     summary="Run a synthetic identity and replay self-test",
 )

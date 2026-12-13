@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.api.dependencies import get_authorization_service, get_db_session
+from apps.api.dependencies import get_authorization_service, get_db_session, require_csrf
 from apps.api.problems import ApiProblem
 from backend.agent.actions.audit import ActionProposalAuditSink
 from backend.agent.actions.confirmation import (
@@ -37,7 +37,9 @@ from backend.identity.authorization.service import AuthorizationService
 from backend.workflows.runtime.errors import WorkflowRuntimeError
 from backend.workflows.runtime.proposal_repository import SqlActionProposalRepository
 
-router = APIRouter(prefix="/assistant/action-proposals", tags=["assistant"])
+router = APIRouter(
+    prefix="/assistant/action-proposals", tags=["assistant"], dependencies=[Depends(require_csrf)]
+)
 
 
 class ActionProposalRequest(BaseModel):

@@ -1,6 +1,8 @@
 """Shared test fixtures. Synthetic values only; no database is required."""
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
@@ -11,16 +13,88 @@ from sqlalchemy.pool import NullPool
 
 import backend.identity.auth.models  # noqa: F401  (registers auth_session)
 import backend.identity.models  # noqa: F401  (registers identity tables)
+from apps.api.dependencies import get_current_session
 from apps.api.main import create_app
 from apps.api.settings import Settings
+from backend.identity.auth.contracts import (
+    AuthenticatedUser,
+    ResolvedSession,
+    SessionSnapshot,
+)
 from backend.shared.database.base import Base
 from backend.shared.database.engine import create_session_factory
 from backend.shared.database.urls import database_url_from_environment
+from backend.shared.security.tokens import hash_token
 
 TEST_DATABASE_URL = (
     "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test"
 )
 AUTH_SCHEMA_NAME = "auth_route_test"
+
+# Synthetic CSRF material for tests that fake the authentication boundary.
+CSRF_TOKEN = "test-csrf-token"
+CSRF_USER_ID = UUID("99999999-9999-4999-8999-999999999999")
+
+
+def install_csrf_session(app: FastAPI, *, token: str = CSRF_TOKEN) -> None:
+    """Bind a synthetic session so ``require_csrf`` can validate the token.
+
+    Only the session resolver is replaced; the real CSRF dependency still runs
+    and compares the header, the cookie and the session hash.
+    """
+    now = datetime.now(UTC)
+    resolved = ResolvedSession(
+        session=SessionSnapshot(
+            id=UUID("88888888-8888-4888-8888-888888888888"),
+            user_id=CSRF_USER_ID,
+            csrf_hash=hash_token(token),
+            created_at=now,
+            last_seen_at=now,
+            absolute_expires_at=now + timedelta(hours=8),
+            idle_expires_at=now + timedelta(hours=1),
+            revoked_at=None,
+            revoked_reason=None,
+        ),
+        user=AuthenticatedUser(
+            id=CSRF_USER_ID,
+            email="owner@example.test",
+            display_name="Synthetic Owner",
+        ),
+    )
+    app.dependency_overrides[get_current_session] = lambda: resolved
+
+
+class CsrfAsyncClient(AsyncClient):
+    """AsyncClient that echoes the session cookie like the SPA client does.
+
+    After login the app sets ``cf_csrf``; the SPA copies that value into
+    ``X-CSRF-Token`` for every unsafe method. Tests that exercise a *missing*
+    or *wrong* header keep using a plain ``AsyncClient``.
+    """
+
+    async def send(self, request, **kwargs):  # type: ignore[no-untyped-def]
+        if (
+            request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
+            and "x-csrf-token" not in request.headers
+        ):
+            token = self.cookies.get("cf_csrf")
+            if token:
+                request.headers["X-CSRF-Token"] = token
+        return await super().send(request, **kwargs)
+
+
+def csrf_client(
+    app: FastAPI,
+    *,
+    token: str = CSRF_TOKEN,
+    base_url: str = "http://testserver",
+) -> AsyncClient:
+    """Build a client that echoes the session CSRF token like the SPA does."""
+    settings: Settings = app.state.settings
+    client = AsyncClient(transport=ASGITransport(app=app), base_url=base_url)
+    client.cookies.set(settings.csrf_cookie_name, token)
+    client.headers["X-CSRF-Token"] = token
+    return client
 
 
 class StubReadinessProbe:

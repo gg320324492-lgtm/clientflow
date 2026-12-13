@@ -12,6 +12,8 @@ Usage::
     python -m apps.worker.main stuck-runs --tenant-id <uuid> --limit 500
     python -m apps.worker.main extract-retry --dry-run
     python -m apps.worker.main extract-retry --apply --tenant-id <uuid>
+    python -m apps.worker.main repair-step-jobs --dry-run
+    python -m apps.worker.main repair-step-jobs --apply --tenant-id <uuid>
 
 ``run-once`` is the default and exits after one tick, which keeps CI and local
 verification offline. ``--forever`` is an explicit opt-in and is intended for a
@@ -27,9 +29,11 @@ cadence (OD-05e); these subcommands remain for dry runs and manual recovery.
 
 ``extract-retry`` (CF-151) re-enqueues permanently failed
 ``lead.qualification.extract`` jobs so the worker can extract leads that
-arrived before ``AI_PROVIDER`` was configured. It is a maintenance command for
-the same reason: it only rewrites ``durable_job`` rows, and the recovery
-itself is performed by the normal worker tick.
+arrived before ``AI_PROVIDER`` was configured. ``repair-step-jobs`` (CF-173)
+closes steps stranded in ``running`` by a lost worker so the retry machinery
+can act on them again. Both are maintenance commands for the same reason:
+they only rewrite rows the runtime owns, and the recovery itself is performed
+by the normal state machine and worker tick.
 """
 
 from __future__ import annotations
@@ -47,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.api.settings import Settings
 from apps.worker.extract_retry import build_extract_retry_parser, extract_retry_main
 from apps.worker.purge import build_purge_parser, purge_main
+from apps.worker.repair_step_jobs import build_repair_step_jobs_parser, repair_step_jobs_main
 from apps.worker.soft_delete import build_soft_delete_parser, soft_delete_main
 from apps.worker.stuck_runs import build_stuck_runs_parser, stuck_runs_main
 from backend.leads.qualification.factory import build_ai_gateway
@@ -120,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     if arguments and arguments[0] == "extract-retry":
         return asyncio.run(
             extract_retry_main(build_extract_retry_parser().parse_args(arguments[1:]))
+        )
+    if arguments and arguments[0] == "repair-step-jobs":
+        return asyncio.run(
+            repair_step_jobs_main(build_repair_step_jobs_parser().parse_args(arguments[1:]))
         )
     parser = argparse.ArgumentParser(prog="clientflow-worker")
     parser.add_argument("command", nargs="?", choices=["run-once"], default="run-once")

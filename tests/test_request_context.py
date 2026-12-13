@@ -168,3 +168,24 @@ async def test_middleware_passes_non_http_scopes_through() -> None:
     await RequestContextMiddleware(downstream)({"type": "lifespan"}, None, None)  # type: ignore[arg-type]
 
     assert seen == ["lifespan"]
+
+
+async def test_unsubscribe_token_is_redacted_from_the_access_log(caplog) -> None:
+    caplog.set_level(logging.INFO, logger=ACCESS_LOGGER_NAME)
+    app = FastAPI()
+    app.add_middleware(RequestContextMiddleware)
+
+    @app.get("/api/v1/unsubscribe/{token}")
+    async def unsubscribe(token: str) -> dict[str, str]:
+        return {"token": token}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as http_client:
+        response = await http_client.get("/api/v1/unsubscribe/super-secret-token")
+
+    assert response.status_code == 200
+    payload = _payload(_access_records(caplog)[-1])
+    assert payload["path"] == "/api/v1/unsubscribe/[redacted]"
+    assert "super-secret-token" not in json.dumps(payload)

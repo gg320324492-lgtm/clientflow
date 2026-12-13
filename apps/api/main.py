@@ -146,6 +146,15 @@ def create_app(
         if resolved_settings.auth_rate_limit_enabled
         else None
     )
+    # CF-183: process-local provider-webhook budget, keyed per provider and IP.
+    app.state.communication_webhook_rate_limiter = (
+        FixedWindowRateLimiter(
+            limit=resolved_settings.communication_webhook_rate_limit_requests,
+            window_seconds=resolved_settings.communication_webhook_rate_limit_window_seconds,
+        )
+        if resolved_settings.communication_webhook_rate_limit_enabled
+        else None
+    )
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box
     app.state.webhook_intake_service = WebhookIntakeService(

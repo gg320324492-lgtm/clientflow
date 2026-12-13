@@ -388,3 +388,38 @@ async def test_suppression_gate_and_policy_gate_are_independent(
         SuppressionGate(suppression=clear, policy_allowed=policy_blocked.allowed).allowed is False
     )
     assert SuppressionGate(suppression=clear, policy_allowed=policy_allowed.allowed).allowed is True
+
+
+async def test_issue_rejects_a_lifetime_beyond_the_cap(
+    session: AsyncSession,
+    tenants: tuple[TenantFixture, TenantFixture],
+) -> None:
+    tenant = tenants[0]
+
+    with pytest.raises(ValueError, match="maximum unsubscribe token lifetime"):
+        await issue_unsubscribe_token(
+            session,
+            tenant_id=tenant.tenant_id,
+            recipient_identifier=RECIPIENT,
+            channel=CHANNEL,
+            issued_at=EARLY,
+            expires_at=EARLY + timedelta(days=31),
+        )
+
+
+async def test_issue_honours_a_stricter_caller_cap(
+    session: AsyncSession,
+    tenants: tuple[TenantFixture, TenantFixture],
+) -> None:
+    tenant = tenants[0]
+
+    with pytest.raises(ValueError, match="maximum unsubscribe token lifetime"):
+        await issue_unsubscribe_token(
+            session,
+            tenant_id=tenant.tenant_id,
+            recipient_identifier=RECIPIENT,
+            channel=CHANNEL,
+            issued_at=EARLY,
+            expires_at=EARLY + timedelta(days=2),
+            max_ttl=timedelta(days=1),
+        )

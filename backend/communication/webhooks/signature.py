@@ -16,13 +16,13 @@ exception message.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+from backend.communication.providers import normalize_supported_provider
 from backend.communication.webhooks.errors import (
     InvalidSignatureError,
     MissingSignatureError,
@@ -41,7 +41,6 @@ from backend.shared.security.webhooks import (
 SIGNATURE_HEADER = "x-clientflow-signature"
 TIMESTAMP_HEADER = "x-clientflow-timestamp"
 DEFAULT_TIMESTAMP_TOLERANCE = timedelta(seconds=300)
-PROVIDER_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,15}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,11 +51,18 @@ class ProviderWebhookConfig:
     provider account always belongs to the tenant this process was configured
     for. ``secret`` is excluded from ``repr`` so an accidental log line cannot
     leak it.
+
+    ``previous_secret`` enables a zero-downtime rotation: during the overlap
+    window a delivery signed with either the current or the previous key is
+    accepted. Rotate by moving ``secret`` to ``previous_secret``, installing the
+    new value as ``secret``, waiting at least one provider retry window, then
+    clearing ``previous_secret`` (see ``docs/engineering/cf-183-webhook-hardening.md``).
     """
 
     provider: str
     tenant_id: UUID
     secret: str = field(repr=False)
+    previous_secret: str | None = field(default=None, repr=False)
 
 
 class ProviderWebhookConfigResolver(Protocol):
@@ -142,8 +148,16 @@ def verify_webhook_signature(
     if not timestamp_is_fresh(timestamp, now=now, tolerance=tolerance):
         raise StaleSignatureError()
 
-    expected = sign_hmac_sha256(config.secret, signed_message(timestamp_header, raw_body))
-    if not constant_time_compare(expected, normalize_signature(signature)):
+    message = signed_message(timestamp_header, raw_body)
+    supplied = normalize_signature(signature)
+    # Compare against every configured key without short-circuiting: a rotation
+    # overlap accepts either the current or the previous secret, and the work
+    # performed does not reveal which key (if any) matched.
+    valid = False
+    for key in (config.secret, config.previous_secret):
+        if key is not None and constant_time_compare(sign_hmac_sha256(key, message), supplied):
+            valid = True
+    if not valid:
         raise InvalidSignatureError()
 
 
@@ -157,8 +171,8 @@ def resolve_provider_config(
     endpoint does not reveal which providers exist.
     """
 
-    normalized = provider.strip().lower()
-    if not PROVIDER_PATTERN.fullmatch(normalized):
+    normalized = normalize_supported_provider(provider)
+    if normalized is None:
         raise WebhookUnauthorizedError()
     config = resolver.resolve(normalized)
     if config is None or config.provider != normalized:

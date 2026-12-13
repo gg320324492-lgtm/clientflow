@@ -43,6 +43,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from backend.communication.providers import provider_check_sql
 from backend.shared.database.base import Base
 
 
@@ -643,10 +644,7 @@ class CommunicationWebhookEvent(Base):
             "tenant_id",
             "received_at",
         ),
-        CheckConstraint(
-            "provider IN ('sparkpost', 'mailgun', 'fake')",
-            name="provider_valid",
-        ),
+        CheckConstraint(provider_check_sql(), name="provider_valid"),
         CheckConstraint(
             "event_type IN ('delivery', 'bounce', 'complaint', 'unsubscribe')",
             name="event_type_valid",

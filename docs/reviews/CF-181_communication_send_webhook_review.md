@@ -136,3 +136,19 @@
 | CF-186 | 退订 token 的日志脱敏与 TTL 上限/清理 | L2、L5 |
 
 > 说明：以上卡片仅为建议清单，本卡不创建 issue、不修改业务代码。
+
+---
+
+## 后续处置状态（CF-183，2026年12月13日）
+
+CF-183 修复了本报告中的 M1 与低危 L1/L2/L3/L5；L4（退订仅按渠道）与 M2/M3/M4 仍按各自卡片推进。原「建议后续卡片」中的编号是审查时的提案，实际排期以 issue 索引为准。
+
+| 发现 | 状态 | 落地内容 |
+| --- | --- | --- |
+| M1 · 未认证入口无请求体上限与限流 | **已修复** | `POST /api/v1/webhooks/email/{provider}` 在读取 body 前先校验 provider 白名单，再按 provider+客户端 IP 用 `backend/shared/security/rate_limit.py` 固定窗口限流（超限 429），随后用共享的 `backend/shared/http.py::read_limited_body` 流式限长（超限 413）。线索入站路由改用同一实现，避免再次分叉。阈值由 `COMMUNICATION_WEBHOOK_RATE_LIMIT_*` 配置。 |
+| L1 · 密钥不可双轮换 | **已修复** | `ProviderWebhookConfig` 新增 `previous_secret`；验签对当前与上一把密钥都做恒定时间比较。轮换步骤见 [`docs/engineering/cf-183-webhook-hardening.md`](../engineering/cf-183-webhook-hardening.md)。 |
+| L2 · 退订 token 进入访问日志 | **已修复** | 访问日志把 `/api/v1/unsubscribe/{token}` 的路径脱敏为 `/api/v1/unsubscribe/[redacted]`；查询串本来就不记录。GET 预取仍会消费 token 这一行为未改变（属产品取舍）。 |
+| L3 · provider 白名单不一致 | **已修复** | 路由、签名解析与数据库 `CHECK` 统一由 `backend/communication/providers.py` 的 `SUPPORTED_PROVIDERS` 派生；未知 provider 在读取 body 前返回与业务层相同的通用 401。 |
+| L5 · 退订 token TTL 无上限 | **已修复（签发上限）** | `issue_unsubscribe_token` 新增 `max_ttl`，默认 `DEFAULT_MAX_UNSUBSCRIBE_TOKEN_TTL`（30 天）；超限抛出 `ValueError` 而非静默截断。配置项 `UNSUBSCRIBE_TOKEN_MAX_TTL_SECONDS` 供调用方传入。过期 token 仍按既有语义返回 `invalid`。token 表的主动清理仍归 OD-29 工作（CF-185）。 |
+| L4 · 退订仅按渠道 | 未处理 | 记录在案，建议随 M2/OD-29 结构调整。 |
+| M2/M3/M4 | 未处理 | 仍按下述独立卡片推进。 |

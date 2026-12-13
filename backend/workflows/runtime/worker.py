@@ -93,6 +93,10 @@ SessionFactory = async_sessionmaker[AsyncSession]
 #: credentials: only the work identity, type and handler error code.
 _LOGGER = logging.getLogger(__name__)
 
+#: Upper bound for the ``run_forever`` retry backoff (CF-178/M7). Without a
+#: cap a long outage would turn the delay into hours between ticks.
+_MAX_TICK_BACKOFF_SECONDS = 60.0
+
 
 class HandlerOutcome(StrEnum):
     """What the worker should do with the claimed row."""
@@ -864,9 +868,31 @@ class WorkflowWorker:
         )
 
     async def run_forever(self, *, limit: int = 10, idle_seconds: float = 5.0) -> None:
-        """Loop ticks until cancelled. Used only by an explicit process entrypoint."""
+        """Loop ticks until cancelled. Used only by an explicit process entrypoint.
+
+        CF-178 (M7): a transient failure (database restart, connection reset)
+        must not kill the process. Each failed tick is logged with its
+        traceback and the loop backs off before trying again, so a sustained
+        outage does not spin. The backoff grows exponentially from
+        ``idle_seconds`` and is capped at ``_MAX_TICK_BACKOFF_SECONDS``; one
+        successful tick resets it. ``CancelledError`` is a ``BaseException``,
+        so shutdown still propagates.
+        """
+        failures = 0
         while True:
-            result = await self.run_once(limit=limit)
+            try:
+                result = await self.run_once(limit=limit)
+            except Exception:
+                delay = min(idle_seconds * (2**failures), _MAX_TICK_BACKOFF_SECONDS)
+                failures += 1
+                _LOGGER.exception(
+                    "worker tick failed; retrying in %.1fs worker_id=%s",
+                    delay,
+                    self._worker_id,
+                )
+                await asyncio.sleep(delay)
+                continue
+            failures = 0
             if result.claimed == 0:
                 await asyncio.sleep(idle_seconds)
 

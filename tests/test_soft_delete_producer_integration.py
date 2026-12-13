@@ -391,3 +391,82 @@ async def test_batches_write_one_audit_row_each(
     assert len(rows) == 3
     assert sum(row.rows_marked for row in rows) == 3
     assert all(row.tenant_id == tenant_id for row in rows)
+
+
+class _FlakySessionFactory:
+    """Fail the ``fail_on``-th time a session is opened (CF-178/M5).
+
+    Used to interrupt a batched run *between* batches, after the previous
+    batch has committed.
+    """
+
+    def __init__(
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        *,
+        fail_on: int,
+    ) -> None:
+        self._factory = factory
+        self._fail_on = fail_on
+        self.calls = 0
+
+    def __call__(self) -> AsyncSession:
+        self.calls += 1
+        if self.calls == self._fail_on:
+            raise RuntimeError("injected interruption")
+        return self._factory()
+
+
+async def test_interrupted_batches_commit_and_rerun_converges(
+    auth_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Each batch is its own transaction: an interruption keeps earlier work."""
+    factory = TenantDataFactory(auth_session_factory)
+    tenant_id = await _seed_tenant(factory)
+    contact_id = await _seed_contact(auth_session_factory, tenant_id, created_at=AGED)
+    for _ in range(3):
+        await _seed_lead(auth_session_factory, tenant_id, contact_id, created_at=AGED)
+
+    # Call 1 is ``_tenant_ids``; call 2 is the first lead batch (committed);
+    # call 3 opens the second batch and fails. No third lead is marked and the
+    # contact spec is never reached.
+    flaky = _FlakySessionFactory(auth_session_factory, fail_on=3)
+    with pytest.raises(RuntimeError, match="injected interruption"):
+        await run_soft_delete(
+            flaky,
+            apply=True,
+            now=NOW,
+            policy=SoftDeletePolicy(batch_size=1),
+        )
+
+    async with auth_session_factory() as session:
+        marked = (
+            await session.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == tenant_id,
+                    Lead.deleted_at.is_not(None),
+                )
+            )
+        ).all()
+        first_run_audits = (await session.scalars(select(RetentionSoftDeleteAudit))).all()
+    assert len(marked) == 1, "the batch that committed before the failure must survive"
+    assert len(first_run_audits) == 1
+    assert first_run_audits[0].table_name == "lead"
+    assert first_run_audits[0].rows_marked == 1
+
+    # The rerun starts from the committed state and finishes the job.
+    report = await run_soft_delete(
+        auth_session_factory,
+        apply=True,
+        now=NOW,
+        policy=SoftDeletePolicy(batch_size=1),
+    )
+    lead_outcome = next(o for o in report.tables if o.table == "lead")
+    assert lead_outcome.rows == 2
+
+    async with auth_session_factory() as session:
+        leads = (await session.scalars(select(Lead).where(Lead.tenant_id == tenant_id))).all()
+        audits = (await session.scalars(select(RetentionSoftDeleteAudit))).all()
+    assert all(lead.deleted_at == NOW for lead in leads)
+    assert len(leads) == 3
+    assert sum(row.rows_marked for row in audits) == 4  # 3 leads + 1 contact

@@ -32,3 +32,23 @@ class SendGateLockError(SendGateError):
     concurrent evidence/suppression writes; returning a decision would be a
     false guarantee.
     """
+
+
+class SendBypassError(SendGateError):
+    """A caller tried to send without a gate-issued permit.
+
+    The only production send entry is
+    :func:`backend.communication.delivery.send.dispatch_email`; it accepts a
+    :class:`~backend.communication.delivery.send.SendPermit` minted by
+    :func:`backend.communication.delivery.send.authorize_send`. A missing,
+    forged or mismatched permit raises this error before any adapter call.
+    """
+
+
+class SendEntryError(SendGateError):
+    """The send entry was called with a request it cannot represent.
+
+    Example: an :func:`~backend.communication.delivery.send.authorize_send`
+    call for a non-email channel, or an allowed decision without an operation
+    key to bind the permit to.
+    """

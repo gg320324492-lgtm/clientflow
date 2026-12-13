@@ -4,6 +4,7 @@ from backend.communication.webhooks.errors import (
     InvalidSignatureError,
     MissingSignatureError,
     StaleSignatureError,
+    WebhookConfigError,
     WebhookConflictError,
     WebhookIngressError,
     WebhookPayloadError,
@@ -31,6 +32,7 @@ from backend.communication.webhooks.signature import (
     RejectingWebhookConfigResolver,
     StaticWebhookConfigResolver,
     sign_webhook_request,
+    validate_single_tenant_per_provider,
     verify_webhook_signature,
 )
 
@@ -46,6 +48,7 @@ __all__ = [
     "RejectingWebhookConfigResolver",
     "StaleSignatureError",
     "StaticWebhookConfigResolver",
+    "WebhookConfigError",
     "WebhookConflictError",
     "WebhookEventEnvelope",
     "WebhookIngestOutcome",
@@ -59,5 +62,6 @@ __all__ = [
     "payload_digest",
     "sign_webhook_request",
     "suppression_reason_for",
+    "validate_single_tenant_per_provider",
     "verify_webhook_signature",
 ]

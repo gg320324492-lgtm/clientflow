@@ -67,3 +67,12 @@ class WebhookStorageError(WebhookIngressError):
     status_code = 503
     code = "webhook_storage_unavailable"
     detail = "The webhook could not be stored."
+
+
+class WebhookConfigError(ValueError):
+    """The server-side webhook configuration is ambiguous or unsafe.
+
+    Raised at construction time, before any delivery is accepted, so a
+    misconfigured process fails closed at startup rather than routing one
+    provider's events into the wrong tenant's suppression list.
+    """

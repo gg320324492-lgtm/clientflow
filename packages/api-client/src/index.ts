@@ -59,6 +59,7 @@ export {
   buildWorkflowsPath,
   createApiClient,
   readCookie,
+  resolveCsrfCookieName,
   DEFAULT_CSRF_COOKIE_NAME,
   DEFAULT_CSRF_HEADER_NAME,
 } from "./client";

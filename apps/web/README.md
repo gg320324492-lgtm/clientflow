@@ -74,7 +74,8 @@ App Router 动态路由段是框架约定，不包含业务逻辑。
 `/auth/tenant`、`/auth/permissions`、`/auth/logout`。它负责：
 
 - 同源请求与 `credentials: "include"`；
-- 变更请求自动附加 `X-CSRF-Token`（值来自可读的 `cf_csrf` cookie）；
+- 变更请求自动附加 `X-CSRF-Token`（值来自可读的 CSRF cookie；默认 `cf_csrf`，
+  HTTPS 部署为 `__Host-cf_csrf`，通过 `NEXT_PUBLIC_CSRF_COOKIE_NAME` 对齐后端）；
 - 把 `application/problem+json` 映射为带 `status` / `code` 的 `ApiError`。
 
 后续业务页面需要实体类型时，改用由 OpenAPI schema 生成的客户端，并提交生成物；

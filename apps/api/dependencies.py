@@ -60,7 +60,7 @@ async def get_current_session(
 ) -> ResolvedSession:
     """Resolve the opaque session cookie into a live session or return 401."""
     settings: Settings = request.app.state.settings
-    raw_token = request.cookies.get(settings.session_cookie_name)
+    raw_token = request.cookies.get(settings.effective_session_cookie_name)
     if not raw_token:
         raise ApiProblem(
             status_code=401,
@@ -84,7 +84,7 @@ async def require_csrf(
     """Double-submit CSRF check bound to the server-side session."""
     settings: Settings = request.app.state.settings
     header_token = request.headers.get("X-CSRF-Token")
-    cookie_token = request.cookies.get(settings.csrf_cookie_name)
+    cookie_token = request.cookies.get(settings.effective_csrf_cookie_name)
     if (
         not header_token
         or not cookie_token

@@ -24,7 +24,7 @@ from backend.identity.models import (
     User,
     UserStatus,
 )
-from tests.conftest import StubReadinessProbe
+from tests.conftest import TEST_CSRF_COOKIE_NAME, StubReadinessProbe
 
 pytestmark = [pytest.mark.integration, pytest.mark.tenant]
 
@@ -64,7 +64,7 @@ async def _complete_login(client: AsyncClient) -> str:
     assert login.status_code == 303
     callback = await client.get(login.headers["location"])
     assert callback.status_code == 303
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(TEST_CSRF_COOKIE_NAME)
     assert csrf
     return csrf
 

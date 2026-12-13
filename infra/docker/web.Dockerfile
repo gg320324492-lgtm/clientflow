@@ -35,7 +35,11 @@ RUN pnpm install --frozen-lockfile
 FROM base AS builder
 
 ARG CLIENTFLOW_API_ORIGIN=http://api:8000
+# Must match the API's effective CSRF cookie name (CF-179). In staging the
+# secure setting adds the __Host- prefix, so the build default is prefixed too.
+ARG NEXT_PUBLIC_CSRF_COOKIE_NAME=__Host-cf_csrf
 ENV CLIENTFLOW_API_ORIGIN=$CLIENTFLOW_API_ORIGIN \
+    NEXT_PUBLIC_CSRF_COOKIE_NAME=$NEXT_PUBLIC_CSRF_COOKIE_NAME \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app ./

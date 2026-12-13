@@ -66,7 +66,7 @@ from backend.workflows.runtime.models import WorkflowStepRunState
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.runtime.worker import HandlerOutcome, WorkflowStepExecuteHandler
-from tests.conftest import AUTH_SCHEMA_NAME, StubReadinessProbe
+from tests.conftest import AUTH_SCHEMA_NAME, TEST_CSRF_COOKIE_NAME, StubReadinessProbe
 from tests.fixtures.tenants import (
     SyntheticMembership,
     SyntheticTenant,
@@ -158,7 +158,7 @@ async def _login(client: AsyncClient) -> str:
     assert login.status_code == 303
     callback = await client.get(login.headers["location"])
     assert callback.status_code == 303
-    csrf = client.cookies.get("cf_csrf")
+    csrf = client.cookies.get(TEST_CSRF_COOKIE_NAME)
     assert csrf
     return csrf
 

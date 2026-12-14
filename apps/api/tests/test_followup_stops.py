@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from httpx import AsyncClient
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -41,11 +41,6 @@ MEMBERSHIP_ID = UUID("44444444-4444-4444-8444-444444444444")
 LEAD_ID = UUID("55555555-5555-4555-8555-555555555555")
 RUN_ID = UUID("66666666-6666-4666-8666-666666666666")
 BASE_TIME = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole = MembershipRole.OWNER) -> TenantContext:

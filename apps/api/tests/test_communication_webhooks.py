@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from tests.conftest import TEST_DATABASE_URL
 
 from apps.api.dependencies import get_db_session
 from apps.api.main import create_app
@@ -33,9 +34,6 @@ from backend.communication.webhooks import (
     WebhookStorageError,
 )
 
-TEST_DATABASE_URL = (
-    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test"
-)
 TOKEN = "opaque-synthetic-token-0001"
 
 

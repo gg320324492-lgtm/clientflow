@@ -37,7 +37,7 @@ from backend.leads.review import (
     ReviewTargetNotFoundError,
     ReviewTimelineEntry,
 )
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -47,13 +47,6 @@ LEAD_ID = UUID("55555555-5555-4555-8555-555555555555")
 DECISION_ID = UUID("66666666-6666-4666-8666-666666666666")
 RESOLUTION_ID = UUID("77777777-7777-4777-8777-777777777777")
 BASE_TIME = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
-
-
-class StubReadinessProbe:
-    """不访问数据库的就绪探针。"""
-
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole, *, tenant_id: UUID = TENANT_ID) -> TenantContext:

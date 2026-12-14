@@ -28,8 +28,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import apps.worker.main as worker_main
 import backend.leads.domain.models  # noqa: F401  (registers lead tables)
@@ -52,6 +51,7 @@ from backend.workflows.runtime.models import (
 )
 from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
+from tests.cli_failure_helpers import assert_cli_exits_two_without_a_report
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -284,20 +284,11 @@ async def test_scan_is_read_only(
 async def test_unreachable_database_exits_two_without_a_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    engine = create_async_engine(
-        "postgresql+asyncpg://clientflow:clientflow_local_only@127.0.0.1:1/clientflow_test",
-        poolclass=NullPool,
+    await assert_cli_exits_two_without_a_report(
+        lambda session_factory: stuck_runs_main(_args(), session_factory=session_factory),
+        capsys,
+        command_name="stuck-runs",
     )
-    try:
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        code = await stuck_runs_main(_args(), session_factory=session_factory)
-    finally:
-        await engine.dispose()
-
-    captured = capsys.readouterr()
-    assert code == 2
-    assert captured.out == ""
-    assert "stuck-runs failed" in captured.err
 
 
 async def test_limit_caps_the_runs_inspected_per_tenant(

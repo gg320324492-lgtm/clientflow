@@ -22,7 +22,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
-from tests.conftest import CsrfAsyncClient
+from tests.conftest import CsrfAsyncClient, StubReadinessProbe
 from tests.fixtures.tenants import SyntheticMembership, SyntheticTenant, TenantDataFactory
 
 import backend.communication.models  # noqa: F401  (register communication tables)
@@ -77,11 +77,6 @@ NORMALIZED = "suppressed.person@example.test"
 MASKED = "s***@example.test"
 POLICY_VERSION = "2026.12.1"
 EVIDENCE_URL = "/api/v1/communication/permission-evidence"
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 @pytest.fixture

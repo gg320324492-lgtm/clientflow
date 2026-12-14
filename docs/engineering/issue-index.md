@@ -140,6 +140,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-186 | — | E10 | M9 | P0 | completed | — |
 | CF-187 | [#474](https://github.com/gg320324492-lgtm/clientflow/issues/474) | E10 | M9 | P1 | completed | — |
 | CF-188 | [#476](https://github.com/gg320324492-lgtm/clientflow/issues/476) | E10 | M9 | P0 | completed | — |
+| CF-190 | [#478](https://github.com/gg320324492-lgtm/clientflow/issues/478) | E10 | M9 | P1 | completed | — |
 | CF-170 | [#426](https://github.com/gg320324492-lgtm/clientflow/issues/426) | E04 | M9 | P1 | completed | — |
 | OD-05a | [#269](https://github.com/gg320324492-lgtm/clientflow/issues/269) | E10 | M9 | P0 | completed | — |
 | OD-05b | [#272](https://github.com/gg320324492-lgtm/clientflow/issues/272) | E10 | M9 | P0 | completed | — |

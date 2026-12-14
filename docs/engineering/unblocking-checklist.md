@@ -2,7 +2,7 @@
 
 - **Status:** Active — development continues locally; nothing is bought
 - **Date:** 2026-12-09
-- **Applies to:** the four open issues
+- **Applies to:** the three open issues (CF-104, CF-115, CF-116)
 - **Related:** [roadmap](../plans/roadmap.md) · [issue index](issue-index.md) · [open decisions](../decisions/OPEN_DECISIONS.md) · [deployment artifacts](deployment-artifacts.md)
 
 ## 1. How this project is practised
@@ -22,7 +22,8 @@ missing host is not a blocker for the practice; it is a documented gap.
 
 ## 2. What can be practised locally, today
 
-The staging stack is five containers and it does not need a cloud:
+The staging stack is six compose services — five long-running containers plus
+a one-shot `migrate` — and it does not need a cloud:
 
 ```text
 postgres -> migrate (exit 0) -> api / worker / scheduler -> web
@@ -37,7 +38,7 @@ That is worth doing because it proves things the unit tests cannot:
 
 | Practice | What it proves | Currently |
 |---|---|---|
-| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | **Pass** 2026-12-09 — five containers healthy, `migrate` exit 0 |
+| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | **Pass** 2026-12-09 — six services healthy (five long-running), `migrate` exit 0 |
 | `/health/ready` through the web proxy | The proxy rewrites and the API's DB check work in the composed topology | **Pass** 2026-12-09 — 200 via `:3000`; API has no host port |
 | `infra/scripts/backup-restore-drill.sh` against the composed stack | CF-124's procedure runs against a real target, not a schema fixture (CF-102 K-1) | **Pass** 2026-12-09 — drill green, negative test rejected; default scripts still need `--env-file` |
 | The pilot onboarding runbook, end to end | The runbook is executable by someone who did not write it | **Pass with fixes** 2026-12-09 — two stale statements corrected |

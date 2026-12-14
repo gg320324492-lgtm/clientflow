@@ -24,17 +24,34 @@ from backend.identity.auth.contracts import (
 )
 from backend.shared.database.base import Base
 from backend.shared.database.engine import create_session_factory
-from backend.shared.database.urls import database_url_from_environment
 from backend.shared.security.tokens import hash_token
 
 # CI owns ``clientflow_test``. A developer running several worktrees in
 # parallel points this at their own database (for example
 # ``clientflow_test2``) with ``CLIENTFLOW_TEST_DATABASE_URL`` so the suites do
-# not fight over one schema.
-TEST_DATABASE_URL = os.environ.get(
-    "CLIENTFLOW_TEST_DATABASE_URL",
-    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test",
+# not fight over one schema. CI sets ``DATABASE_URL``; the final fallback is a
+# worktree-isolated local database.
+DEFAULT_TEST_DATABASE_URL = (
+    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test2"
 )
+
+
+def test_database_url() -> str:
+    """Resolve the throw-away integration database.
+
+    Priority: ``CLIENTFLOW_TEST_DATABASE_URL`` (parallel worktrees) →
+    ``DATABASE_URL`` (CI) → local ``clientflow_test2``. Every integration
+    suite must resolve the database through this helper so CI and parallel
+    worktrees agree on one database.
+    """
+    return (
+        os.environ.get("CLIENTFLOW_TEST_DATABASE_URL")
+        or os.environ.get("DATABASE_URL")
+        or DEFAULT_TEST_DATABASE_URL
+    )
+
+
+TEST_DATABASE_URL = test_database_url()
 AUTH_SCHEMA_NAME = "auth_route_test"
 
 # Synthetic CSRF material for tests that fake the authentication boundary.
@@ -161,7 +178,7 @@ async def auth_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSessio
 
     Tests skip when no PostgreSQL is reachable, matching the identity suite.
     """
-    url = database_url_from_environment()
+    url = test_database_url()
     admin_engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with admin_engine.begin() as connection:

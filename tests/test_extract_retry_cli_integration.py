@@ -34,8 +34,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import apps.worker.main as worker_main
 import backend.leads.contacts.models  # noqa: F401  (registers contact tables)
@@ -51,6 +50,7 @@ from backend.leads.qualification.recovery import retry_failed_extraction_jobs
 from backend.workflows.runtime.dispatcher import DurableDispatcher, DurableJobQueue, OutboxWorkQueue
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
 from backend.workflows.runtime.worker import WorkflowWorker, build_default_handlers
+from tests.cli_failure_helpers import assert_cli_exits_two_without_a_report
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -352,20 +352,13 @@ async def test_unreachable_database_exits_two_without_a_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A failure must never be disguised as an empty report."""
-    engine = create_async_engine(
-        "postgresql+asyncpg://clientflow:clientflow_local_only@127.0.0.1:1/clientflow_test",
-        poolclass=NullPool,
+    await assert_cli_exits_two_without_a_report(
+        lambda session_factory: extract_retry_main(
+            _args("--apply"), session_factory=session_factory
+        ),
+        capsys,
+        command_name="extract-retry",
     )
-    try:
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        code = await extract_retry_main(_args("--apply"), session_factory=session_factory)
-    finally:
-        await engine.dispose()
-
-    captured = capsys.readouterr()
-    assert code == 2
-    assert captured.out == ""
-    assert "extract-retry failed" in captured.err
 
 
 async def test_cross_tenant_lead_classifies_as_missing(

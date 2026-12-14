@@ -264,8 +264,8 @@ decision does and does not settle.
 
 - Provider and region: Alibaba Cloud `eu-central-1` (Frankfurt).
 - Contracting entity: Alibaba (Netherlands) B.V., never the PRC or Singapore one.
-- The five-container stack runs on one ECS instance; OSS in the same region
-  holds backups.
+- The five-container runtime stack (plus the one-shot `migrate` job) runs on
+  one ECS instance; OSS in the same region holds backups.
 - TLS is terminated on the host (Caddy/Nginx + Let's Encrypt), per the Owner's
   choice recorded in the decision.
 

@@ -1,10 +1,10 @@
 # Local Development Guide
 
-- **Status:** Active — M1 engineering scaffold (CF-121)
+- **Status:** Active — full local development stack (M0–M8 complete; M9 repository work closed)
 - **Scope:** running the FastAPI API and PostgreSQL 18 locally on a clean machine
 - **Related:** [CI baseline plan](ci-baseline-plan.md) · [Repository structure](repository-structure.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md)
 
-> This guide covers the M1 scaffold only. Production deployment is deferred (OD-07); Redis, Celery and workers are deliberately absent (OD-14).
+> This guide covers the API and PostgreSQL path for day-to-day development. The worker and scheduler live in `apps/worker` and `apps/scheduler`; the full local stack — six compose services, with `migrate` as a one-shot container — is described in `README.md`「方式 A：本机全栈 Compose」. Production deployment is deferred (OD-07).
 
 ## 1. Prerequisites
 

@@ -12,6 +12,7 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 | `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
 | `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
 | `engineering/` | Architecture overview, stack recommendation, issue index, CI baseline plan, CI/CD optimization rules, milestone dependencies, local development guide | Working |
+| `runbooks/` | Operational runbooks: pilot onboarding, backup/restore drill, data subject requests, self-hosted smoke deployment | Working |
 | `handoff/` | Archived handoff authorization, execution orders and templates | Provenance |
 
 ## Read order for a new contributor

@@ -31,11 +31,11 @@ AST import 图分析 532 个被跟踪模块：
 
 | 文件 | 引用证据 | 分级 |
 |---|---|---|
-| `apps/web/src/components/planned-page.tsx` | 全仓 `git grep` 仅命中自身（CF-070 提交的路由骨架页组件 `PlannedPage`，后续页面任务已直接实现真实页面，骨架模式弃用；最后修改 `fa3a488 [CF-070]`，此后零改动） | **需确认** |
+| `apps/web/src/components/planned-page.tsx` | 全仓 `git grep` 仅命中自身（CF-070 提交的路由骨架页组件 `PlannedPage`，后续页面任务已直接实现真实页面，骨架模式弃用；最后修改 `fa3a488 [CF-070]`，此后零改动） | **已删除**（CF-194） |
 | `apps/web/vitest.setup.ts` | 被 `apps/web/vitest.config.mts:14` `setupFiles` 引用 | 保留（入口） |
 | `packages/api-client/src/*.test.ts`（19 个） | vitest 默认 glob 收集（`packages/api-client/package.json` `test: vitest run`，无自定义配置） | 保留（测试） |
 
-**结论：仅 `planned-page.tsx` 一个真实未使用组件，建议 owner 确认后删除。**
+**结论：仅 `planned-page.tsx` 一个真实未使用组件；已由 CF-194 复核（`git grep -iE "planned[-_ ]?page|PlannedPage"` 全仓零外部引用，含动态 import、测试与导出）后删除。**
 
 ### 1.3 入口点与按设计保留项（排除清单）
 
@@ -134,7 +134,7 @@ AST import 图分析 532 个被跟踪模块：
 
 | # | 候选 | 证据 | 分级 | 建议处置 |
 |---|---|---|---|---|
-| 1 | `apps/web/src/components/planned-page.tsx` | 全仓 git grep 零引用（仅自身）；CF-070 提交后零改动 | **需确认** | owner 确认所有骨架页已实现真实页面后删除；或保留为模板 |
+| 1 | `apps/web/src/components/planned-page.tsx` | 全仓 git grep 零引用（仅自身）；CF-070 提交后零改动 | **已删除**（CF-194） | 已删除；CF-194 复核零引用并验证 web lint/typecheck/test/build 全绿 |
 | 2 | `apps/web/node_modules/.vite-temp/`（空目录） | 磁盘扫描，gitignored | **安全删除** | 本机卫生，可随时清理 |
 | 3 | `apps/web/.next/`、`apps/web/tsconfig.tsbuildinfo` | gitignored 磁盘残留 | **安全删除** | 本机卫生，可随时清理 |
 | 4 | 迁移文件（30+）、测试文件（约 220）、`__init__.py`、红队 `__main__.py` 入口 | 动态加载/按路径收集/文档记录入口 | 保留（按设计） | 不处置 |
@@ -142,14 +142,19 @@ AST import 图分析 532 个被跟踪模块：
 | 6 | 零引用工程/审查文档（20 个） | 均在 issue-index.csv 登记 | 保留（追溯链） | 不处置 |
 | 7 | 锁定文件、大源码文件 | 标准/在用 | 保留 | 不处置 |
 
-**总体结论：仓库卫生状况良好。** 无被跟踪的生成物、无内容重复、无根目录杂物、无关键 .gitignore 漏洞；真实可清理项仅 1 个代码文件（需确认）+ 3 处本机构建残留（安全）。
+**总体结论：仓库卫生状况良好。** 无被跟踪的生成物、无内容重复、无根目录杂物、无关键 .gitignore 漏洞；真实可清理项仅 1 个代码文件 + 3 处本机构建残留（安全）。
+
+### 处置状态（2026-12-14，CF-194）
+
+- 候选 1（`planned-page.tsx`）：**已删除**。CF-194 先在最新 `origin/main` 上复核零引用（`git grep -iE "planned[-_ ]?page|PlannedPage"` 仅命中文件自身与本报告），随后删除并验证 web `lint` / `typecheck` / `test` / `build` 全绿。
+- 候选 2、3（`apps/web/node_modules/.vite-temp/`、`.next/`、`tsconfig.tsbuildinfo`）：已清理本机 gitignored 残留，不产生提交（不在仓库状态中）。
 
 ---
 
 ## 优先级排序的清理卡建议（可合并为 2 张）
 
-1. **CF-192（安全，无仓库状态变更）：本机构建残留卫生** —— 清理 `.vite-temp/`、`.next/`、`tsconfig.tsbuildinfo`（均为 gitignored，可随时执行，不触碰 git 状态）。
-2. **CF-193（需 owner 确认）：移除零引用骨架组件** —— 删除 `apps/web/src/components/planned-page.tsx`（先由 owner 确认 CF-070 规划的页面全部已实现真实页面），删除后跑 web 侧 typecheck/lint/test。
+1. **本机构建残留卫生** —— 清理 `.vite-temp/`、`.next/`、`tsconfig.tsbuildinfo`（均为 gitignored，可随时执行，不触碰 git 状态）。（已由 CF-194 一并执行）
+2. **移除零引用骨架组件** —— 删除 `apps/web/src/components/planned-page.tsx`（先由 owner 确认 CF-070 规划的页面全部已实现真实页面），删除后跑 web 侧 typecheck/lint/test。（已由 CF-194 执行）
 
 文档侧无需清理卡（索引登记即追溯链）。
 

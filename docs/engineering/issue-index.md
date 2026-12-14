@@ -154,6 +154,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
 | CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | completed | — |
 | CF-122 | [#104](https://github.com/gg320324492-lgtm/clientflow/issues/104) | E00 | M1 | P0 | completed | — |
+| CF-191 | [#480](https://github.com/gg320324492-lgtm/clientflow/issues/480) | E10 | M9 | P2 | completed | — |
 
 ## Epic map
 

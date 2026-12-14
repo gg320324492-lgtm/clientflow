@@ -323,3 +323,164 @@ Verified afterwards:
    PostgreSQL major-version upgrade was not exercised.
 4. Real WorkOS sign-in, real HighLevel calls and real email delivery remain
    unexercised by design (no external accounts, fail-closed adapters).
+
+## RC2 re-run — 2026-12-14 (CF-188)
+
+This run satisfies condition **C1** of
+[`CF-186_rc2_final_assessment.md`](CF-186_rc2_final_assessment.md): the
+five-container staging stack was re-run on the RC2 SHA, because the
+2026-12-09 run above predates CF-114 and CF-181…CF-185.
+
+- **Card:** CF-188 (issue [#476](https://github.com/gg320324492-lgtm/clientflow/issues/476))
+- **Baseline:** `origin/main` @ `3cf597b` (`docs: rewrite README and add architecture overview (CF-187) (#475)`),
+  which contains PR #473 (CF-186) and PR #475 (CF-187)
+- **Branch:** `claude/cf-188-local-staging-rehearsal-rc2`
+- **Not in scope:** business-code changes, buying infrastructure, external
+  WorkOS/HighLevel/email calls. Data is 100% synthetic.
+
+### Environment
+
+| Item | Value |
+|---|---|
+| Machine | Windows 11 Pro, Git Bash shell |
+| Docker | Docker Desktop 29.10.1, Compose `v5.8.1` |
+| Worktree | `E:\ClientFlow\.claude\worktrees\elated-mcclintock-5cc8c3` |
+| Compose project | `clientflow-rehearsal` |
+| Compose files | `docker-compose.staging.yml` + `docker-compose.local-rehearsal.yml` |
+| Env file | `infra/compose/.env.local-rehearsal` (git-ignored, synthetic secrets) |
+| Web port | `3000` (API publishes no host port) |
+
+### The six C1 practices
+
+| # | Practice | Result |
+|---|---|---|
+| 1 | Bring the full stack up from the example env | **Pass** — postgres/api/worker/scheduler/web healthy; `migrate` exited 0 |
+| 2 | Run migrations as a one-shot gate | **Pass** — fresh 0001→0041, `alembic current` = `0041_suppression_erased (head)` |
+| 3 | `/health/ready` through the Next.js proxy | **Pass** — `200 {"status":"ready","checks":{"database":"ok"}}` on `:3000` |
+| 4 | Pilot onboarding key steps | **Pass with documented deviations** — mock sign-in, tenant context, HMAC intake with signature/limit paths, qualification chain, review-queue read |
+| 5 | Scheduler retention task | **Pass** — both retention tasks `succeeded` on the first tick and on an explicit `run-once` (exit 0) |
+| 6 | Teardown | **Pass** — containers, network and volume removed; no rehearsal artifacts remain |
+
+### 1–3. Stack, migration gate and readiness
+
+```bash
+cp infra/compose/.env.local-rehearsal.example infra/compose/.env.local-rehearsal
+# replace every placeholder with `openssl rand` values
+docker compose -p clientflow-rehearsal \
+  --env-file infra/compose/.env.local-rehearsal \
+  -f infra/compose/docker-compose.staging.yml \
+  -f infra/compose/docker-compose.local-rehearsal.yml \
+  up -d --build
+```
+
+Observed: `migrate` exited **0** after running the full chain to
+`0041_suppression_erased`; `docker exec … alembic current` printed
+`0041_suppression_erased (head)`. `curl http://localhost:3000/health/ready`
+returned **200** with `{"status":"ready","checks":{"database":"ok"}}`.
+`docker port …-api-1` printed nothing; `…-web-1` printed
+`3000/tcp -> 0.0.0.0:3000`.
+
+### 4. Pilot onboarding key steps
+
+Seed (runbook §2): one tenant (`rehearsal-tenant`), one pre-provisioned
+`app_user` (`owner@example.test`, `auth_subject` null) and one active `owner`
+membership, inserted with `psql` in the postgres container. The mock sign-in
+bound the subject on first use.
+
+```text
+GET /auth/me           200  user=owner@example.test, session lifetimes returned
+GET /auth/tenant       200  slug=rehearsal-tenant role=owner
+GET /auth/permissions  200  31 permissions, including integration:manage
+```
+
+A workflow (`trigger → Qualify`, `rules_ref=qualification_policy.v1`) was
+created through `POST /api/v1/workflows` and published. An inbound endpoint was
+created with `auth_mode=hmac_sha256`, `idempotency_mode=header`
+(`readiness_blockers: ["replay_test_missing"]`), bound to the published
+workflow with `PATCH …/workflow-binding`, and its self-test returned
+`production_ready: true`, `readiness_blockers: []`.
+
+Signed intake on `POST /api/v1/webhooks/inbound/{endpoint_key}`:
+
+| Probe | Result |
+|---|---|
+| Valid HMAC-SHA256 signature + fresh timestamp | **202** `accepted`, `duplicate:false`, `lead_id` returned |
+| Same delivery repeated (replay window) | **409** `replayed_request` |
+| Invalid signature | **401** `invalid_signature` |
+| Timestamp outside the accepted window | **401** `timestamp_expired` |
+| Missing signature/timestamp headers | **401** `missing_credentials` |
+| Same idempotency key, different payload | **409** `IDEMPOTENCY_KEY_CONFLICT` |
+| 61 bad-signature deliveries in one window | 58×**401** then 3×**429** `rate_limited` (60/60 s per endpoint; two earlier authenticated writes consumed slots in the same window) |
+
+Qualification chain: the worker claimed the trigger job, the scheduler
+materialised the `Qualify` step, and the run finished `succeeded`. The mock
+gateway produced extraction `provider=mock-ai`, `schema=lead_extraction.v1`;
+routing recorded `outcome=auto_qualified` under
+`rule qualified_demo_or_pricing_request` (`qualification_policy.v1`), and the
+lead's `qualification_state` became `qualified`.
+
+`/api/v1/reviews/queue?limit=10&offset=0` returned **200** with
+`{"items":[],"total":0}`. This is the documented behaviour (§8.3): the queue
+only receives `needs_review` verdicts, and the fixed synthetic extraction
+payload yields a qualified verdict.
+
+### 5. Scheduler retention
+
+The first scheduler tick already recorded both retention tasks
+(`soft_delete`, `purge`) as `succeeded`. To capture an explicit exit code, the
+two schedule rows were set due (`next_run_at = now()`) and a one-shot container
+was run:
+
+```bash
+docker compose -p clientflow-rehearsal … run --rm --no-deps scheduler \
+  python -m apps.scheduler.main run-once
+```
+
+Result: **exit 0**, `maintenance` listed both tasks `succeeded`, and two new
+`retention_maintenance_run` rows were written. Rows processed: 0 (nothing was
+due for deletion).
+
+### 6. Teardown
+
+`docker compose … down -v` removed all six containers, the network and the
+PostgreSQL volume. Afterwards `docker ps -a` and `docker volume ls` filtered on
+`clientflow-rehearsal` both return **0**. The real
+`infra/compose/.env.local-rehearsal` and all raw evidence logs stay under
+`E:\ClientFlow` (the worktree's git-ignored `.rehearsal/` directory) and were
+never staged.
+
+### Differences from the 2026-12-09 run (CF-129)
+
+- **Migration head:** `0033_retention_maintenance` → `0041_suppression_erased`
+  (CF-185's purge-path suppression rekey). The fresh upgrade ran cleanly.
+- **Ingress behaviour:** the CF-183 shared request-body limit and ingress
+  ordering, plus CF-184's single-tenant provider-webhook config validation, load
+  and run without regression; the signature/timestamp/limit paths above all
+  returned the documented codes.
+- **Qualification chain:** CF-129 could not reach a verdict because
+  `AI_PROVIDER` was unconfigured. This run enables the offline mock gateway and
+  proves the CF-147 end-to-end chain, including the `auto_qualified` routing
+  decision.
+- **Backup/restore:** not repeated here. C1 does not require it and the
+  CF-124 drill evidence is unchanged.
+
+### Deviations
+
+1. **Mock AI enabled through an untracked override.** The staging compose file
+   does not pass `AI_PROVIDER`, so an untracked
+   `.rehearsal/docker-compose.ai-mock.yml` set `AI_PROVIDER=mock` on `api` and
+   `worker`. `ENVIRONMENT=local` still comes from the committed local-rehearsal
+   override. No committed artifact or staging file was relaxed. Without this
+   override the delivery stops at `node_qualify_extraction_missing`, which is
+   the documented unconfigured behaviour.
+2. **Review queue empty.** Expected with the fixed synthetic extraction payload
+   (qualified verdict); recorded rather than worked around.
+3. **Rate-limit counts** share the per-endpoint 60/60 s window with the earlier
+   authenticated probes in the same minute, hence 58 × 401 before the first 429.
+
+### Conclusion
+
+All six C1 practices pass on the RC2 SHA. No product defect was found, no
+business code was changed, and the stack was fully removed afterwards. C1 is
+closed; the remaining NO-GO items for a real deployment (host, WorkOS, OD-03,
+external CRM decisions) are unchanged and external to this rehearsal.

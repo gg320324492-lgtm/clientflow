@@ -23,21 +23,12 @@ from backend.leads.intake.outbox_repository import (
     RecordedSourceEvent,
 )
 from backend.shared.security.webhooks import hash_bearer_token, sign_hmac_sha256
+from tests.conftest import TEST_DATABASE_URL, StubReadinessProbe
 
-TEST_DATABASE_URL = (
-    "postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test"
-)
 SECRET_REF = "CLIENTFLOW_ROUTE_TEST_WEBHOOK_SECRET"
 SECRET = "route-test-signing-secret"
 BEARER_TOKEN = "cf_wh_route_test_token"
 BODY = b'{"event_id":"evt-1","source":"website_form","lead":{"name":"Alex Morgan"}}'
-
-
-class StubReadinessProbe:
-    """Readiness probe that never touches a database."""
-
-    async def check(self) -> None:
-        return None
 
 
 class FakeEndpointRepository:

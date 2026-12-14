@@ -16,7 +16,7 @@ from fastapi.routing import APIRoute
 from apps.api.dependencies import require_csrf
 from apps.api.main import create_app
 from apps.api.settings import Settings
-from tests.conftest import StubReadinessProbe
+from tests.conftest import TEST_DATABASE_URL, StubReadinessProbe
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -91,7 +91,7 @@ def _test_app() -> FastAPI:
     return create_app(
         settings=Settings(
             environment="test",
-            database_url="postgresql+asyncpg://clientflow:clientflow_local_only@localhost:5432/clientflow_test",
+            database_url=TEST_DATABASE_URL,
             _env_file=None,
         ),
         readiness_probe=StubReadinessProbe(),

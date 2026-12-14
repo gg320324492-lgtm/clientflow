@@ -25,7 +25,7 @@ from backend.workflows.definitions.models import (
 )
 from backend.workflows.definitions.service import WorkflowDefinitionService
 from backend.workflows.tests.fakes import FakeWorkflowRepository
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
@@ -40,11 +40,6 @@ GRAPH = {
     ],
     "edges": [{"from": "trigger", "to": "stop"}],
 }
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole) -> TenantContext:

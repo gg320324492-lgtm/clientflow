@@ -38,6 +38,7 @@ from backend.integrations.contacts.queries import (
     CrmMappingNotFoundError,
     CrmMappingPage,
 )
+from tests.conftest import StubReadinessProbe
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -47,13 +48,6 @@ CONTACT_ID = UUID("55555555-5555-4555-8555-555555555555")
 OTHER_CONTACT_ID = UUID("66666666-6666-4666-8666-666666666666")
 OPERATION_ID = UUID("77777777-7777-4777-8777-777777777777")
 BASE_TIME = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
-
-
-class StubReadinessProbe:
-    """Readiness probe that never touches a database."""
-
-    async def check(self) -> None:
-        return None
 
 
 class DenyingAuthorizationService:

@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from httpx import AsyncClient
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 from apps.api.dependencies import get_authorization_service
 from apps.api.main import create_app
@@ -53,11 +53,6 @@ TOKEN = "synthetic-sparkpost-api-key-route-0001"
 ROTATED_TOKEN = "synthetic-sparkpost-api-key-route-0002"
 CIPHERTEXT = build_credential_box("route-test-application-secret").encrypt(TOKEN)
 FROM_ADDRESS = "sender@example.test"
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole = MembershipRole.OWNER) -> TenantContext:

@@ -29,18 +29,13 @@ from backend.workflows.operations.models import (
     ExternalOperationState,
 )
 from backend.workflows.operations.service import ReconciliationPreview
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 USER_ID = UUID("33333333-3333-4333-8333-333333333333")
 MEMBERSHIP_ID = UUID("44444444-4444-4444-8444-444444444444")
 OPERATION_ID = UUID("55555555-5555-4555-8555-555555555555")
 BASE_TIME = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole) -> TenantContext:

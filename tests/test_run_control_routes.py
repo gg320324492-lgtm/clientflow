@@ -45,7 +45,7 @@ from backend.workflows.tests.fakes import (
     FakeOperationRepository,
     FakeRuntimeRepository,
 )
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -59,11 +59,6 @@ POLICY = RetryPolicy(
     max_delay_seconds=100.0,
     jitter_ratio=0.0,
 )
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole, tenant_id: UUID = TENANT_ID) -> TenantContext:

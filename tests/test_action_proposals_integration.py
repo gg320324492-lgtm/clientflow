@@ -48,6 +48,8 @@ from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
+pytestmark = [pytest.mark.integration]
+
 OWNER = permissions_for_role(MembershipRole.OWNER)
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 

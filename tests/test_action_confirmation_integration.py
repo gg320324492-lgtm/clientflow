@@ -58,6 +58,8 @@ from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from tests.fixtures.tenants import SyntheticTenant, TenantDataFactory
 
+pytestmark = [pytest.mark.integration]
+
 GRAPH: dict[str, object] = {
     "schema_version": 1,
     "nodes": [

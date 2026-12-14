@@ -38,6 +38,8 @@
 
 **风险分级**：高（静默覆盖缺口，新功能无回归保护）。
 
+**处置状态（CF-192，2026-12-14）**：已修复 —— 三个文件均补 `pytestmark = [pytest.mark.integration]`；`-m integration --collect-only` 收集数由 715 增至 723（+8），三个文件在 `clientflow_test2` 上实际运行通过。见 [issue #484](https://github.com/gg320324492-lgtm/clientflow/issues/484)。
+
 ---
 
 ### F-2 · `StubReadinessProbe` 在 8 个测试文件中本地重定义，与 conftest 版本并存（中风险，重复 helper）
@@ -50,6 +52,8 @@
 **处置建议**：合并 —— 8 个本地重定义改为 `from tests.conftest import StubReadinessProbe`（与 `test_automation_pause_routes.py` 等 10 个文件的做法一致）。若某文件确需精简版语义，保留并在报告跟踪；当前 diff 显示无功能差异。
 
 **风险分级**：中（维护双份假实现，语义漂移风险；改动机械且低风险）。
+
+**处置状态（CF-192，2026-12-14）**：已修复 —— 复核实际为 18 处本地重定义（`tests/` 15、`apps/api/tests` 2、`backend/communication/tests` 1，报告原记的 8 处偏少），全部改为从 `tests.conftest` 导入。本地版均为无参 `check()`；conftest 版仅多出默认关闭的 `fail` 与 `calls` 计数，调用方从不读取，语义不变。
 
 ---
 
@@ -65,6 +69,8 @@
 
 **风险分级**：中（并行开发时的库冲突；单 worktree 下无感）。
 
+**处置状态（CF-192，2026-12-14）**：已修复 —— 新增 `tests.conftest.test_database_url()`：优先 `CLIENTFLOW_TEST_DATABASE_URL`，其次 `DATABASE_URL`（CI），最后回退本地 `clientflow_test2`；`TEST_DATABASE_URL`、`auth_session_factory` 与 `test_webhook_routes.py` / `test_csrf_enforcement.py` / `apps/api/tests/test_communication_webhooks.py` 统一走该解析。CLI 不可达数据库用例的 `127.0.0.1:1` URL 按设计保留为不可达常量，移入共享 helper。
+
 ---
 
 ### F-4 · 三个 CLI 集成测试文件重复维护 `test_unreachable_database_exits_two_without_a_report`（低-中风险，重复测试）
@@ -77,6 +83,8 @@
 **处置建议**：保留并参数化 —— 三处断言语义相同（CLI 无库退出行为），可合并为共享 helper 或 `pytest.mark.parametrize` 驱动；各自 CLI 模块的专属用例不动。若合并成本高，保留现状亦可接受（测试隔离清晰）。
 
 **风险分级**：低-中（重复维护，改一处漏两处）。
+
+**处置状态（CF-192，2026-12-14）**：已修复 —— 三处不可达数据库用例的公共逻辑抽入 `tests/cli_failure_helpers.py::assert_cli_exits_two_without_a_report`，各文件保留同名测试入口，覆盖不变。
 
 ---
 
@@ -117,6 +125,8 @@
 **处置建议**：保留并补文档 —— 建议在 `docs/runbooks/` 增补一节"故障恢复 CLI"或在现有 runbook 挂引用；测试覆盖已足，缺的是操作面。
 
 **风险分级**：低（可用性缺口而非陈旧度）。
+
+**处置状态（CF-192，2026-12-14）**：已修复 —— `docs/runbooks/pilot-onboarding.md` 新增 8.13 节，集中记录四个故障恢复 CLI 的用途、参数、退出码与典型调用序列（复核时 `stuck-runs` / `extract-retry` 已在 8.7/8.8 有引用，`outbox-retry` / `repair-step-jobs` 此前无文档）。
 
 ---
 

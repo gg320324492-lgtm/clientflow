@@ -72,7 +72,7 @@ from backend.leads.intake.models import (
 from backend.leads.qualification.policy import QUALIFICATION_POLICY_V1
 from backend.workflows.definitions.repository import SqlWorkflowDefinitionRepository
 from backend.workflows.definitions.service import WorkflowDefinitionService
-from tests.conftest import csrf_client, install_csrf_session
+from tests.conftest import StubReadinessProbe, csrf_client, install_csrf_session
 from tests.fixtures.tenants import (
     SyntheticMembership,
     SyntheticTenant,
@@ -84,11 +84,6 @@ OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
 USER_ID = UUID("33333333-3333-4333-8333-333333333333")
 MEMBERSHIP_ID = UUID("44444444-4444-4444-8444-444444444444")
 BASE_TIME = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 def _context(role: MembershipRole = MembershipRole.OWNER) -> TenantContext:

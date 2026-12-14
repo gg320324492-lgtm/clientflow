@@ -30,8 +30,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import apps.worker.main as worker_main
 import backend.leads.contacts.models  # noqa: F401  (registers contact tables)
@@ -44,6 +43,7 @@ from backend.leads.contacts.models import Contact, ContactIdentifier, ContactIde
 from backend.leads.domain.models import Lead, LeadSourceEvent, SourceEventProcessingState
 from backend.leads.intake.outbox import OutboxEvent, OutboxStatus
 from backend.workflows.runtime.jobs import DurableJob, DurableJobStatus, DurableJobType
+from tests.cli_failure_helpers import assert_cli_exits_two_without_a_report
 from tests.fixtures.tenants import TenantDataFactory
 
 pytestmark = pytest.mark.integration
@@ -355,20 +355,13 @@ async def test_unreachable_database_exits_two_without_a_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A failure must never be disguised as an empty report."""
-    engine = create_async_engine(
-        "postgresql+asyncpg://clientflow:clientflow_local_only@127.0.0.1:1/clientflow_test",
-        poolclass=NullPool,
+    await assert_cli_exits_two_without_a_report(
+        lambda session_factory: outbox_retry_main(
+            _args("--apply"), session_factory=session_factory
+        ),
+        capsys,
+        command_name="outbox-retry",
     )
-    try:
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        code = await outbox_retry_main(_args("--apply"), session_factory=session_factory)
-    finally:
-        await engine.dispose()
-
-    captured = capsys.readouterr()
-    assert code == 2
-    assert captured.out == ""
-    assert "outbox-retry failed" in captured.err
 
 
 async def test_reactivated_row_is_due_on_the_database_clock(

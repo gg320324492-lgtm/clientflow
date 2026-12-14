@@ -140,7 +140,9 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-186 | — | E10 | M9 | P0 | completed | — |
 | CF-187 | [#474](https://github.com/gg320324492-lgtm/clientflow/issues/474) | E10 | M9 | P1 | completed | — |
 | CF-188 | [#476](https://github.com/gg320324492-lgtm/clientflow/issues/476) | E10 | M9 | P0 | completed | — |
+| CF-189 | [#481](https://github.com/gg320324492-lgtm/clientflow/issues/481) | E10 | M9 | P0 | completed | — |
 | CF-190 | [#478](https://github.com/gg320324492-lgtm/clientflow/issues/478) | E10 | M9 | P1 | completed | — |
+| CF-191 | [#480](https://github.com/gg320324492-lgtm/clientflow/issues/480) | E10 | M9 | P2 | completed | — |
 | CF-170 | [#426](https://github.com/gg320324492-lgtm/clientflow/issues/426) | E04 | M9 | P1 | completed | — |
 | OD-05a | [#269](https://github.com/gg320324492-lgtm/clientflow/issues/269) | E10 | M9 | P0 | completed | — |
 | OD-05b | [#272](https://github.com/gg320324492-lgtm/clientflow/issues/272) | E10 | M9 | P0 | completed | — |
@@ -175,8 +177,8 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 
 ## Totals
 
-- Issues: **132**
-- Ready: **0** (—) · in progress: **0** (—) · completed: **140** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…187, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
+- Issues: **135**
+- Ready: **0** (—) · in progress: **0** (—) · completed: **144** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…191, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **12**
 
 The four blocked issues all wait on something outside the repository. [unblocking-checklist.md](unblocking-checklist.md) separates what can be practised on this machine from what a real deployment would additionally need.

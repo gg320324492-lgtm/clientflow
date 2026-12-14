@@ -144,5 +144,6 @@ CF-185,470,https://github.com/gg320324492-lgtm/clientflow/issues/470,Purge-path 
 CF-186,,,RC2 final release assessment,E10,M9,P0,completed,
 CF-187,474,https://github.com/gg320324492-lgtm/clientflow/issues/474,Rewrite README and add architecture overview,E10,M9,P1,completed,
 CF-188,476,https://github.com/gg320324492-lgtm/clientflow/issues/476,Re-run local five-container staging rehearsal on the RC2 SHA,E10,M9,P0,completed,
+CF-189,481,https://github.com/gg320324492-lgtm/clientflow/issues/481,Repository docs freshness and consistency review (read-only),E10,M9,P0,completed,
 CF-190,478,https://github.com/gg320324492-lgtm/clientflow/issues/478,Test and script asset rot review (read-only sweep),E10,M9,P1,completed,
 CF-191,480,https://github.com/gg320324492-lgtm/clientflow/issues/480,审查（只读）：仓库卫生排查——未使用文件、空目录、生成物、重复资产与命名一致性,E10,M9,P2,completed,

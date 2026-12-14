@@ -230,7 +230,7 @@ uv run pytest -m "not integration"
 
 集成测试需要独立测试库，不能复用开发库：
 
-- 默认使用 `clientflow_test`；并行 worktree 可用 `CLIENTFLOW_TEST_DATABASE_URL` 指向自己的库（例如 `clientflow_test2`）。
+- 解析顺序：`CLIENTFLOW_TEST_DATABASE_URL` → `DATABASE_URL` → 本地 `clientflow_test2`。CI 通过 `DATABASE_URL` 指向 `clientflow_test`；并行 worktree 用 `CLIENTFLOW_TEST_DATABASE_URL` 指向自己的库（例如 `clientflow_test2`）。
 - DSR 集成测试默认使用 `clientflow_test2`，可用 `DSR_TEST_DATABASE_URL` 覆盖。
 - 准备数据库后运行：
 

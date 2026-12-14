@@ -27,6 +27,7 @@ from backend.workflows.runtime.candidates import StepCandidateService
 from backend.workflows.runtime.models import WorkflowRunState, WorkflowStepRunState
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.tests.fakes import FakeRuntimeRepository
+from tests.conftest import StubReadinessProbe
 
 TENANT_ID = UUID("11111111-1111-4111-8111-111111111111")
 OTHER_TENANT_ID = UUID("22222222-2222-4222-8222-222222222222")
@@ -36,11 +37,6 @@ BASE_TIME = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
 CANDIDATE_A = uuid4()
 CANDIDATE_B = uuid4()
-
-
-class StubReadinessProbe:
-    async def check(self) -> None:
-        return None
 
 
 class StubContactReader:

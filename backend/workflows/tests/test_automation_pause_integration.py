@@ -22,6 +22,8 @@ from backend.workflows.runtime.repository import SqlWorkflowRuntimeRepository
 from backend.workflows.runtime.service import WorkflowRuntimeService
 from backend.workflows.tests.conftest import TenantFixture
 
+pytestmark = [pytest.mark.integration]
+
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 GRAPH = {

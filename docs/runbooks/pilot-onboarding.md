@@ -935,6 +935,53 @@ A growing `pending` with a flat `processing` means the worker is not making
 progress; a growing `failed` needs the matching worker-retry command. The
 endpoint is diagnostic only and cannot enqueue, retry or delete anything.
 
+### 8.13 Worker recovery commands
+
+Four maintenance commands share the worker CLI. Each is a thin wrapper over the
+backend recovery service and is safe to run while the worker is up. Run them in
+the worker container:
+
+```bash
+$COMPOSE exec worker python -m apps.worker.main <command> [options]
+```
+
+| Command | What it does | Scope flags | Changes rows? |
+|---|---|---|---|
+| `stuck-runs` | Reports non-terminal workflow runs that cannot advance | `--tenant-id`, `--limit` (default 500) | Never (read-only report) |
+| `extract-retry` | Re-enqueues permanently failed `lead.qualification.extract` jobs so the worker extracts them again | `--tenant-id`, `--lead-id`, `--limit` (default 200) | Only with `--apply` |
+| `outbox-retry` | Resets eligible failed outbox events to `pending` for the next dispatcher tick; never invokes a handler or deletes a row | `--tenant-id`, `--limit` (default 200) | Only with `--apply` |
+| `repair-step-jobs` | Closes steps stranded in `running` by a lost worker through the runtime state machine so retry can act on them | `--tenant-id`, `--limit` (default 200) | Only with `--apply` |
+
+Every mutating command is a dry run unless `--apply` is passed. The report is
+JSON on stdout; `extract-retry` and `outbox-retry` list the eligible rows, and
+`repair-step-jobs` additionally reports per-step `failed` / `failures` when the
+state machine rejects a repair.
+
+Exit codes:
+
+- `0` — the scan completed (dry run included, or every eligible row processed);
+- `1` — `stuck-runs` only: at least one stuck run was found;
+- `2` — the database was unreachable; **no report is printed**, because an
+  empty report would look like a healthy workspace.
+
+Typical sequence for a backed-up queue:
+
+```bash
+# 1. See what is stuck and which failed jobs exist.
+$COMPOSE exec worker python -m apps.worker.main stuck-runs
+$COMPOSE exec worker python -m apps.worker.main extract-retry --dry-run
+$COMPOSE exec worker python -m apps.worker.main outbox-retry --dry-run
+$COMPOSE exec worker python -m apps.worker.main repair-step-jobs --dry-run
+
+# 2. Recover only the affected tenant, then let the worker tick do the work.
+$COMPOSE exec worker python -m apps.worker.main extract-retry --apply --tenant-id <tenant-uuid>
+$COMPOSE exec worker python -m apps.worker.main outbox-retry --apply --tenant-id <tenant-uuid>
+$COMPOSE exec worker python -m apps.worker.main repair-step-jobs --apply --tenant-id <tenant-uuid>
+```
+
+`stuck-runs` is read-only and always safe; the other three rewrite durable rows
+and are what the troubleshooting entries in 8.7 and 8.8 above refer to.
+
 ## 9. Data export and deletion
 
 **There is no export API and no deletion API.** A repository-wide search of

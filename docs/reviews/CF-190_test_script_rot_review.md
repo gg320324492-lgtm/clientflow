@@ -99,6 +99,8 @@
 
 **风险分级**：低（无人据其行动，但易误导新读者）。
 
+**处置状态（CF-195，2026-12-14）**：已加注 —— 文件头改为「HISTORICAL DRAFT — for reference only」，明确 `apps/web`、`backend/`、`pyproject.toml`、`package.json` 均已存在、当前实际状态以根目录与 `.github/workflows/` 为准，并注明不要激活或复制该草稿。同目录 `ci-docs.yml` 亦已标注为已被 `.github/workflows/ci-docs.yml` 取代。文件保留，未删除。见 [issue #490](https://github.com/gg320324492-lgtm/clientflow/issues/490)。
+
 ---
 
 ### F-6 · `infra/scripts/` 三个脚本未接入 CI（低风险，按设计保留）
@@ -165,6 +167,8 @@
 | P1 | **CF-192 · 测试 helper 收敛与 URL 约定统一** | F-2（8 处 `StubReadinessProbe` 收敛到 conftest）+ F-3（5 处硬编码 URL 改用 `database_url_from_environment()`）；顺带评估 F-4 的参数化合并 | 机械改动、低风险、消除双份维护 |
 
 F-5（ci-drafts 加注）、F-7（worker 故障恢复文档）体量小，可并入 CF-192 或单列低优先卡；F-6 无需行动。
+
+**处置状态（CF-195，2026-12-14）**：F-1–F-4 已由 CF-192 修复，F-7 已由 CF-192 补齐文档；F-5 由 CF-195 加注（保留文件）；F-6 按设计保留、无需行动。本报告全部发现均已闭环。
 
 ---
 

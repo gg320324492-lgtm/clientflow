@@ -1,10 +1,19 @@
 # =============================================================================
 # DRAFT — NOT ACTIVE
 # =============================================================================
-# Proposed application CI for the stack proposed in CF-002. It cannot run yet:
-# apps/web, backend/, pyproject.toml and package.json do not exist.
-# Activation requires owner approval of the stack (OD-11/OD-12) and of this
-# plan (OD-13), plus M1 scaffolding that actually defines these scripts.
+# HISTORICAL DRAFT — for reference only (CF-195, 2026-12-14).
+# The repository state described below is out of date: apps/web, backend/,
+# pyproject.toml and package.json all exist today, and the live workflows in
+# .github/workflows/ (ci-app.yml, ci-docs.yml) are the authoritative CI.
+# Do not activate or copy this file; check the root manifests and
+# .github/workflows/ for the current state.
+# -----------------------------------------------------------------------------
+# Proposed application CI for the stack proposed in CF-002. It could not run
+# when written, because apps/web, backend/, pyproject.toml and package.json
+# did not exist yet.
+# Activation required owner approval of the stack (OD-11/OD-12), this plan
+# (OD-13) and M1 scaffolding defining these scripts; Stages 0 and 1 were
+# activated instead — see docs/engineering/ci-baseline-plan.md.
 # Every action is pinned to a commit SHA. No secrets. No deployment.
 # =============================================================================
 

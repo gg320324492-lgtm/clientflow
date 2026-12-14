@@ -38,6 +38,12 @@ CF-193（[Issue #486](https://github.com/gg320324492-lgtm/clientflow/issues/486)
 
 **复核结果：** CSV 与 MD 149 行逐行一致、状态零分歧；全仓 Markdown 相对链接与锚点检查 0 失效。
 
+**后续补充（CF-195，2026-12-14）**：上表处置全部有效，无遗留。CF-195 复核时发现的索引计数漂移属后续合并所致，处置如下：
+
+- totals 的 `Issues`（原 150）与 `completed`（原 147）随 CF-194、CF-195 登记已更新为 **151 行 / 148 completed / 3 blocked / 1 superseded**，与 CSV 一致；
+- `docs/engineering/ci-drafts/ci-app.yml` 的历史世界状态描述已加注（CF-190 F-5，属 CF-195 范围），不属本报告发现；
+- MD 表内 12 行（CF-060…064、CF-071…074、CF-076、CF-106、CF-107）行尾缺表格闭合 `|`，渲染仍正确、数据与 CSV 一致，未改动（纯格式，避免无关噪声）。
+
 ---
 
 ## 维度 1 · 索引与事实一致性

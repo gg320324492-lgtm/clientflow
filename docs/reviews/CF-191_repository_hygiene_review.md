@@ -149,6 +149,8 @@ AST import 图分析 532 个被跟踪模块：
 - 候选 1（`planned-page.tsx`）：**已删除**。CF-194 先在最新 `origin/main` 上复核零引用（`git grep -iE "planned[-_ ]?page|PlannedPage"` 仅命中文件自身与本报告），随后删除并验证 web `lint` / `typecheck` / `test` / `build` 全绿。
 - 候选 2、3（`apps/web/node_modules/.vite-temp/`、`.next/`、`tsconfig.tsbuildinfo`）：已清理本机 gitignored 残留，不产生提交（不在仓库状态中）。
 
+**CF-195 复核（2026-12-14）**：本报告全部候选均已有处置状态（1 个删除、其余按设计保留），无遗留项。
+
 ---
 
 ## 优先级排序的清理卡建议（可合并为 2 张）

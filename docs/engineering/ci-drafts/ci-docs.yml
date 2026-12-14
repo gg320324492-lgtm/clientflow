@@ -1,8 +1,13 @@
 # =============================================================================
-# DRAFT — NOT ACTIVE
+# HISTORICAL DRAFT — SUPERSEDED (CF-195, 2026-12-14)
 # =============================================================================
-# This file is a proposal. It is intentionally NOT in .github/workflows/ and
-# does not run. Activation requires owner approval (OD-13).
+# This file is a historical proposal, kept for reference only. It was
+# activated as .github/workflows/ci-docs.yml (Stage 0, OD-13 approved
+# 2026-12-06) — that live workflow is the authoritative CI. Do not edit or
+# activate this copy; change .github/workflows/ci-docs.yml instead.
+# -----------------------------------------------------------------------------
+# Original proposal header follows.
+# This file was a proposal. Activation required owner approval (OD-13).
 # Every action is pinned to a commit SHA; the comment names the release.
 # No secrets are referenced. No deployment steps exist.
 # =============================================================================

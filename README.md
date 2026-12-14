@@ -142,7 +142,7 @@ flowchart LR
 
 ### 方式 A：本机全栈 Compose（推荐，接近试点拓扑）
 
-该方式用 staging 制品加本地覆盖跑五个容器（postgres / migrate / api / worker / scheduler / web），并使用 `mock` 登录。覆盖文件只把 `ENVIRONMENT` 改为 `local`，不改变 staging 语义。
+该方式用 staging 制品加本地覆盖跑六个 compose 服务（postgres / api / worker / scheduler / web 五个常驻容器，加一次性 `migrate`），并使用 `mock` 登录。覆盖文件只把 `ENVIRONMENT` 改为 `local`，不改变 staging 语义。
 
 ```bash
 cp infra/compose/.env.local-rehearsal.example infra/compose/.env.local-rehearsal
@@ -271,7 +271,7 @@ pnpm build
 | | Dependencies — Python | `pip-audit`（基于 `uv.lock`） |
 | | Dependencies — Web | `pnpm audit`（基于 `pnpm-lock.yaml`） |
 
-> 九项都会在 PR 上运行；当前 `main-protection` ruleset 将其中七项设为必需检查，两项依赖审计为建议性。该差距记录在 [CF-186 RC2 评估（PR #473）](https://github.com/gg320324492-lgtm/clientflow/pull/473)，相关决策见 [`DECISION-20261208-02`](docs/decisions/DECISION-20261208-02-required-checks.md)。
+> 九项都会在 PR 上运行，且 `main-protection` ruleset（id `28853352`，2026-12-14 更新）已把九项全部设为必需检查：两项依赖审计于 2026-12-14 晋升为必需，[CF-186 RC2 评估](https://github.com/gg320324492-lgtm/clientflow/pull/473) 的条件 C2 随之关闭。历史决策见 [`DECISION-20261208-02`](docs/decisions/DECISION-20261208-02-required-checks.md)，晋升记录见 [`DECISION-20261214-01`](docs/decisions/DECISION-20261214-01-required-checks-promotion.md)。
 
 ## 安全姿态
 

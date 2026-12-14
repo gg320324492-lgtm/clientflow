@@ -1,7 +1,8 @@
 # Dependency vulnerability scanning
 
-**Status:** active, informational (not a required check)
-**Added:** 2026-12-08
+**Status:** active, **required check on `main` since 2026-12-14** — see
+[`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)
+**Added:** 2026-12-08 (informational until 2026-12-14)
 **Complements:** `docs/engineering/ci-baseline-plan.md` (CF-003), gitleaks in
 `ci-docs.yml`
 
@@ -20,11 +21,13 @@ application dependencies, not documentation or repository hygiene. They reuse
 the same pinned actions (`actions/checkout`, `astral-sh/setup-uv`,
 `pnpm/action-setup`) as the existing Stage 1 jobs.
 
-Neither job is a required check. The `main-protection` ruleset requires the
-seven jobs that existed before this change (see
-[`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md));
-promoting a new check is an Owner decision and is deliberately out of scope
-here. A failure is nonetheless visible as a red cross on the PR.
+Both jobs are required checks on `main`. They were added as informational on
+2026-12-08, when the `main-protection` ruleset still required only the seven
+earlier jobs (see
+[`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md)),
+and the owner promoted them on 2026-12-14 (see
+[`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)).
+A failure now blocks merge rather than merely showing a red cross on the PR.
 
 ### Python
 
@@ -64,7 +67,7 @@ silently.
 - **Web (pnpm): high and critical fail; low and moderate are printed only.**
   These are the severities that typically allow remote exploitation or a
   denial of service in a dependency chain. Failing on every advisory would
-  make the informational check permanently red for issues fixed only by a
+  make the check permanently red for issues fixed only by a
   major upgrade.
 - **Python (pip-audit): any known advisory fails.** pip-audit does not expose
   a severity field in its report, so the suggested high/critical split cannot
@@ -73,8 +76,8 @@ silently.
   is clean (see below); if a low-severity advisory appears, the follow-up is a
   dependency-upgrade card, not a threshold relaxation.
 
-Both thresholds are documented here rather than encoded as a required check.
-Adjusting them is a one-line workflow change.
+Both thresholds are documented here; adjusting them is a one-line workflow
+change.
 
 ## Reproducibility
 
@@ -110,7 +113,9 @@ restored with `git checkout` afterwards and the tree was clean.
 
 ## Out of scope
 
-- Promoting either job to a required check (Owner decision).
+- ~~Promoting either job to a required check (Owner decision).~~ **Done
+  2026-12-14** — see
+  [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md).
 - Upgrading dependencies. If a scan finds a real vulnerability, fix it in a
   separate dependency-upgrade card; this change only reports and fails.
 - `.github/dependabot.yml`. GitHub's Dependabot security alerts are free and

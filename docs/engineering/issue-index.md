@@ -160,6 +160,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-192 | [#484](https://github.com/gg320324492-lgtm/clientflow/issues/484) | E10 | M9 | P1 | completed | — |
 | CF-193 | [#486](https://github.com/gg320324492-lgtm/clientflow/issues/486) | E10 | M9 | P0 | completed | — |
 | CF-194 | [#488](https://github.com/gg320324492-lgtm/clientflow/issues/488) | E10 | M9 | P2 | completed | — |
+| CF-195 | [#490](https://github.com/gg320324492-lgtm/clientflow/issues/490) | E10 | M9 | P2 | completed | — |
 
 ## Epic map
 
@@ -179,10 +180,10 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 
 ## Totals
 
-- Issues: **150**
-- Ready: **0** (—) · in progress: **0** (—) · completed: **147** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…194, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
+- Issues: **151**
+- Ready: **0** (—) · in progress: **0** (—) · completed: **148** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…195, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **12**
 
 The three blocked issues all wait on something outside the repository. [unblocking-checklist.md](unblocking-checklist.md) separates what can be practised on this machine from what a real deployment would additionally need.
 
-Three GitHub issues are deliberately not separate rows: #312 duplicates #311 (both `CF-133`) and #360 duplicates #357 (both `CF-146`); #359 is a test probe titled `probe-test-delete-me`. The index therefore tracks 150 issues out of the 152 that exist on GitHub. The OD-05 sub-items map to issues #269 / #272 / #276 / #280 and to PRs #268 / #271 / #278 / #281 respectively.
+Three GitHub issues are deliberately not separate rows: #312 duplicates #311 (both `CF-133`) and #360 duplicates #357 (both `CF-146`); #359 is a test probe titled `probe-test-delete-me`. The index therefore tracks 151 issues out of the 153 that exist on GitHub. The OD-05 sub-items map to issues #269 / #272 / #276 / #280 and to PRs #268 / #271 / #278 / #281 respectively.

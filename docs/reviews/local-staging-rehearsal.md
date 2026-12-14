@@ -466,13 +466,28 @@ never staged.
 
 ### Deviations
 
-1. **Mock AI enabled through an untracked override.** The staging compose file
-   does not pass `AI_PROVIDER`, so an untracked
-   `.rehearsal/docker-compose.ai-mock.yml` set `AI_PROVIDER=mock` on `api` and
-   `worker`. `ENVIRONMENT=local` still comes from the committed local-rehearsal
-   override. No committed artifact or staging file was relaxed. Without this
-   override the delivery stops at `node_qualify_extraction_missing`, which is
-   the documented unconfigured behaviour.
+1. **Mock AI enabled through a machine-local override (not committed).** The
+   staging compose file does not pass `AI_PROVIDER`, so a temporary
+   `.rehearsal/docker-compose.ai-mock.yml` override set `AI_PROVIDER=mock` on
+   `api` and `worker`. `ENVIRONMENT=local` still comes from the committed
+   local-rehearsal override. No committed artifact or staging file was relaxed.
+   Without this override the delivery stops at
+   `node_qualify_extraction_missing`, which is the documented unconfigured
+   behaviour. The override is deliberately untracked; recreate it with:
+
+   ```yaml
+   # .rehearsal/docker-compose.ai-mock.yml
+   services:
+     api:
+       environment:
+         AI_PROVIDER: mock
+     worker:
+       environment:
+         AI_PROVIDER: mock
+   ```
+
+   and pass it as an extra `-f` after the committed staging and
+   local-rehearsal files.
 2. **Review queue empty.** Expected with the fixed synthetic extraction payload
    (qualified verdict); recorded rather than worked around.
 3. **Rate-limit counts** share the per-endpoint 60/60 s window with the earlier

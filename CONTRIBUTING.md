@@ -9,7 +9,7 @@
 
 ## Current authorization state
 
-M0 is complete. Phase 1 Exit was **approved on 2026-12-06**; M1 (Tenant Foundation) is **authorized** — CF-121 scaffold plus CF-010…CF-014 in dependency order. M2–M9 remain `status:blocked` behind their milestone gates.
+M0–M8 are complete, and M9's in-repository engineering work is closed — the RC2 assessment returned GO with conditions and the C1 rehearsal passed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
 
 ## Agent task protocol
 

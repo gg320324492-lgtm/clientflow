@@ -147,3 +147,4 @@ CF-188,476,https://github.com/gg320324492-lgtm/clientflow/issues/476,Re-run loca
 CF-189,481,https://github.com/gg320324492-lgtm/clientflow/issues/481,Repository docs freshness and consistency review (read-only),E10,M9,P0,completed,
 CF-190,478,https://github.com/gg320324492-lgtm/clientflow/issues/478,Test and script asset rot review (read-only sweep),E10,M9,P1,completed,
 CF-191,480,https://github.com/gg320324492-lgtm/clientflow/issues/480,审查（只读）：仓库卫生排查——未使用文件、空目录、生成物、重复资产与命名一致性,E10,M9,P2,completed,
+CF-193,486,https://github.com/gg320324492-lgtm/clientflow/issues/486,修复 CF-189 文档时效审查发现（A/B/C 三类）,E10,M9,P0,completed,

@@ -106,7 +106,7 @@ CF issue、待决事项（OD-xx）、前置任务卡、Phase 1 Exit 状态。
 
 ## 5. Authorization
 
-- A card may never exceed the owner-approved authorization. M1 cards are authorized (Phase 1 Exit approved 2026-12-06); M2–M9 cards stay blocked behind their milestone gates.
+- A card may never exceed the owner-approved authorization. Phase 1 Exit was approved on 2026-12-06; M0–M8 are complete and M9's repository work is closed. The only blocked cards are CF-104, CF-115 and CF-116 (see [`issue-index.csv`](issue-index.csv)).
 - A card does not approve a vendor, a cost, a credential, a retention policy or a production deployment. Those remain owner decisions (`docs/decisions/OPEN_DECISIONS.md`).
 - Read-only and review cards must not modify files, install dependencies, run migrations against shared databases, or print secrets.
 

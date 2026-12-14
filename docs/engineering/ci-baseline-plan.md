@@ -3,19 +3,19 @@
 - **Based on CF-001:** [`docs/reviews/CF-001_repository_audit.md`](../reviews/CF-001_repository_audit.md)
 - **Stack:** [`docs/engineering/stack-recommendation.md`](stack-recommendation.md) (approved 2026-12-06)
 - **Date:** 2026-12-06
-- **Status:** **Stage 0 active** since 2026-12-06 (PR #87). **Stage 1 active** since 2026-12-06 (CF-122). Since 2026-12-08 **all seven jobs are merge-blocking required checks** on `main` — see [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md). Lockfile dependency audits were added the same day and stay informational (see [`dependency-scanning.md`](dependency-scanning.md)).
+- **Status:** **Stage 0 active** since 2026-12-06 (PR #87). **Stage 1 active** since 2026-12-06 (CF-122). Since 2026-12-14 **all nine jobs are merge-blocking required checks** on `main` — see [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md). The two lockfile dependency audits were added on 2026-12-08 as informational and promoted to required on 2026-12-14 (see [`dependency-scanning.md`](dependency-scanning.md)).
 - **Optimization rule:** before adding or expanding stages, follow [`ci-optimization-rules.md`](ci-optimization-rules.md) — collect real configs, logs and timings first; default rollout is non-blocking.
 
-> **Current state:** Both workflows are **active and green** on PR and `main`. All seven jobs — three in `ci-app.yml`, four in `ci-docs.yml` — are **required status checks** under the `main-protection` ruleset, with `strict_required_status_checks_policy` on: any failure blocks merge, and a stale head must re-run all seven. See [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md). `ci-app.yml` additionally runs two dependency-audit jobs that are **not** required checks.
+> **Current state:** Both workflows are **active and green** on PR and `main`. All nine jobs — three in `ci-app.yml`, four in `ci-docs.yml`, and the two dependency audits in `ci-app.yml` — are **required status checks** under the `main-protection` ruleset (id `28853352`), with `strict_required_status_checks_policy` on: any failure blocks merge, and a stale head must re-run all nine. See [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md); the seven non-audit jobs were promoted on 2026-12-08 by [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
 
 ## 1. Current CI inventory
 
 | Workflow | Trigger | Checks | Permissions | Gaps |
 |---|---|---|---|---|
 | `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | All four jobs are required checks; job runtimes ~5–20s |
-| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL; frontend lint/types/tests/build; `pip-audit` on `uv.lock`; `pnpm audit` on `pnpm-lock.yaml` | `contents: read` | The three original jobs are required checks; the two dependency-audit jobs added 2026-12-08 are informational; no runtime baseline recorded yet |
+| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL; frontend lint/types/tests/build; `pip-audit` on `uv.lock`; `pnpm audit` on `pnpm-lock.yaml` | `contents: read` | All five jobs are required checks; the two dependency-audit jobs added 2026-12-08 became required on 2026-12-14; no runtime baseline recorded yet |
 
-**Existing checks: Stage 0 (four jobs) + Stage 1 (three required jobs) — all seven are merge-blocking required checks — plus two informational dependency audits.** The CF-001 probes below were the pre-scaffold baseline.
+**Existing checks: Stage 0 (four jobs) + Stage 1 (three required jobs) + two dependency audits — all nine are merge-blocking required checks** (the audits were promoted on 2026-12-14). The CF-001 probes below were the pre-scaffold baseline.
 
 ## 2. Proposed CI stages
 
@@ -159,12 +159,14 @@ Branch protection target (after activation):
 - Stage 1 Python and database jobs were activated by CF-122. On 2026-12-06 the
   owner promoted both to required checks in `main-protection` (see
   `M1_FINAL_REVIEW.md`). On 2026-12-08 the owner promoted the remaining five —
-  Web, gitleaks, Markdown links, specification hashes, actionlint — so **all
-  seven jobs now block merge**; see
-  [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
-- Dependency scanning is delivered as two informational jobs (2026-12-08):
-  `pip-audit` on `uv.lock` and `pnpm audit` on `pnpm-lock.yaml`. Neither is a
-  required check yet; see [`dependency-scanning.md`](dependency-scanning.md).
+  Web, gitleaks, Markdown links, specification hashes, actionlint — so seven
+  jobs blocked merge from 2026-12-08 (see
+  [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md)).
+- Dependency scanning was delivered as two informational jobs (2026-12-08):
+  `pip-audit` on `uv.lock` and `pnpm audit` on `pnpm-lock.yaml`. On 2026-12-14
+  the owner promoted both, so **all nine jobs now block merge**; see
+  [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)
+  and [`dependency-scanning.md`](dependency-scanning.md).
 - No production deployment step exists in this plan.
 - No secrets or real credentials are referenced; the PostgreSQL service uses fake CI-only values.
 - Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle).

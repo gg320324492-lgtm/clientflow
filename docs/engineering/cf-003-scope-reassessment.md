@@ -64,9 +64,12 @@ state at the time of this assessment was deliberate, not drift. But
 which was stale; that sentence was corrected in the same change.
 
 > **Superseded 2026-12-08:** the owner subsequently promoted **all five**
-> informational checks, so all seven jobs are now required. The table above
-> records the state this assessment found, not the current ruleset. See
-> [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md).
+> informational checks, so all seven jobs became required. **Superseded again
+> 2026-12-14:** the two dependency audits were promoted too, so all nine jobs
+> now block merge. The table above records the state this assessment found, not
+> the current ruleset. See
+> [`DECISION-20261208-02`](../decisions/DECISION-20261208-02-required-checks.md)
+> and [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md).
 
 **Notably, the secret scan does not block merge.** A committed credential
 would fail the check and the PR could still be merged. That is the most

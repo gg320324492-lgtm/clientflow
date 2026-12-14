@@ -8,7 +8,35 @@
 
 ## 执行摘要
 
-仓库记录体系整体健康：README（PR #475 重写后）与架构总览新鲜准确，全仓 Markdown 相对链接与锚点 **0 失效**（脚本验证，见维度 3）。问题集中在**计数与状态快照未随最新合并同步**：issue-index 的 totals 停留在 CF-187 之前、MD 表缺 4 个 OD-05 行；CI 检查数在 4 份文档中写「七项必需」而 ruleset 实测已是**九项全部必需**（2026-12-14 09:23 更新）；CONTRIBUTING 与本地开发指南仍描述 M1/M2–M9 时代状态。共 16 条确认发现（3 高、6 中、7 低），建议合并为 3 张修复卡。
+仓库记录体系整体健康：README（PR #475 重写后）与架构总览新鲜准确，全仓 Markdown 相对链接与锚点 **0 失效**（脚本验证，见维度 3）。问题集中在**计数与状态快照未随最新合并同步**：issue-index 的 totals 停留在 CF-187 之前、MD 表缺 4 个 OD-05 行；CI 检查数在 4 份文档中写「七项必需」而 ruleset 实测已是**九项全部必需**（2026-12-14 09:23 更新）；CONTRIBUTING 与本地开发指南仍描述 M1/M2–M9 时代状态。共 20 条确认发现（4 高、8 中、8 低），建议合并为 3 张修复卡。
+
+## 后续处置（CF-193 · 2026-12-14）
+
+CF-193（[Issue #486](https://github.com/gg320324492-lgtm/clientflow/issues/486)）按 A/B/C 三类逐条处置。下表为本报告的发现状态；原正文保留审查时的证据，不改写。
+
+| 发现 | 状态 | 处置 |
+|---|---|---|
+| F1 totals 过期 | **已修复** | 以 CSV 为准重算 totals（149 行 / 148 个已索引 issue / 145 completed）；数字高于原建议，因为其后又合并了 CF-190、CF-191 并登记 CF-193。 |
+| F2 MD 缺 OD-05 四行 | **已修复** | CF-189 合并时已补行；CF-193 用脚本从 CSV 重建整张表，CSV/MD 逐行一致（含状态）。 |
+| F3 roadmap M9 仍 In progress | **已修复** | State 改为「Repository work complete — RC2 GO with conditions；C1 演练通过；收尾完成」，历史叙事保留。 |
+| F4 / F19 #312/#359/#360 未索引 | **书面说明** | 不补行：#312 与 #311 同为 CF-133、#360 与 #357 同为 CF-146（重复 issue），#359 是测试探针。index 底部已注明三者的归属与 148/151 的口径。 |
+| F5 OPEN_DECISIONS OD-22 | **已修复** | 改为「九项全部必需」，并引用 `DECISION-20261214-01`。 |
+| F6 OPEN_DECISIONS:50 | **已修复** | Stage 1 段补记两项依赖审计于 2026-12-14 加入必需检查。 |
+| F7 README:274 注脚 | **已修复** | 改为九项全部必需，注明 ruleset id `28853352` 与 2026-12-14 生效。 |
+| F8 README「五容器」 | **已修复** | 统一为「六个 compose 服务（五个常驻容器 + 一次性 `migrate`）」。 |
+| F9 CONTRIBUTING:12 | **已修复** | 改为 M0–M8 完成、M9 仓库内收尾；仅 CF-104 / CF-115 / CF-116 与 OD-17 等待外部输入。 |
+| F10 local-development | **已修复** | 状态行与导语改为当前实况，指向 worker/scheduler 与 README 方式 A。 |
+| F11 unblocking-checklist「four」 | **已修复** | 改为三个 open issues，并列出编号。 |
+| F12 未入库 ai-mock compose | **已修复** | 明确为「本机临时覆盖」，补充可重建的最小 compose 片段与 `-f` 用法。 |
+| F13 CF-142 索引到 PR #344 | **保留并说明** | `issues/344` 会重定向到已合并 PR，追溯仍可用；不改 CSV 链接类型，避免破坏既有编号映射。 |
+| F14 docs/README reviews 示例 | **已修复** | 示例范围更新为 CF-001…CF-193。 |
+| F15 七项 vs 九项 | **已修复** | README、OPEN_DECISIONS、ci-baseline-plan、dependency-scanning、cf-003 全部统一；新增决策记录。 |
+| F16 OD-05 PR/issue 双轨 | **已说明** | issue-index 底部注明 OD-05a/b/d/e 的 issue 与 PR 对照。 |
+| F17「五容器」多处 | **已修复** | README、unblocking-checklist、deployment-artifacts 统一口径；历史报告与卡片标题保留原文。 |
+| F18 晋升无决策记录 | **已修复** | 新增 [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)，并在 `DECISION-20261208-02` 顶部加修订说明。 |
+| F20「four blocked」 | **已修复** | 改为「three blocked issues」。 |
+
+**复核结果：** CSV 与 MD 149 行逐行一致、状态零分歧；全仓 Markdown 相对链接与锚点检查 0 失效。
 
 ---
 
@@ -201,8 +229,10 @@ M0–M8 行与实际合并记录一致（抽查 M4「Complete — CF-113 merged 
 
 ## 后续修复卡建议（按优先级）
 
+> **2026-12-14 更新：** 三张卡已合并为 CF-193 一次实施（见上节），以下保留原始建议作为范围依据。
+
 1. **卡 A（高）· 索引计数与入口状态刷新**：issue-index totals（132→145、140→141）+ MD 补 OD-05 四行 + 补 #312/#359/#360 + README:274 注脚 + CONTRIBUTING:12 + local-development 状态行 + unblocking-checklist「four→three」。纯文档小改，一次提交可完成，直接消除本卡 6 条高/中发现。
 2. **卡 B（中）· CI 检查数统一与决策补记**：ci-baseline-plan、dependency-scanning、OPEN_DECISIONS（两行）统一为九项；补 `DECISION-20261214-01` 记录 2026-12-14 晋升（关闭 CF-186 C2）。依赖卡 A 之后做，避免两卡同改 OPEN_DECISIONS。
 3. **卡 C（低）· 语义引用与措辞统一**：ai-mock compose 工件入库或注明；五/六容器措辞统一；docs/README reviews 示例更新；roadmap M9 行 State 改写（若卡 A 未含）；OD-05 PR/issue 对照注记。可与卡 A 合并，视修复意愿拆分。
 
-> 本报告未修改任何既有文档内容；issue-index 的 CF-189 登记行与 totals 计数同步属登记动作本身。
+> 本报告未修改任何既有文档内容；issue-index 的 CF-189 登记行与 totals 计数同步属登记动作本身。后续修复由 CF-193 实施，处置状态见上节。

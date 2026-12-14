@@ -5,6 +5,7 @@
 - **Date:** 2026-12-08
 - **Source:** Owner answer to the dialog "要把哪些检查提升为必需（失败则阻止合并）？可多选。" — "Secret scan（强烈建议）, Web 检查, 文档类三项"
 - **Related:** CF-003, CF-121, CF-122, OD-13, [`DECISION-20261208-01`](DECISION-20261208-01-m8-authorization.md), [`ci-baseline-plan.md`](../engineering/ci-baseline-plan.md)
+- **Amended 2026-12-14:** the two dependency audits were promoted to required checks, so all nine jobs now block merge — see [`DECISION-20261214-01`](DECISION-20261214-01-required-checks-promotion.md). The "seven" wording below is the record of the 2026-12-08 decision and is not rewritten.
 
 ## Decision
 

@@ -27,7 +27,9 @@ The first run (2026-12-24) failed on fixable HIGH/CRITICAL OS advisories in the
 pinned base images (`python:3.12.12-slim-bookworm`, `node:22.22.0-bookworm-slim`).
 Both runtime stages now run `apt-get update && apt-get upgrade -y` at build
 time so Debian security updates land in the image without changing the pinned
-base tag.
+base tag. The web runtime stage also removes `npm`/`corepack` (build-time tools
+whose bundled dependencies are flagged by the scanner) because the container
+only runs `node apps/web/server.js`.
 
 ## Thresholds
 

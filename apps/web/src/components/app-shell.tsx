@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { AppNav } from "@/components/app-nav";
 import { LogoutButton } from "@/components/logout-button";
 import { useSession } from "@/components/session-provider";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { ROLE_LABELS } from "@/lib/navigation";
 
 export interface AppShellProps {
@@ -29,6 +30,7 @@ export function AppShell({ children }: AppShellProps) {
           {tenant ? <span className="role-badge">{ROLE_LABELS[tenant.role]}</span> : null}
         </div>
         <div className="app-account">
+          <ThemeToggle />
           <span className="account-email">{user?.email}</span>
           <LogoutButton />
         </div>

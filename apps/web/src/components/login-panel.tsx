@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { safeNextPath, rememberLoginTarget } from "@/lib/login-redirect";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
  * 开发模式登录。
@@ -32,6 +33,7 @@ export function LoginPanel() {
       <div className="login-brand">
         <span className="app-brand-name">ClientFlow</span>
         <span className="env-badge">开发环境</span>
+        <ThemeToggle />
       </div>
 
       <h1 id="login-title">登录运营工作台</h1>

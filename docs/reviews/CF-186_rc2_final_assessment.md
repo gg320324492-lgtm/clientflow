@@ -76,7 +76,7 @@ RC2 的增量风险主要不在产品代码，而在“最后一公里”的部�
 | K-3 | 无故障注入套件，`reliability` marker 为空 | **已关闭** | CF-125 新增 9 个测试，`-m reliability` 收集 9 项 |
 | K-4 | 运行时节点执行器缺失 | **按设计收敛** | 已实现 7/9 节点；`CRMUpsert`/`SendEmail` 故意不实现并 fail-closed。启用真实外发前必须补齐 |
 | K-5 | 未做真实 staging 冒烟 | **仍开放（外部）** | 无主机、无 DNS/TLS、无真实 IdP 会话 |
-| K-6 | 无容器/OS 镜像扫描 | **仍开放（低）** | Python/Web 依赖审计在跑；镜像层扫描未接入 |
+| K-6 | 无容器/OS 镜像扫描 | **已接入（CF-203，informational）** | `image-scan` job（Trivy）已加入 `ci-app.yml`，见 `docs/engineering/container-image-scanning.md` |
 | K-7 | 租户隔离矩阵使用合成 widget 模块 | **仍开放（低）** | 路由级授权测试已增强，但非全量产品路由枚举 |
 | K-8 | Prompt-injection 红队为脚本化 | **仍开放（低）** | 22 个 `redteam` 测试为确定性用例，未做在线模型红队 |
 

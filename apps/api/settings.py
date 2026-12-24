@@ -67,10 +67,17 @@ class Settings(BaseSettings):
     session_cookie_samesite: Literal["lax", "strict"] = "lax"
     auth_state_ttl_seconds: int = 10 * 60
 
+    # --- Shared rate limit store (CF-205) ----------------------------------
+    # ``memory`` keeps the process-local fixed window (single instance/tests).
+    # ``postgres`` stores counters in ``rate_limit_window`` so every API
+    # replica shares one budget. ``rate_limit_fail_open`` decides what happens
+    # when that store is unreachable: allow and log (default) or deny.
+    rate_limit_store: Literal["memory", "postgres"] = "memory"
+    rate_limit_fail_open: bool = True
+
     # --- Sign-in rate limiting (CF-180, F-04) ------------------------------
-    # Fixed window per client IP and route. Process-local: with more than one
-    # API replica each replica enforces its own budget (acceptable for the
-    # single-instance pilot; cross-instance limits need shared state).
+    # Fixed window per client IP and route. The store above selects whether
+    # the budget is process-local or shared across replicas.
     auth_rate_limit_enabled: bool = True
     auth_rate_limit_requests: int = 20
     auth_rate_limit_window_seconds: int = 60

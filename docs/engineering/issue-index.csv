@@ -160,3 +160,4 @@ CF-201,503,https://github.com/gg320324492-lgtm/clientflow/issues/503,Fix DSR int
 CF-202,505,https://github.com/gg320324492-lgtm/clientflow/issues/505,"设置页四张导航卡片改为标签页（集成与连接、团队与角色、跟进策略、资格规则、工作区设置）",E07,M9,P2,completed,
 CF-203,509,https://github.com/gg320324492-lgtm/clientflow/issues/509,容器/OS 镜像扫描接入 CI（Trivy）,E10,M9,P1,completed,
 CF-204,507,https://github.com/gg320324492-lgtm/clientflow/issues/507,在线模型红队运行能力（资格抽取与助手提示注入）,E10,M9,P1,completed,
+CF-205,511,https://github.com/gg320324492-lgtm/clientflow/issues/511,多副本共享限流器（PostgreSQL 固定窗口）,E10,M9,P1,completed,

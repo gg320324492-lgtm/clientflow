@@ -44,7 +44,7 @@ from backend.shared.http import (
     RequestBodyTooLargeError,
     read_limited_body,
 )
-from backend.shared.security.rate_limit import FixedWindowRateLimiter
+from backend.shared.security.rate_limit import AsyncRateLimiter
 
 router = APIRouter(tags=["communication-webhooks"])
 
@@ -77,9 +77,9 @@ def _client_ip(request: Request) -> str:
     return client.host if client is not None else "unknown"
 
 
-def _rate_limiter(request: Request) -> FixedWindowRateLimiter | None:
+def _rate_limiter(request: Request) -> AsyncRateLimiter | None:
     limiter = getattr(request.app.state, "communication_webhook_rate_limiter", None)
-    return limiter if isinstance(limiter, FixedWindowRateLimiter) else None
+    return limiter if isinstance(limiter, AsyncRateLimiter) else None
 
 
 def _ingress_problem(request: Request, *, status_code: int, code: str, detail: str) -> JSONResponse:
@@ -124,7 +124,7 @@ async def receive_email_webhook(
         )
 
     limiter = _rate_limiter(request)
-    if limiter is not None and not limiter.allow(
+    if limiter is not None and not await limiter.aallow(
         f"communication-webhook:{normalized}:{_client_ip(request)}"
     ):
         return _ingress_problem(

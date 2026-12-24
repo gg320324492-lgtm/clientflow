@@ -167,7 +167,7 @@ async def receive_inbound_webhook(
         if endpoint is None:
             raise UnknownEndpointError()
 
-        service.enforce_rate_limit(endpoint)
+        await service.enforce_rate_limit(endpoint)
         _require_json_content_type(request)
         raw_body = await _read_limited_body(request, settings.webhook_max_payload_bytes)
         service.authenticate(endpoint, raw_body=raw_body, headers=request.headers)

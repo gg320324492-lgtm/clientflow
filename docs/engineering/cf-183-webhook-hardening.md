@@ -9,7 +9,7 @@
 `POST /api/v1/webhooks/email/{provider}` 是无会话的公开入口。处理顺序固定为：
 
 1. **provider 白名单**：`normalize_supported_provider` 使用与数据库 `CHECK` 相同的 `SUPPORTED_PROVIDERS`。未知 provider 返回通用 `401 webhook_unauthorized`，且不读取 body。
-2. **限流**：按 `communication-webhook:{provider}:{client_ip}` 的固定窗口计数。超限返回 `429 webhook_rate_limited`，响应不含密钥、签名或租户。限流速率为进程内实现；多副本部署时每个副本各自生效。
+2. **限流**：按 `communication-webhook:{provider}:{client_ip}` 的固定窗口计数。超限返回 `429 webhook_rate_limited`，响应不含密钥、签名或租户。CF-205 起可通过 `RATE_LIMIT_STORE=postgres` 使用共享 PostgreSQL 计数器（多副本一致），默认仍为进程内实现；见 [`cf-205-shared-rate-limiter.md`](cf-205-shared-rate-limiter.md)。
 3. **请求体上限**：`read_limited_body` 先检查 `Content-Length`，再流式累计，超过 `WEBHOOK_MAX_PAYLOAD_BYTES`（默认 64 KiB）立即返回 `413 webhook_payload_too_large`。限长发生在 HMAC 计算之前。
 4. 通过以上门槛后才进入验签与幂等写入。
 

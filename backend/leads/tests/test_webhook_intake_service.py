@@ -206,13 +206,13 @@ def test_invalid_signature_does_not_poison_replay_cache() -> None:
     service.authenticate(endpoint, raw_body=BODY, headers=headers)
 
 
-def test_rate_limit_rejects_excess_deliveries() -> None:
+async def test_rate_limit_rejects_excess_deliveries() -> None:
     service = _service(rate_limit=1)
     endpoint = _bearer_endpoint()
 
-    service.enforce_rate_limit(endpoint)
+    await service.enforce_rate_limit(endpoint)
     with pytest.raises(RateLimitedError):
-        service.enforce_rate_limit(endpoint)
+        await service.enforce_rate_limit(endpoint)
 
 
 @pytest.mark.parametrize(

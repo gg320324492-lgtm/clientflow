@@ -43,7 +43,7 @@ from backend.leads.intake.models import (
     WebhookIdempotencyMode,
 )
 from backend.leads.intake.payload import InboundEvent
-from backend.leads.intake.rate_limit import FixedWindowRateLimiter
+from backend.leads.intake.rate_limit import AsyncRateLimiter
 from backend.leads.intake.replay import ReplayGuard
 from backend.leads.intake.secrets import SigningSecretResolver
 from backend.shared.security.secret_box import SecretBox, SecretBoxError
@@ -69,7 +69,7 @@ class WebhookIntakeService:
         *,
         signing_secrets: SigningSecretResolver,
         replay_guard: ReplayGuard,
-        rate_limiter: FixedWindowRateLimiter | None,
+        rate_limiter: AsyncRateLimiter | None,
         timestamp_tolerance: timedelta,
         clock: Callable[[], datetime] | None = None,
         secret_box: SecretBox | None = None,
@@ -83,9 +83,11 @@ class WebhookIntakeService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._secret_box = secret_box
 
-    def enforce_rate_limit(self, endpoint: WebhookEndpoint) -> None:
+    async def enforce_rate_limit(self, endpoint: WebhookEndpoint) -> None:
         """Reject the delivery when this endpoint's window is exhausted."""
-        if self._rate_limiter is not None and not self._rate_limiter.allow(endpoint.endpoint_key):
+        if self._rate_limiter is not None and not await self._rate_limiter.aallow(
+            endpoint.endpoint_key
+        ):
             raise RateLimitedError()
 
     def authenticate(

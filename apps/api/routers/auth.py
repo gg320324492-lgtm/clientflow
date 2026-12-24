@@ -34,7 +34,7 @@ from backend.identity.auth.contracts import (
 )
 from backend.identity.auth.provider import ProviderError
 from backend.identity.auth.service import AuthenticationService
-from backend.shared.security.rate_limit import FixedWindowRateLimiter
+from backend.shared.security.rate_limit import AsyncRateLimiter
 from backend.shared.security.tokens import (
     InvalidStateError,
     constant_time_compare,
@@ -98,17 +98,16 @@ def _client_ip(request: Request) -> str:
     return client.host if client is not None else "unknown"
 
 
-def _enforce_auth_rate_limit(request: Request, *, route: str) -> None:
-    """Apply the process-local fixed-window budget for a sign-in route (CF-180).
+async def _enforce_auth_rate_limit(request: Request, *, route: str) -> None:
+    """Apply the fixed-window budget for a sign-in route (CF-180, CF-205).
 
-    The limiter is process-local, so with more than one API replica each
-    replica enforces its own budget. That is acceptable for the single-instance
-    pilot; cross-instance limits require shared state.
+    The store is selected by ``RATE_LIMIT_STORE``: process-local in memory
+    mode, or the shared PostgreSQL counter table across replicas.
     """
-    limiter: FixedWindowRateLimiter | None = request.app.state.auth_rate_limiter
+    limiter: AsyncRateLimiter | None = request.app.state.auth_rate_limiter
     if limiter is None:
         return
-    if limiter.allow(f"{_client_ip(request)}:{route}"):
+    if await limiter.aallow(f"{_client_ip(request)}:{route}"):
         return
     log_auth_event(
         event=f"{route}_rate_limited",
@@ -128,7 +127,7 @@ async def login(request: Request) -> RedirectResponse:
     """Redirect to WorkOS AuthKit with signed state and a PKCE challenge."""
     settings = _settings(request)
     provider = _provider(request)
-    _enforce_auth_rate_limit(request, route="login")
+    await _enforce_auth_rate_limit(request, route="login")
 
     now = int(datetime.now(UTC).timestamp())
     state = sign_state(
@@ -163,7 +162,7 @@ async def callback(
     """Verify state, exchange the code and issue a server-side session."""
     settings = _settings(request)
     provider = _provider(request)
-    _enforce_auth_rate_limit(request, route="callback")
+    await _enforce_auth_rate_limit(request, route="callback")
     request_id = _request_id(request)
 
     def _reject(reason: str) -> None:

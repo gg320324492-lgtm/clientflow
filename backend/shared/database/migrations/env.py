@@ -26,6 +26,7 @@ import backend.leads.qualification.models  # noqa: F401  (registers lead_extract
 import backend.leads.qualification.routing_models  # noqa: F401  (registers lead_routing_decision)
 import backend.leads.review.models  # noqa: F401  (registers lead_review_resolution)
 import backend.maintenance.models  # noqa: F401  (registers retention_purge_audit)
+import backend.shared.security.rate_limit_models  # noqa: F401  (registers rate_limit_window)
 import backend.workflows.definitions.models  # noqa: F401  (registers workflow_definition)
 import backend.workflows.operations.models  # noqa: F401  (registers external_operation)
 import backend.workflows.runtime.jobs  # noqa: F401  (registers durable_job)

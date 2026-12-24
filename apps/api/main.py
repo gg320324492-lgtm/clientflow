@@ -62,7 +62,7 @@ from backend.shared.database.engine import (
 )
 from backend.shared.database.health import DatabaseProbe, ReadinessProbe
 from backend.shared.logging import configure_logging
-from backend.shared.security.rate_limit import FixedWindowRateLimiter
+from backend.shared.security.rate_limit import AsyncRateLimiter, build_rate_limiter
 from backend.workflows.definitions.errors import WorkflowDefinitionError
 from backend.workflows.operations.errors import OperationLedgerError
 from backend.workflows.runtime.errors import WorkflowRuntimeError
@@ -91,9 +91,13 @@ def create_app(
     configure_logging()
 
     engine: AsyncEngine | None = None
-    if readiness_probe is None:
+    needs_shared_rate_limit_store = (
+        resolved_settings.rate_limit_store == "postgres" and session_factory is None
+    )
+    if readiness_probe is None or needs_shared_rate_limit_store:
         engine = create_database_engine(resolved_settings.database_url)
-        readiness_probe = DatabaseProbe(engine)
+        if readiness_probe is None:
+            readiness_probe = DatabaseProbe(engine)
         if session_factory is None:
             session_factory = create_session_factory(engine)
 
@@ -137,23 +141,31 @@ def create_app(
     # to the request session and fails closed if this factory is absent.
     app.state.action_proposal_audit_factory = SqlActionProposalAuditSink
     app.state.identity_provider = provider
-    # CF-180: process-local sign-in budget, keyed per client IP and route.
-    app.state.auth_rate_limiter = (
-        FixedWindowRateLimiter(
-            limit=resolved_settings.auth_rate_limit_requests,
-            window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+
+    def _build_limiter(
+        *, enabled: bool, limit: int, window_seconds: int
+    ) -> AsyncRateLimiter | None:
+        if not enabled:
+            return None
+        return build_rate_limiter(
+            store=resolved_settings.rate_limit_store,
+            limit=limit,
+            window_seconds=window_seconds,
+            session_factory=session_factory,
+            fail_open=resolved_settings.rate_limit_fail_open,
         )
-        if resolved_settings.auth_rate_limit_enabled
-        else None
+
+    # CF-180/CF-205: sign-in budget, keyed per client IP and route.
+    app.state.auth_rate_limiter = _build_limiter(
+        enabled=resolved_settings.auth_rate_limit_enabled,
+        limit=resolved_settings.auth_rate_limit_requests,
+        window_seconds=resolved_settings.auth_rate_limit_window_seconds,
     )
-    # CF-183: process-local provider-webhook budget, keyed per provider and IP.
-    app.state.communication_webhook_rate_limiter = (
-        FixedWindowRateLimiter(
-            limit=resolved_settings.communication_webhook_rate_limit_requests,
-            window_seconds=resolved_settings.communication_webhook_rate_limit_window_seconds,
-        )
-        if resolved_settings.communication_webhook_rate_limit_enabled
-        else None
+    # CF-183/CF-205: provider-webhook budget, keyed per provider and IP.
+    app.state.communication_webhook_rate_limiter = _build_limiter(
+        enabled=resolved_settings.communication_webhook_rate_limit_enabled,
+        limit=resolved_settings.communication_webhook_rate_limit_requests,
+        window_seconds=resolved_settings.communication_webhook_rate_limit_window_seconds,
     )
     secret_box = webhook_endpoints.build_secret_box(resolved_settings)
     app.state.webhook_secret_box = secret_box
@@ -162,13 +174,10 @@ def create_app(
         replay_guard=ReplayGuard(
             ttl_seconds=resolved_settings.webhook_replay_cache_ttl_seconds,
         ),
-        rate_limiter=(
-            FixedWindowRateLimiter(
-                limit=resolved_settings.webhook_rate_limit_requests,
-                window_seconds=resolved_settings.webhook_rate_limit_window_seconds,
-            )
-            if resolved_settings.webhook_rate_limit_enabled
-            else None
+        rate_limiter=_build_limiter(
+            enabled=resolved_settings.webhook_rate_limit_enabled,
+            limit=resolved_settings.webhook_rate_limit_requests,
+            window_seconds=resolved_settings.webhook_rate_limit_window_seconds,
         ),
         timestamp_tolerance=timedelta(
             seconds=resolved_settings.webhook_timestamp_tolerance_seconds,

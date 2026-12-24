@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { ThemeProvider } from "@/components/theme-provider";
+import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import { I18nProvider } from "@/components/i18n-provider";
 import { LocaleDocumentSync } from "@/components/locale-document-sync";
 import { LOCALE_BOOT_CLASS, LOCALE_STORAGE_KEY } from "@/lib/i18n/locales";
@@ -27,16 +29,19 @@ const localeBootScript = `(function(){try{var l=window.localStorage.getItem(${JS
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
+    // 首屏内联脚本会在水合前写入 data-theme/dark class 与 locale class，故忽略 html 属性差异。
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: localeBootScript }} />
       </head>
       <body>
-        <I18nProvider>
-          <LocaleDocumentSync />
-          {children}
-        </I18nProvider>
-      </body>
+        <ThemeProvider>
+          <I18nProvider>
+            <LocaleDocumentSync />
+            {children}
+          </I18nProvider>
+        </ThemeProvider>      </body>
     </html>
   );
 }

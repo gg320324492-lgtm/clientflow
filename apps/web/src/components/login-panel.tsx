@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useI18n } from "@/components/i18n-provider";
 import { safeNextPath, rememberLoginTarget } from "@/lib/login-redirect";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
  * 开发模式登录。
@@ -34,6 +35,7 @@ export function LoginPanel() {
       <div className="login-brand">
         <span className="app-brand-name">ClientFlow</span>
         <span className="env-badge">{t("common.envBadge")}</span>
+        <ThemeToggle />
       </div>
 
       <h1 id="login-title">{t("auth.login.title")}</h1>

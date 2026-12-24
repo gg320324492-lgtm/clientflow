@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync(path.resolve(import.meta.dirname, "../../../app/globals.css"), "utf8");
+
+function extractBlock(selectorPattern: RegExp): Record<string, string> {
+  const match = selectorPattern.exec(css);
+  if (!match) {
+    throw new Error(`未找到 CSS 块：${selectorPattern}`);
+  }
+  const tokens: Record<string, string> = {};
+  for (const [, name, value] of match[1]!.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+    tokens[name!] = value!.trim();
+  }
+  return tokens;
+}
+
+const light = extractBlock(/:root\s*\{([\s\S]*?)\n\}/);
+const dark = extractBlock(/:root\[data-theme="dark"\],\s*:root\.dark\s*\{([\s\S]*?)\n\}/);
+
+function luminance(hex: string): number {
+  const value = hex.replace("#", "");
+  const channels = [0, 2, 4].map((start) => Number.parseInt(value.slice(start, start + 2), 16) / 255);
+  const [r = 0, g = 0, b = 0] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(foreground: string, background: string): number {
+  const sorted = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+  const a = sorted[0] ?? 1;
+  const b = sorted[1] ?? 0;
+  return (a + 0.05) / (b + 0.05);
+}
+
+const PAIRS: [string, string][] = [
+  ["--text", "--bg"],
+  ["--text", "--surface"],
+  ["--text", "--surface-muted"],
+  ["--text-muted", "--bg"],
+  ["--text-muted", "--surface"],
+  ["--accent", "--surface"],
+  ["--on-accent", "--accent"],
+  ["--on-accent", "--accent-strong"],
+  ["--accent-strong", "--accent-surface"],
+  ["--success", "--success-surface"],
+  ["--warning-text", "--warning-surface"],
+  ["--danger", "--danger-surface"],
+  ["--danger-text", "--danger-surface"],
+  ["--on-danger", "--danger-solid"],
+  ["--neutral-text", "--neutral-surface"],
+];
+
+describe.each([
+  ["亮色", light],
+  ["暗色", dark],
+])("%s主题令牌", (_name, tokens) => {
+  it("包含全部核心语义令牌", () => {
+    for (const key of [
+      "--bg",
+      "--surface",
+      "--surface-muted",
+      "--border",
+      "--text",
+      "--text-muted",
+      "--accent",
+      "--success",
+      "--warning-surface",
+      "--danger",
+      "--shadow",
+    ]) {
+      expect(tokens[key], key).toBeTruthy();
+    }
+  });
+
+  it.each(PAIRS)("%s 在 %s 上对比度达到 WCAG AA（>= 4.5）", (foreground, background) => {
+    const fg = tokens[foreground];
+    const bg = tokens[background];
+    expect(fg).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(bg).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrast(fg!, bg!)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("globals.css 容器选择器", () => {
+  it("不再使用亮色硬编码白底或浅色背景", () => {
+    const withoutTokens = css.replace(/--[\w-]+:\s*[^;]+;/g, "");
+    expect(withoutTokens).not.toMatch(/#(?:fff|ffffff)\b/i);
+  });
+});

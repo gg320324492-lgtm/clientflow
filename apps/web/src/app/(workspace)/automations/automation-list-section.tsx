@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   ApiClient,
   RunActivitySummary,
@@ -62,6 +64,7 @@ export interface AutomationListSectionProps {
  * 的紧急出站暂停在另一个区块、另一组端点、另一份权限里。
  */
 export function AutomationListSection({ client, canManage }: AutomationListSectionProps) {
+  const { t } = useI18n();
   const [state, setState] = useState<ListState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -141,26 +144,24 @@ export function AutomationListSection({ client, canManage }: AutomationListSecti
     <section className="integration-section automation-list-section" aria-labelledby="automation-list-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="automation-list-heading">预置自动化</h2>
+          <h2 id="automation-list-heading">{t("automations.app-workspace-automations-automation-list-section.1")}</h2>
           <p>{AUTOMATION_PAUSE_EXPLAINER}</p>
         </div>
         <button type="button" className="button-ghost" onClick={reload}>
-          刷新
-        </button>
+          {t("automations.app-workspace-automations-automation-list-section.2")}</button>
       </header>
 
       {canManage ? null : (
         <p className="integration-readonly-banner">
-          当前角色为只读：可以查看自动化状态与最近一次运行，不能暂停或恢复自动化。
-        </p>
+          {t("automations.app-workspace-automations-automation-list-section.3")}</p>
       )}
 
-      {state.status === "loading" ? <LoadingState label="正在加载自动化…" /> : null}
+      {state.status === "loading" ? <LoadingState label={t("automations.app-workspace-automations-automation-list-section.4")} /> : null}
       {state.status === "error" ? (
-        <IntegrationLoadError error={state.error} subject="自动化状态" onRetry={reload} />
+        <IntegrationLoadError error={state.error} subject={t("automations.app-workspace-automations-automation-list-section.5")} onRetry={reload} />
       ) : null}
       {state.status === "loaded" && state.rows.length === 0 ? (
-        <EmptyState title="还没有自动化" description="当前工作区内没有任何自动化定义。" />
+        <EmptyState title={t("automations.app-workspace-automations-automation-list-section.6")} description={t("automations.app-workspace-automations-automation-list-section.7")} />
       ) : null}
 
       {state.status === "loaded" && state.rows.length > 0 ? (

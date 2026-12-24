@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   createApiClient,
   type ApiClient,
@@ -72,6 +74,7 @@ export interface ReviewQueueProps {
  * - 覆盖成功后立即从当前列表移除并给出反馈；真正的权限与状态校验在后端。
  */
 export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { permissions } = useSession();
@@ -216,13 +219,12 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
     const presentation = presentApiError(error);
     const action =
       presentation.action === "sign-in" ? (
-        <Link href="/login">重新登录</Link>
+        <Link href="/login">{t("reviews.app-workspace-reviews-review-queue.1")}</Link>
       ) : presentation.action === "retry" ? (
         <button type="button" onClick={() => setReloadToken((token) => token + 1)}>
-          重试
-        </button>
+          {t("reviews.app-workspace-reviews-review-queue.2")}</button>
       ) : (
-        <span>请联系工作区管理员调整权限后重试。</span>
+        <span>{t("reviews.app-workspace-reviews-review-queue.3")}</span>
       );
 
     return (
@@ -251,45 +253,42 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
 
       {!canResolve ? (
         <p className="review-readonly-banner" role="note">
-          当前角色只有查看权限（review:read），可以浏览队列但不能记录复核结论。
-        </p>
+          {t("reviews.app-workspace-reviews-review-queue.4")}</p>
       ) : null}
 
       {notice ? (
         <div className="review-success" role="status">
           <strong>
-            已记录复核结论：{reviewResolutionLabel(notice.record.outcome)}
+            {t("reviews.app-workspace-reviews-review-queue.5")}{reviewResolutionLabel(notice.record.outcome)}
           </strong>
           <p>
-            线索{" "}
+            {t("reviews.app-workspace-reviews-review-queue.6")}{" "}
             <Link href={leadDetailHref(notice.record.lead_id)}>
               {notice.record.lead_id}
             </Link>{" "}
-            已从队列移除；原始判定「{reviewOutcomeLabel(notice.item.outcome)}」保留在复核记录中。
-          </p>
+            {t("reviews.app-workspace-reviews-review-queue.7")}{reviewOutcomeLabel(notice.item.outcome)}{t("reviews.app-workspace-reviews-review-queue.8")}</p>
           <p className="filter-hint">
-            覆盖时间：{formatReviewEnteredAt(notice.record.created_at)}
+            {t("reviews.app-workspace-reviews-review-queue.9")}{formatReviewEnteredAt(notice.record.created_at)}
           </p>
         </div>
       ) : null}
 
-      {status === "loading" ? <LoadingState label="正在加载复核队列…" /> : null}
+      {status === "loading" ? <LoadingState label={t("reviews.app-workspace-reviews-review-queue.10")} /> : null}
 
       {status === "error" ? renderError(current?.error) : null}
 
       {status === "loaded" && items.length === 0 ? (
         <EmptyState
-          title={filtersActive ? "没有符合条件的待复核线索" : "复核队列为空"}
+          title={filtersActive ? t("reviews.app-workspace-reviews-review-queue.11") : t("reviews.app-workspace-reviews-review-queue.12")}
           description={
             filtersActive
-              ? "尝试放宽来源或时间范围，或清除筛选查看全部待复核线索。"
-              : "当前没有需要人工判断的线索。新的待复核线索会自动出现在这里。"
+              ? t("reviews.app-workspace-reviews-review-queue.13")
+              : t("reviews.app-workspace-reviews-review-queue.14")
           }
           action={
             filtersActive ? (
               <button type="button" onClick={clearFilters}>
-                清除筛选
-              </button>
+                {t("reviews.app-workspace-reviews-review-queue.15")}</button>
             ) : undefined
           }
         />
@@ -298,8 +297,7 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
       {status === "loaded" && items.length > 0 ? (
         <>
           <p className="leads-meta" role="status">
-            共 {total} 条待复核 · 第 {shownFrom}–{shownTo} 条 · 按进入队列时间升序
-          </p>
+            {t("reviews.app-workspace-reviews-review-queue.16")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.17")}{" "}{shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.18")}</p>
 
           <div className="review-list">
             {items.map((item) => (
@@ -322,19 +320,16 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
               onClick={() => goToOffset(filters.offset - REVIEW_QUEUE_PAGE_SIZE)}
               disabled={!hasPrevious}
             >
-              上一页
-            </button>
+              {t("reviews.app-workspace-reviews-review-queue.19")}</button>
             <span className="leads-meta">
-              {shownFrom}–{shownTo} / 共 {total} 条
-            </span>
+              {shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.20")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.21")}</span>
             <button
               type="button"
               className="button-ghost"
               onClick={() => goToOffset(filters.offset + REVIEW_QUEUE_PAGE_SIZE)}
               disabled={!hasNext}
             >
-              下一页
-            </button>
+              {t("reviews.app-workspace-reviews-review-queue.22")}</button>
           </div>
         </>
       ) : null}

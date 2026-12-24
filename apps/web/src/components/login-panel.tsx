@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { useI18n } from "@/components/i18n-provider";
 import { safeNextPath, rememberLoginTarget } from "@/lib/login-redirect";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -16,6 +17,7 @@ export function LoginPanel() {
   const searchParams = useSearchParams();
   const target = safeNextPath(searchParams.get("next"));
   const [pending, setPending] = useState(false);
+  const { t } = useI18n();
 
   function startLogin() {
     if (target) {
@@ -32,34 +34,30 @@ export function LoginPanel() {
     <section className="login-card" aria-labelledby="login-title">
       <div className="login-brand">
         <span className="app-brand-name">ClientFlow</span>
-        <span className="env-badge">开发环境</span>
+        <span className="env-badge">{t("common.envBadge")}</span>
         <ThemeToggle />
       </div>
 
-      <h1 id="login-title">登录运营工作台</h1>
-      <p className="login-lead">使用开发模式身份进入工作区，查看线索、复核队列与运行活动。</p>
+      <h1 id="login-title">{t("auth.login.title")}</h1>
+      <p className="login-lead">{t("auth.login.lead")}</p>
 
       <div className="dev-banner" role="note">
-        <strong>开发模式登录（mock）</strong>
-        <p>
-          当前认证由后端 mock provider 提供，仅用于本地开发与测试。后端在
-          staging / production 环境会拒绝以 mock 提供方启动；本页面不处理任何真实凭据。
-        </p>
+        <strong>{t("auth.login.devBannerTitle")}</strong>
+        <p>{t("auth.login.devBannerBody")}</p>
       </div>
 
       {target ? (
         <p className="login-target">
-          登录后将回到：<code>{target}</code>
+          {t("auth.login.targetPrefix")}
+          <code>{target}</code>
         </p>
       ) : null}
 
       <button type="button" className="button-primary" onClick={startLogin} disabled={pending}>
-        {pending ? "正在跳转…" : "使用开发模式登录"}
+        {pending ? t("auth.login.redirecting") : t("auth.login.submit")}
       </button>
 
-      <p className="login-footnote">
-        OD-17 确定真实身份提供方后，只需更换后端认证配置；本页面与会话处理保持不变。
-      </p>
+      <p className="login-footnote">{t("auth.login.footnote")}</p>
     </section>
   );
 }

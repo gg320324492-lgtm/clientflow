@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type { ApiClient, FieldMappingEntry, FieldMappingProfile } from "@clientflow/api-client";
 import { useEffect, useId, useState } from "react";
 
@@ -29,34 +31,37 @@ interface MappingTableProps {
 }
 
 function MappingTable({ title, entries, emptyText }: MappingTableProps) {
+  const { t } = useI18n();
   return (
     <div className="integration-mapping-group">
       <h3>{title}</h3>
       {entries.length === 0 ? (
         <p className="detail-empty">{emptyText}</p>
       ) : (
-        <table className="integration-mapping-table">
-          <thead>
-            <tr>
-              <th scope="col">源字段</th>
-              <th scope="col">CRM 目标字段</th>
-              <th scope="col">类别</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr key={`${entry.source_field}->${entry.target_field}`}>
-                <td>
-                  <code>{entry.source_field}</code>
-                </td>
-                <td>
-                  <code>{entry.target_field}</code>
-                </td>
-                <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+        <div className="table-scroll">
+          <table className="integration-mapping-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.1")}</th>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.2")}</th>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.3")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={`${entry.source_field}->${entry.target_field}`}>
+                  <td>
+                    <code>{entry.source_field}</code>
+                  </td>
+                  <td>
+                    <code>{entry.target_field}</code>
+                  </td>
+                  <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -68,6 +73,7 @@ function MappingTable({ title, entries, emptyText }: MappingTableProps) {
  * 没有编辑入口：映射变更需要后端发布新版本。前端只按版本号读取配置。
  */
 export function FieldMappingsSection({ client }: FieldMappingsSectionProps) {
+  const { t } = useI18n();
   const selectId = useId();
   const [state, setState] = useState<MappingState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
@@ -117,26 +123,25 @@ export function FieldMappingsSection({ client }: FieldMappingsSectionProps) {
     <section className="integration-section" aria-labelledby="field-mappings-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="field-mappings-heading">CRM 字段映射</h2>
-          <p>只读展示当前生效的字段映射与版本。映射变更需要后端发布新版本，本页不提供编辑。</p>
+          <h2 id="field-mappings-heading">{t("settings.app-workspace-settings-field-mappings-section.4")}</h2>
+          <p>{t("settings.app-workspace-settings-field-mappings-section.5")}</p>
         </div>
       </header>
 
-      {state.status === "loading" ? <LoadingState label="正在加载字段映射…" /> : null}
+      {state.status === "loading" ? <LoadingState label={t("settings.app-workspace-settings-field-mappings-section.6")} /> : null}
       {state.status === "error" ? <IntegrationLoadError error={state.error} onRetry={reload} /> : null}
 
       {state.status === "loaded" && profile ? (
         <>
           <div className="integration-mapping-meta">
-            <span className="badge badge-version">版本 {profile.version}</span>
-            {profile.is_default ? <span className="badge badge-health-verified">默认版本</span> : null}
+            <span className="badge badge-version">{t("settings.app-workspace-settings-field-mappings-section.7")}{" "}{profile.version}</span>
+            {profile.is_default ? <span className="badge badge-health-verified">{t("settings.app-workspace-settings-field-mappings-section.8")}</span> : null}
             <span className="integration-mapping-name">{profile.name}</span>
           </div>
 
           {profile.available_versions.length > 1 ? (
             <label className="filter-field integration-version-select" htmlFor={selectId}>
-              查看版本
-              <select
+              {t("settings.app-workspace-settings-field-mappings-section.9")}<select
                 id={selectId}
                 value={profile.version}
                 onChange={(event) => void selectVersion(event.target.value)}
@@ -160,14 +165,14 @@ export function FieldMappingsSection({ client }: FieldMappingsSectionProps) {
           ) : null}
 
           <MappingTable
-            title="标准字段"
+            title={t("settings.app-workspace-settings-field-mappings-section.10")}
             entries={profile.fields}
-            emptyText="当前版本没有标准字段映射。"
+            emptyText={t("settings.app-workspace-settings-field-mappings-section.11")}
           />
           <MappingTable
-            title="自定义字段"
+            title={t("settings.app-workspace-settings-field-mappings-section.12")}
             entries={profile.custom_fields}
-            emptyText="当前版本没有自定义字段映射。"
+            emptyText={t("settings.app-workspace-settings-field-mappings-section.13")}
           />
         </>
       ) : null}

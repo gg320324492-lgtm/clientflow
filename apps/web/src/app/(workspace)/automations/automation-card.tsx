@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -34,6 +36,7 @@ export interface AutomationCardProps {
  * 运行在暂停后仍显示为推进。
  */
 export function AutomationCard({ row, canManage, onPause, onResume }: AutomationCardProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -78,11 +81,11 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
 
       <dl className="detail-list">
         <div className="detail-row">
-          <dt>活动版本</dt>
+          <dt>{t("automations.app-workspace-automations-automation-card.1")}</dt>
           <dd>{activeVersionLabel(detail, definition.active_version_id)}</dd>
         </div>
         <div className="detail-row">
-          <dt>最近一次运行</dt>
+          <dt>{t("automations.app-workspace-automations-automation-card.2")}</dt>
           <dd>
             {runView ? (
               <span className="automation-last-run">
@@ -95,22 +98,21 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
                 <span className="automation-last-run-progress">{runView.progressText}</span>
                 <span className="automation-last-run-version">{runView.pinnedText}</span>
                 <span className="automation-last-run-time">
-                  开始于 {runView.startedText}
-                  {runView.inFlight ? "" : ` · 结束于 ${runView.finishedText}`}
+                  {t("automations.app-workspace-automations-automation-card.3")}{" "}{runView.startedText}
+                  {runView.inFlight ? "" : t("automations.app-workspace-automations-automation-card.4", { v0: runView.finishedText })}
                 </span>
                 <Link href={runView.href} className="automation-last-run-link">
-                  查看运行详情
-                </Link>
+                  {t("automations.app-workspace-automations-automation-card.5")}</Link>
               </span>
             ) : (
-              "暂无运行记录"
+              t("automations.app-workspace-automations-automation-card.6")
             )}
           </dd>
         </div>
       </dl>
 
       <p className="automation-editor-link">
-        <Link href={`/automations/${definition.id}/editor`}>打开工作流编辑器</Link>
+        <Link href={`/automations/${definition.id}/editor`}>{t("automations.app-workspace-automations-automation-card.7")}</Link>
       </p>
 
       {paused ? (
@@ -119,8 +121,8 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
         </p>
       ) : null}
 
-      <IntegrationErrorNotice error={row.detailError} context="load" subject="自动化状态" />
-      <IntegrationErrorNotice error={row.lastRunError} context="load" subject="自动化状态" />
+      <IntegrationErrorNotice error={row.detailError} context="load" subject={t("automations.app-workspace-automations-automation-card.8")} />
+      <IntegrationErrorNotice error={row.lastRunError} context="load" subject={t("automations.app-workspace-automations-automation-card.9")} />
 
       {canManage && action ? (
         <div className="integration-card-actions">
@@ -130,7 +132,7 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
             onClick={handleAction}
             disabled={pending}
           >
-            {pending ? "正在提交…" : action === "pause" ? "暂停自动化" : "恢复自动化"}
+            {pending ? t("automations.app-workspace-automations-automation-card.10") : action === "pause" ? t("automations.app-workspace-automations-automation-card.11") : t("automations.app-workspace-automations-automation-card.12")}
           </button>
         </div>
       ) : null}

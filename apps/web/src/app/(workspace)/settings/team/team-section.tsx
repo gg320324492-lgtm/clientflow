@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   type ApiClient,
@@ -25,16 +28,30 @@ export interface TeamSectionProps {
 type LoadStatus = "loading" | "loaded" | "error";
 
 const ROLE_LABELS: Record<TeamMemberRole, string> = {
-  owner: "所有者",
-  admin: "管理员",
-  operator: "操作员",
-  viewer: "只读",
+  get owner() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.1");
+  },
+  get admin() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.2");
+  },
+  get operator() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.3");
+  },
+  get viewer() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.4");
+  },
 };
 
 const STATUS_LABELS: Record<TeamMemberStatus, string> = {
-  invited: "邀请中",
-  active: "活跃",
-  suspended: "已暂停",
+  get invited() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.5");
+  },
+  get active() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.6");
+  },
+  get suspended() {
+    return tr("settingsAdmin.app-workspace-settings-team-team-section.7");
+  },
 };
 
 const ASSIGNABLE_ROLES: Exclude<TeamMemberRole, "owner">[] = [
@@ -50,21 +67,21 @@ function knownTeamError(error: unknown): string | null {
   }
   switch (error.code) {
     case "last_owner":
-      return "不能暂停最后一个活跃所有者；请先设置另一位所有者。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.8");
     case "cannot_modify_self":
-      return "不能修改自己的成员关系。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.9");
     case "owner_role_immutable":
-      return "所有者角色只能通过所有权转移更改。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.10");
     case "owner_role_requires_transfer":
-      return "设置所有者需要走所有权转移流程，不能在这里直接修改。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.11");
     case "membership_not_found":
-      return "该成员已不在当前工作区，请刷新列表。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.12");
     case "member_exists":
-      return "该邮箱已是工作区成员。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.13");
     case "invitation_exists":
-      return "该邮箱已存在待接受的邀请。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.14");
     case "user_disabled":
-      return "该用户已被禁用，无法邀请。";
+      return tr("settingsAdmin.app-workspace-settings-team-team-section.15");
     default:
       return null;
   }
@@ -98,6 +115,7 @@ interface InviteMemberFormProps {
 
 /** 邀请成员（CF-159）。本版本只创建邀请记录，不发邮件、不生成链接。 */
 function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<Exclude<TeamMemberRole, "owner">>("operator");
@@ -129,15 +147,13 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
       }}
     >
       <div className="team-invite-header">
-        <h3 id="team-invite-heading">邀请成员</h3>
+        <h3 id="team-invite-heading">{t("settingsAdmin.app-workspace-settings-team-team-section.16")}</h3>
         <p>
-          本版本不会发送邮件。创建邀请后，请把登录方式告知对方；对方首次登录时会按邮箱绑定账号。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-team-team-section.17")}</p>
       </div>
       <div className="team-invite-fields">
         <label>
-          邮箱
-          <input
+          {t("settingsAdmin.app-workspace-settings-team-team-section.18")}<input
             type="email"
             required
             autoComplete="off"
@@ -147,8 +163,7 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
           />
         </label>
         <label>
-          显示名称（可选）
-          <input
+          {t("settingsAdmin.app-workspace-settings-team-team-section.19")}<input
             type="text"
             autoComplete="off"
             value={displayName}
@@ -157,8 +172,7 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
           />
         </label>
         <label>
-          角色
-          <select
+          {t("settingsAdmin.app-workspace-settings-team-team-section.20")}<select
             value={role}
             disabled={pending}
             onChange={(event) =>
@@ -173,7 +187,7 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
           </select>
         </label>
         <button type="submit" disabled={pending}>
-          {pending ? "正在邀请…" : "发送邀请"}
+          {pending ? t("settingsAdmin.app-workspace-settings-team-team-section.21") : t("settingsAdmin.app-workspace-settings-team-team-section.22")}
         </button>
       </div>
       {knownError ? (
@@ -193,12 +207,12 @@ function statusAction(member: TeamMember): {
   notice: string;
 } {
   if (member.status === "active") {
-    return { label: "暂停", status: "suspended", notice: "已暂停" };
+    return { label: tr("settingsAdmin.app-workspace-settings-team-team-section.23"), status: "suspended", notice: tr("settingsAdmin.app-workspace-settings-team-team-section.24") };
   }
   if (member.status === "invited") {
-    return { label: "接受邀请", status: "active", notice: "已接受邀请" };
+    return { label: tr("settingsAdmin.app-workspace-settings-team-team-section.25"), status: "active", notice: tr("settingsAdmin.app-workspace-settings-team-team-section.26") };
   }
-  return { label: "恢复", status: "active", notice: "已恢复" };
+  return { label: tr("settingsAdmin.app-workspace-settings-team-team-section.27"), status: "active", notice: tr("settingsAdmin.app-workspace-settings-team-team-section.28") };
 }
 
 interface TeamMemberRowProps {
@@ -219,6 +233,7 @@ function TeamMemberRow({
   pending,
   onUpdate,
 }: TeamMemberRowProps) {
+  const { t } = useI18n();
   const [roleDraft, setRoleDraft] = useState<Exclude<TeamMemberRole, "owner">>(
     member.role === "owner" ? "admin" : member.role,
   );
@@ -234,14 +249,14 @@ function TeamMemberRow({
         <strong>{member.email}</strong>
         <span className="team-member-name">
           {member.display_name ? ` · ${member.display_name}` : ""}
-          {isSelf ? "（你）" : ""}
+          {isSelf ? t("settingsAdmin.app-workspace-settings-team-team-section.29") : ""}
         </span>
       </td>
       <td>
         {editable && !isOwner ? (
           <span className="team-role-editor">
             <select
-              aria-label={`角色：${member.email}`}
+              aria-label={t("settingsAdmin.app-workspace-settings-team-team-section.30", { v0: member.email })}
               value={roleDraft}
               disabled={pending}
               onChange={(event) =>
@@ -259,8 +274,7 @@ function TeamMemberRow({
               disabled={pending || roleDraft === member.role}
               onClick={() => void onUpdate(member.membership_id, { role: roleDraft })}
             >
-              保存角色
-            </button>
+              {t("settingsAdmin.app-workspace-settings-team-team-section.31")}</button>
           </span>
         ) : (
           <span>{ROLE_LABELS[member.role]}</span>
@@ -275,7 +289,7 @@ function TeamMemberRow({
             disabled={pending || suspendBlocked}
             title={
               suspendBlocked
-                ? "不能暂停最后一个活跃所有者"
+                ? t("settingsAdmin.app-workspace-settings-team-team-section.32")
                 : undefined
             }
             onClick={() =>
@@ -286,7 +300,7 @@ function TeamMemberRow({
           </button>
         ) : (
           <span className="team-readonly-hint">
-            {isSelf ? "自己的成员关系只能由其他管理员修改" : "只读"}
+            {isSelf ? t("settingsAdmin.app-workspace-settings-team-team-section.33") : t("settingsAdmin.app-workspace-settings-team-team-section.34")}
           </span>
         )}
       </td>
@@ -301,6 +315,7 @@ function TeamMemberRow({
  * 拒绝由服务端 403/409 决定。所有者角色与自己的成员关系在后端也不可修改。
  */
 export function TeamSection({ client }: TeamSectionProps) {
+  const { t } = useI18n();
   const { permissions, tenant } = useSession();
   const canManage = permissions.includes("team:manage");
   const currentMembershipId = tenant?.membership_id ?? null;
@@ -365,10 +380,10 @@ export function TeamSection({ client }: TeamSectionProps) {
       );
       const description =
         request.role !== undefined
-          ? `已把 ${updated.email} 的角色改为${ROLE_LABELS[updated.role]}。`
+          ? t("settingsAdmin.app-workspace-settings-team-team-section.35", { v0: updated.email, v1: ROLE_LABELS[updated.role] })
           : request.status === "suspended"
-            ? `已暂停 ${updated.email}。`
-            : `已恢复 ${updated.email} 的访问。`;
+            ? t("settingsAdmin.app-workspace-settings-team-team-section.36", { v0: updated.email })
+            : t("settingsAdmin.app-workspace-settings-team-team-section.37", { v0: updated.email });
       setNotice(description);
     } catch (error) {
       setActionError(error);
@@ -386,7 +401,7 @@ export function TeamSection({ client }: TeamSectionProps) {
       const invited = await client.inviteTeamMember(request);
       setItems((current) => insertMember(current, invited));
       setNotice(
-        `邀请已创建：${invited.email}（邀请中）。请把登录方式告知对方；本版本不发邮件。`,
+        t("settingsAdmin.app-workspace-settings-team-team-section.38", { v0: invited.email }),
       );
       return true;
     } catch (error) {
@@ -405,10 +420,9 @@ export function TeamSection({ client }: TeamSectionProps) {
     <section className="integration-section" aria-labelledby="team-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="team-heading">团队成员</h2>
+          <h2 id="team-heading">{t("settingsAdmin.app-workspace-settings-team-team-section.39")}</h2>
           <p>
-            查看当前工作区的全部成员。管理员可以调整角色或暂停成员；所有者角色只能通过所有权转移更改，任何人都不能修改自己的成员关系。
-          </p>
+            {t("settingsAdmin.app-workspace-settings-team-team-section.40")}</p>
         </div>
       </header>
 
@@ -420,8 +434,7 @@ export function TeamSection({ client }: TeamSectionProps) {
         />
       ) : (
         <p className="integration-readonly-banner">
-          当前角色为只读：可以查看团队成员，不能调整角色或状态。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-team-team-section.41")}</p>
       )}
 
       {notice ? (
@@ -440,51 +453,53 @@ export function TeamSection({ client }: TeamSectionProps) {
         )
       ) : null}
 
-      {status === "loading" ? <LoadingState label="正在加载团队成员…" /> : null}
+      {status === "loading" ? <LoadingState label={t("settingsAdmin.app-workspace-settings-team-team-section.42")} /> : null}
 
       {status === "loaded" && items.length === 0 ? (
         <EmptyState
-          title="还没有团队成员"
-          description="邀请成员加入工作区后，他们会显示在这里。"
+          title={t("settingsAdmin.app-workspace-settings-team-team-section.43")}
+          description={t("settingsAdmin.app-workspace-settings-team-team-section.44")}
         />
       ) : null}
 
       {status === "loaded" && items.length > 0 ? (
-        <table className="integration-mapping-table team-table">
-          <thead>
-            <tr>
-              <th scope="col">成员</th>
-              <th scope="col">角色</th>
-              <th scope="col">状态</th>
-              <th scope="col">加入时间</th>
-              <th scope="col">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((member) => (
-              <TeamMemberRow
-                key={`${member.membership_id}:${member.role}`}
-                member={member}
-                isSelf={member.membership_id === currentMembershipId}
-                canManage={canManage}
-                isLastActiveOwner={
-                  member.role === "owner" &&
-                  member.status === "active" &&
-                  activeOwnerCount <= 1
-                }
-                pending={pendingId === member.membership_id}
-                onUpdate={handleUpdate}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="integration-mapping-table team-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.45")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.46")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.47")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.48")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.49")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((member) => (
+                <TeamMemberRow
+                  key={`${member.membership_id}:${member.role}`}
+                  member={member}
+                  isSelf={member.membership_id === currentMembershipId}
+                  canManage={canManage}
+                  isLastActiveOwner={
+                    member.role === "owner" &&
+                    member.status === "active" &&
+                    activeOwnerCount <= 1
+                  }
+                  pending={pendingId === member.membership_id}
+                  onUpdate={handleUpdate}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {status === "error" && loadError ? (
         <IntegrationErrorNotice
           error={loadError}
           context="load"
-          subject="团队成员"
+          subject={t("settingsAdmin.app-workspace-settings-team-team-section.50")}
           onRetry={() => void reload()}
         />
       ) : null}

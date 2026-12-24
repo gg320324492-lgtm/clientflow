@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -75,6 +77,7 @@ export interface LeadDetailViewProps {
  * 两个请求都用递增序号作废旧响应，切换线索时不会把旧线索数据渲染到新路由。
  */
 export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailViewProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const router = useRouter();
@@ -228,16 +231,16 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
   );
 
   if (detail.status === "loading") {
-    return <LoadingState label="正在加载线索详情…" />;
+    return <LoadingState label={t("leads.app-workspace-leads-leadid-lead-detail-view.1")} />;
   }
 
   if (detail.status === "error" || !detail.data) {
     if (errorStatus(detail.error) === 404) {
       return (
         <EmptyState
-          title="线索不存在或无权访问"
-          description="该线索可能已被删除，或不属于当前工作区。"
-          action={<Link href="/leads">返回线索收件箱</Link>}
+          title={t("leads.app-workspace-leads-leadid-lead-detail-view.2")}
+          description={t("leads.app-workspace-leads-leadid-lead-detail-view.3")}
+          action={<Link href="/leads">{t("leads.app-workspace-leads-leadid-lead-detail-view.4")}</Link>}
         />
       );
     }
@@ -274,7 +277,7 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
 
       <section className="detail-card detail-timeline-card">
         <header className="detail-card-header">
-          <h2>活动时间线</h2>
+          <h2>{t("leads.app-workspace-leads-leadid-lead-detail-view.5")}</h2>
         </header>
         <LeadActivityTimeline
           status={activity.status}

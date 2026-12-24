@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { useState, type FormEvent } from "react";
 
 import {
@@ -45,6 +47,7 @@ export function ActivityFilterBar({
   onApply,
   onClear,
 }: ActivityFilterBarProps) {
+  const { t } = useI18n();
   // 调用方以筛选键作为 key：URL 变化时表单重新挂载，天然重置。
   const [values, setValues] = useState<FormValues>(() => formFromFilters(filters));
 
@@ -70,13 +73,13 @@ export function ActivityFilterBar({
     <form className="lead-filter-form" role="search" onSubmit={handleSubmit}>
       <div className="filter-grid">
         <label className="filter-field">
-          <span>运行状态</span>
+          <span>{t("activity.app-workspace-activity-activity-filters.1")}</span>
           <select
             name="state"
             value={values.state}
             onChange={(event) => update("state", event.target.value)}
           >
-            <option value="">全部状态</option>
+            <option value="">{t("activity.app-workspace-activity-activity-filters.2")}</option>
             {RUN_STATES.map((state) => (
               <option key={state} value={state}>
                 {runStateLabel(state)}
@@ -86,13 +89,13 @@ export function ActivityFilterBar({
         </label>
 
         <label className="filter-field">
-          <span>来源</span>
+          <span>{t("activity.app-workspace-activity-activity-filters.3")}</span>
           <select
             name="source"
             value={values.source}
             onChange={(event) => update("source", event.target.value)}
           >
-            <option value="">全部来源</option>
+            <option value="">{t("activity.app-workspace-activity-activity-filters.4")}</option>
             {RUN_SOURCES.map((source) => (
               <option key={source} value={source}>
                 {runSourceLabel(source)}
@@ -102,18 +105,18 @@ export function ActivityFilterBar({
         </label>
 
         <label className="filter-field">
-          <span>错误码</span>
+          <span>{t("activity.app-workspace-activity-activity-filters.5")}</span>
           <input
             name="error_code"
             type="text"
-            placeholder="例如 provider_timeout"
+            placeholder={t("activity.app-workspace-activity-activity-filters.6")}
             value={values.errorCode}
             onChange={(event) => update("errorCode", event.target.value)}
           />
         </label>
 
         <label className="filter-field">
-          <span>开始时间不早于</span>
+          <span>{t("activity.app-workspace-activity-activity-filters.7")}</span>
           <input
             name="started_after"
             type="datetime-local"
@@ -123,7 +126,7 @@ export function ActivityFilterBar({
         </label>
 
         <label className="filter-field">
-          <span>开始时间不晚于</span>
+          <span>{t("activity.app-workspace-activity-activity-filters.8")}</span>
           <input
             name="started_before"
             type="datetime-local"
@@ -134,16 +137,13 @@ export function ActivityFilterBar({
       </div>
 
       <p className="filter-hint">
-        日期按当前浏览器时区解释，并在请求时转换为 UTC；游标分页由服务端提供。
-      </p>
+        {t("activity.app-workspace-activity-activity-filters.9")}</p>
 
       <div className="filter-actions">
         <button type="submit" className="button-primary">
-          应用筛选
-        </button>
+          {t("activity.app-workspace-activity-activity-filters.10")}</button>
         <button type="button" className="button-ghost" onClick={onClear}>
-          清除筛选
-        </button>
+          {t("activity.app-workspace-activity-activity-filters.11")}</button>
       </div>
     </form>
   );

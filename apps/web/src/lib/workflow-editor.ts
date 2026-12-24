@@ -1,3 +1,5 @@
+import { tr } from "@/lib/i18n/translate";
+
 import type {
   NodeJsonSchema,
   NodeSchemaSummary,
@@ -299,7 +301,7 @@ export function diffGraphs(
 /** 差异展示里的字段值：字符串原样，空值明确写出，其余用 JSON。 */
 export function formatDiffValue(value: unknown): string {
   if (value === undefined) {
-    return "（未设置）";
+    return tr("editor.lib-workflow-editor.1");
   }
   if (typeof value === "string") {
     return value;
@@ -323,16 +325,36 @@ export function formatDiffValue(value: unknown): string {
 
 /** 节点类型的中文展示名；未知类型回退到类型名本身。 */
 export const NODE_TYPE_LABELS: Readonly<Record<string, string>> = {
-  InboundWebhookTrigger: "入站 Webhook 触发器",
-  Validate: "字段校验",
-  Normalize: "规范化",
-  ResolveContact: "匹配联系人",
-  Qualify: "资格判定",
-  HumanReview: "人工复核",
-  CRMUpsert: "CRM 写入",
-  SendEmail: "发送邮件",
-  WaitUntil: "等待至",
-  StopCondition: "终止条件",
+  get InboundWebhookTrigger() {
+    return tr("editor.lib-workflow-editor.2");
+  },
+  get Validate() {
+    return tr("editor.lib-workflow-editor.3");
+  },
+  get Normalize() {
+    return tr("editor.lib-workflow-editor.4");
+  },
+  get ResolveContact() {
+    return tr("editor.lib-workflow-editor.5");
+  },
+  get Qualify() {
+    return tr("editor.lib-workflow-editor.6");
+  },
+  get HumanReview() {
+    return tr("editor.lib-workflow-editor.7");
+  },
+  get CRMUpsert() {
+    return tr("editor.lib-workflow-editor.8");
+  },
+  get SendEmail() {
+    return tr("editor.lib-workflow-editor.9");
+  },
+  get WaitUntil() {
+    return tr("editor.lib-workflow-editor.10");
+  },
+  get StopCondition() {
+    return tr("editor.lib-workflow-editor.11");
+  },
 };
 
 export function nodeTypeLabel(type: string): string {
@@ -340,9 +362,15 @@ export function nodeTypeLabel(type: string): string {
 }
 
 export const NODE_ROLE_LABELS: Readonly<Record<string, string>> = {
-  trigger: "触发器",
-  action: "处理节点",
-  terminal: "终止节点",
+  get trigger() {
+    return tr("editor.lib-workflow-editor.12");
+  },
+  get action() {
+    return tr("editor.lib-workflow-editor.13");
+  },
+  get terminal() {
+    return tr("editor.lib-workflow-editor.14");
+  },
 };
 
 export function nodeRoleLabel(role: string): string {
@@ -350,9 +378,15 @@ export function nodeRoleLabel(role: string): string {
 }
 
 export const NODE_SIDE_EFFECT_LABELS: Readonly<Record<string, string>> = {
-  none: "无外部副作用",
-  crm_write: "写入 CRM",
-  email_send: "发送邮件",
+  get none() {
+    return tr("editor.lib-workflow-editor.15");
+  },
+  get crm_write() {
+    return tr("editor.lib-workflow-editor.16");
+  },
+  get email_send() {
+    return tr("editor.lib-workflow-editor.17");
+  },
 };
 
 export function nodeSideEffectLabel(sideEffect: string): string {
@@ -360,8 +394,12 @@ export function nodeSideEffectLabel(sideEffect: string): string {
 }
 
 export const NODE_DURABILITY_LABELS: Readonly<Record<string, string>> = {
-  immediate: "即时",
-  durable: "持久等待",
+  get immediate() {
+    return tr("editor.lib-workflow-editor.18");
+  },
+  get durable() {
+    return tr("editor.lib-workflow-editor.19");
+  },
 };
 
 export function nodeDurabilityLabel(durability: string): string {
@@ -701,12 +739,24 @@ export function connectRejection(
 }
 
 export const CONNECT_REJECTION_MESSAGES: Readonly<Record<ConnectRejection, string>> = {
-  "self-loop": "不能把节点连到自己。",
-  "unknown-node": "连线两端的节点必须都在画布上。",
-  duplicate: "这两个节点之间已经有这条连线。",
-  "into-trigger": "触发器不能有入边。",
-  "from-terminal": "终止节点不能再有出边。",
-  cycle: "这条连线会形成环路，工作流不允许环。",
+  get "self-loop"() {
+    return tr("editor.lib-workflow-editor.20");
+  },
+  get "unknown-node"() {
+    return tr("editor.lib-workflow-editor.21");
+  },
+  get duplicate() {
+    return tr("editor.lib-workflow-editor.22");
+  },
+  get "into-trigger"() {
+    return tr("editor.lib-workflow-editor.23");
+  },
+  get "from-terminal"() {
+    return tr("editor.lib-workflow-editor.24");
+  },
+  get cycle() {
+    return tr("editor.lib-workflow-editor.25");
+  },
 };
 
 /** 连一条边；被拒绝时返回原图。 */

@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { useState, type FormEvent } from "react";
 
 import {
@@ -38,6 +40,7 @@ export function ReviewQueueFilterBar({
   onApply,
   onClear,
 }: ReviewQueueFiltersProps) {
+  const { t } = useI18n();
   // 调用方以筛选键作为 key：URL 变化时表单重新挂载，天然重置。
   const [values, setValues] = useState<FormValues>(() => formFromFilters(filters));
 
@@ -71,19 +74,17 @@ export function ReviewQueueFilterBar({
     <form className="lead-filter-form" role="search" onSubmit={handleSubmit}>
       <div className="filter-grid">
         <label className="filter-field">
-          来源
-          <input
+          {t("reviews.app-workspace-reviews-review-queue-filters.1")}<input
             type="text"
             name="source"
             value={values.source}
-            placeholder="例如 website"
+            placeholder={t("reviews.app-workspace-reviews-review-queue-filters.2")}
             onChange={(event) => update("source", event.target.value)}
           />
         </label>
 
         <label className="filter-field">
-          进入队列时间（起）
-          <input
+          {t("reviews.app-workspace-reviews-review-queue-filters.3")}<input
             type="datetime-local"
             name="entered_after"
             value={values.enteredAfter}
@@ -92,8 +93,7 @@ export function ReviewQueueFilterBar({
         </label>
 
         <label className="filter-field">
-          进入队列时间（止）
-          <input
+          {t("reviews.app-workspace-reviews-review-queue-filters.4")}<input
             type="datetime-local"
             name="entered_before"
             value={values.enteredBefore}
@@ -103,16 +103,13 @@ export function ReviewQueueFilterBar({
       </div>
 
       <p className="filter-hint">
-        时间按本地时区填写，提交时转换为 UTC；留空表示不限制。
-      </p>
+        {t("reviews.app-workspace-reviews-review-queue-filters.5")}</p>
 
       <div className="filter-actions">
         <button type="submit" className="button-primary">
-          应用筛选
-        </button>
+          {t("reviews.app-workspace-reviews-review-queue-filters.6")}</button>
         <button type="button" className="button-ghost" onClick={handleClear}>
-          清除筛选
-        </button>
+          {t("reviews.app-workspace-reviews-review-queue-filters.7")}</button>
       </div>
     </form>
   );

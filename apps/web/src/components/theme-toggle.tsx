@@ -2,14 +2,23 @@
 
 import type { ReactElement } from "react";
 
+import { useI18n } from "@/components/i18n-provider";
 import { useTheme } from "@/components/theme-provider";
+import { interpolate } from "@/lib/i18n/translate";
 import { nextThemePreference, type ThemePreference } from "@/lib/theme/theme";
 
-export const THEME_PREFERENCE_LABELS: Record<ThemePreference, string> = {
-  light: "亮色",
-  dark: "暗色",
-  system: "跟随系统",
+const THEME_PREFERENCE_KEYS: Record<ThemePreference, string> = {
+  light: "common.theme.light",
+  dark: "common.theme.dark",
+  system: "common.theme.system",
 };
+
+export function themePreferenceLabel(
+  preference: ThemePreference,
+  translate: (key: string) => string,
+): string {
+  return translate(THEME_PREFERENCE_KEYS[preference]);
+}
 
 function ThemeIcon({ preference }: { preference: ThemePreference }): ReactElement {
   if (preference === "light") {
@@ -41,17 +50,18 @@ function ThemeIcon({ preference }: { preference: ThemePreference }): ReactElemen
  */
 export function ThemeToggle() {
   const { preference, resolved, cyclePreference } = useTheme();
+  const { t } = useI18n();
   const next = nextThemePreference(preference);
-  const currentLabel = THEME_PREFERENCE_LABELS[preference];
-  const nextLabel = THEME_PREFERENCE_LABELS[next];
+  const currentLabel = themePreferenceLabel(preference, t);
+  const nextLabel = themePreferenceLabel(next, t);
 
   return (
     <button
       type="button"
       className="theme-toggle"
       onClick={cyclePreference}
-      aria-label={`切换主题，当前：${currentLabel}`}
-      title={`当前：${currentLabel}，点击切换到${nextLabel}`}
+      aria-label={interpolate(t("common.theme.switchAria"), { current: currentLabel })}
+      title={interpolate(t("common.theme.switchTitle"), { current: currentLabel, next: nextLabel })}
       data-theme-preference={preference}
       data-theme-resolved={resolved}
     >

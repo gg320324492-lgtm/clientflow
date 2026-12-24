@@ -146,6 +146,7 @@ async def _seed_subject(
     tenant_id: UUID,
     email: str,
     name: str,
+    captured_at: datetime | None = None,
 ) -> tuple[UUID, UUID]:
     contact = Contact(tenant_id=tenant_id, display_name=name)
     session.add(contact)
@@ -182,7 +183,7 @@ async def _seed_subject(
             channel=CommunicationChannel.EMAIL,
             reason=SuppressionReason.UNSUBSCRIBED,
             source=EvidenceSource.PROVIDER,
-            captured_at=datetime.now(UTC) - timedelta(days=1),
+            captured_at=captured_at or (datetime.now(UTC) - timedelta(days=1)),
             evidence_ref="provider:unsubscribe:1",
             policy_version="policy-v1",
         )
@@ -261,7 +262,11 @@ async def test_delete_purges_rows_and_keeps_only_the_salted_hash(
         await _seed_tenant(session, TENANT_ID, "dsr-delete")
         await session.commit()
         contact_id, lead_id = await _seed_subject(
-            session, tenant_id=TENANT_ID, email=ALICE_EMAIL, name="Alice"
+            session,
+            tenant_id=TENANT_ID,
+            email=ALICE_EMAIL,
+            name="Alice",
+            captured_at=now - timedelta(days=1),
         )
         # An old evidence row forces the purge to exercise its controlled
         # append-only trigger bypass.

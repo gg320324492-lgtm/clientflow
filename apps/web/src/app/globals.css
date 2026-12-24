@@ -53,6 +53,12 @@
   --radius: 10px;
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+  /* 布局令牌（CF-199）：侧边栏宽度、内容区留白与页面容器档位。 */
+  --sidebar-width: 240px;
+  --content-gutter: clamp(16px, 3vw, 40px);
+  --page-max-width-default: 1080px;
+  --page-max-width-wide: 1280px;
+  --page-max-width-xl: 1440px;
 }
 
 /* 暗色令牌：由 ThemeProvider / 首屏内联脚本写入 data-theme 与 class="dark"。 */
@@ -192,6 +198,7 @@ code {
   background: var(--surface-muted);
   border-radius: 4px;
   padding: 1px 5px;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 应用外壳 ---------- */
@@ -256,8 +263,20 @@ code {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.account-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout {
+  flex: none;
 }
 
 .app-account button {
@@ -266,6 +285,7 @@ code {
   color: var(--text);
   border-radius: 8px;
   padding: 6px 12px;
+  white-space: nowrap;
 }
 
 .app-account button:hover {
@@ -298,18 +318,21 @@ code {
 
 .app-body {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
 
 .app-nav {
+  min-width: 0;
   border-right: 1px solid var(--border);
   background: var(--surface);
   padding: 16px 12px;
 }
 
 .app-nav ul {
+  position: sticky;
+  top: 16px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -338,14 +361,30 @@ code {
 }
 
 .app-main {
-  padding: 28px clamp(16px, 4vw, 44px) 60px;
+  width: 100%;
   min-width: 0;
+  padding: 28px var(--content-gutter) 60px;
 }
 
-/* ---------- 页面 ---------- */
+/* ---------- 页面容器（CF-199） ---------- */
 
-.page {
-  max-width: 960px;
+/* 每个页面都通过 PageContainer 落到这里：宽度档位居中，左右留白对称。 */
+.page,
+.page-container {
+  width: 100%;
+  margin-inline: auto;
+}
+
+.page-container-default {
+  max-width: var(--page-max-width-default);
+}
+
+.page-container-wide {
+  max-width: var(--page-max-width-wide);
+}
+
+.page-container-xl {
+  max-width: var(--page-max-width-xl);
 }
 
 .page-header h1 {
@@ -369,10 +408,6 @@ code {
   max-width: 62ch;
 }
 
-.page-leads {
-  max-width: 1200px;
-}
-
 /* ---------- 线索收件箱（CF-072） ---------- */
 
 .lead-filter-form {
@@ -385,7 +420,7 @@ code {
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px 16px;
 }
 
@@ -467,11 +502,11 @@ code {
   display: grid;
   grid-template-columns:
     18px
-    minmax(200px, 2.2fr)
-    minmax(110px, 1fr)
-    minmax(110px, 0.9fr)
-    minmax(110px, 0.9fr)
-    minmax(130px, 0.9fr);
+    minmax(0, 2.2fr)
+    minmax(0, 1fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.9fr);
   gap: 12px;
   padding: 0 16px 6px;
   font-size: 0.76rem;
@@ -508,11 +543,11 @@ code {
   min-width: 0;
   display: grid;
   grid-template-columns:
-    minmax(200px, 2.2fr)
-    minmax(110px, 1fr)
-    minmax(110px, 0.9fr)
-    minmax(110px, 0.9fr)
-    minmax(130px, 0.9fr);
+    minmax(0, 2.2fr)
+    minmax(0, 1fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.9fr);
   gap: 12px;
   align-items: center;
   color: var(--text);
@@ -588,6 +623,16 @@ code {
 
 .lead-contact-name {
   font-size: 0.95rem;
+}
+
+.lead-contact-name,
+.lead-company,
+.lead-source,
+.lead-subtle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lead-company,
@@ -847,47 +892,11 @@ code {
   color: var(--text-muted);
 }
 
-/* ---------- 响应式 ---------- */
+/* ---------- 响应式（CF-199） ---------- */
 
-@media (max-width: 800px) {
-  .app-body {
-    grid-template-columns: 1fr;
-  }
+/* 断点约定：1080 列表堆叠 · 960 侧边栏折叠为顶部横向导航 · 800 表单收紧 · 640 小屏紧凑。 */
 
-  .app-nav {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    padding: 10px 12px;
-    overflow-x: auto;
-  }
-
-  .app-nav ul {
-    flex-direction: row;
-    gap: 6px;
-  }
-
-  .app-nav-link {
-    white-space: nowrap;
-  }
-
-  .app-main {
-    padding-top: 20px;
-  }
-
-  .app-header {
-    gap: 10px 16px;
-    padding: 10px 16px;
-  }
-
-  .app-account {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .filter-field-wide {
-    grid-column: auto;
-  }
-
+@media (max-width: 1080px) {
   .lead-list-head {
     display: none;
   }
@@ -914,11 +923,90 @@ code {
   }
 }
 
-/* ---------- 线索详情（CF-073） ---------- */
+@media (max-width: 960px) {
+  .app-body {
+    grid-template-columns: 1fr;
+  }
 
-.page-lead-detail {
-  max-width: 1200px;
+  .app-nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+  }
+
+  .app-nav ul {
+    position: static;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .app-nav-link {
+    white-space: nowrap;
+  }
+
+  .app-main {
+    padding-top: 20px;
+  }
+
+  .app-header {
+    gap: 10px 16px;
+    padding: 10px 16px;
+  }
 }
+
+@media (max-width: 800px) {
+  .filter-field-wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: 10px 12px;
+  }
+
+  .app-account {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .app-main {
+    padding: 16px 12px 40px;
+  }
+
+  .page-header h1 {
+    font-size: 1.4rem;
+  }
+
+  .page-summary {
+    margin-bottom: 18px;
+  }
+
+  .filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-actions {
+    flex-wrap: wrap;
+  }
+
+  .lead-filter-form {
+    padding: 12px;
+  }
+
+  .detail-card,
+  .run-section,
+  .review-item,
+  .activity-run-row {
+    padding: 14px;
+  }
+}
+
+/* ---------- 线索详情（CF-073） ---------- */
 
 .back-link {
   display: inline-block;
@@ -933,7 +1021,7 @@ code {
 
 .detail-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -952,6 +1040,7 @@ code {
 
 .detail-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1061,6 +1150,7 @@ code {
 
 .detail-row dd {
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -1267,10 +1357,6 @@ code {
 
 /* ---------- 复核队列（CF-074） ---------- */
 
-.page-reviews {
-  max-width: 1080px;
-}
-
 .review-list {
   display: flex;
   flex-direction: column;
@@ -1343,7 +1429,7 @@ code {
 
 .review-meta-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 8px 16px;
   margin: 0 0 10px;
 }
@@ -1552,11 +1638,6 @@ code {
 
 /* ---------- 活动记录（CF-076） ---------- */
 
-.page-activity,
-.page-run-detail {
-  max-width: 1120px;
-}
-
 .activity-meta {
   margin: 0 0 10px;
   color: var(--text-muted);
@@ -1735,7 +1816,7 @@ code {
 .run-operation-grid,
 .run-retry-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 10px 18px;
   margin: 0;
 }
@@ -2336,7 +2417,7 @@ code {
 
 .overview-metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -2383,7 +2464,7 @@ code {
 
 .overview-qualification-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -2408,10 +2489,6 @@ code {
 }
 
 /* ---------- 集成与设置（CF-077） ---------- */
-
-.page-settings {
-  max-width: 1080px;
-}
 
 .integration-health-legend {
   list-style: none;
@@ -2472,6 +2549,7 @@ code {
 
 .integration-section-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
@@ -2696,8 +2774,15 @@ code {
   font-size: 0.95rem;
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .integration-mapping-table {
   width: 100%;
+  min-width: 520px;
   border-collapse: collapse;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2726,10 +2811,6 @@ code {
 
 /* 两个区块在视觉上也要一眼可分：自动化是卡片列表，紧急出站暂停是带边框的
    独立面板，摆在列表之后。 */
-.page-automations {
-  max-width: 1200px;
-}
-
 .automation-card .detail-card-header h3 {
   margin: 0;
   font-size: 1.05rem;
@@ -2864,10 +2945,6 @@ code {
 
 /* 四个区域：顶部工具栏一行，下面是调色板 / 画布 / 检查器三栏。画布是主区域，
    调色板与检查器固定宽度，窄屏时三栏纵向堆叠。 */
-.page-workflow-editor {
-  max-width: 1320px;
-}
-
 .editor-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -3467,6 +3544,9 @@ code {
 
 /* ---------- 团队与角色（CF-158） ---------- */
 .settings-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
   margin: 0 0 20px;
 }
 
@@ -3478,9 +3558,9 @@ code {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  min-width: 0;
   color: inherit;
   text-decoration: none;
-  max-width: 420px;
 }
 
 .settings-link-card:hover,
@@ -3643,6 +3723,10 @@ code {
   max-width: 120px;
 }
 
+.team-table {
+  min-width: 640px;
+}
+
 .team-table td,
 .team-table th {
   vertical-align: middle;
@@ -3720,4 +3804,50 @@ code {
 
 .team-invite-form .api-error {
   margin: 0;
+}
+
+/* i18n：在 Provider 读取完持久化语言前隐藏页面，避免先中文后英文的闪烁 */
+html.i18n-loading body {
+  visibility: hidden;
+}
+
+.locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.locale-switcher-button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.locale-switcher-button.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.locale-switcher-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.login-locale {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.login-page {
+  position: relative;
 }

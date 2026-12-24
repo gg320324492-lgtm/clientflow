@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   ApiClient,
   ReviewQueueItem,
@@ -50,6 +52,7 @@ export function ReviewQueueItemCard({
   onToggle,
   onResolved,
 }: ReviewQueueItemCardProps) {
+  const { t } = useI18n();
   const detailId = `review-detail-${item.routing_decision_id}`;
 
   return (
@@ -60,38 +63,38 @@ export function ReviewQueueItemCard({
             {reviewOutcomeLabel(item.outcome)}
           </span>
           <Link className="review-item-lead" href={leadDetailHref(item.lead_id)}>
-            线索 {item.lead_id}
+            {t("reviews.app-workspace-reviews-review-queue-item.1")}{" "}{item.lead_id}
           </Link>
-          <span className="review-item-source">来源：{item.source}</span>
+          <span className="review-item-source">{t("reviews.app-workspace-reviews-review-queue-item.2")}{item.source}</span>
         </div>
         <time className="review-item-entered" dateTime={item.entered_at}>
-          进入队列：{formatReviewEnteredAt(item.entered_at)}
+          {t("reviews.app-workspace-reviews-review-queue-item.3")}{formatReviewEnteredAt(item.entered_at)}
         </time>
       </header>
 
-      <p className="review-item-summary">{item.extraction_summary || "（无提取摘要）"}</p>
+      <p className="review-item-summary">{item.extraction_summary || t("reviews.app-workspace-reviews-review-queue-item.4")}</p>
 
       <dl className="review-meta-grid">
         <div>
-          <dt>路由判定</dt>
+          <dt>{t("reviews.app-workspace-reviews-review-queue-item.5")}</dt>
           <dd>
             {reviewOutcomeLabel(item.outcome)} <code>{item.outcome}</code>
           </dd>
         </div>
         <div>
-          <dt>策略版本</dt>
+          <dt>{t("reviews.app-workspace-reviews-review-queue-item.6")}</dt>
           <dd>
             <code>{item.policy_version}</code>
           </dd>
         </div>
         <div>
-          <dt>路由版本</dt>
+          <dt>{t("reviews.app-workspace-reviews-review-queue-item.7")}</dt>
           <dd>
             <code>{item.routing_version}</code>
           </dd>
         </div>
         <div>
-          <dt>路由决策 ID</dt>
+          <dt>{t("reviews.app-workspace-reviews-review-queue-item.8")}</dt>
           <dd>
             <code>{item.routing_decision_id}</code>
           </dd>
@@ -99,7 +102,7 @@ export function ReviewQueueItemCard({
       </dl>
 
       <p className="review-matched-rules">
-        <span className="review-matched-label">命中规则：</span>
+        <span className="review-matched-label">{t("reviews.app-workspace-reviews-review-queue-item.9")}</span>
         {item.matched_rule_ids.length > 0 ? (
           item.matched_rule_ids.map((ruleId) => (
             <code key={ruleId} className="review-rule-id">
@@ -107,7 +110,7 @@ export function ReviewQueueItemCard({
             </code>
           ))
         ) : (
-          <span className="lead-subtle">无</span>
+          <span className="lead-subtle">{t("reviews.app-workspace-reviews-review-queue-item.10")}</span>
         )}
       </p>
 
@@ -118,12 +121,12 @@ export function ReviewQueueItemCard({
         aria-controls={detailId}
         onClick={() => onToggle(item.routing_decision_id)}
       >
-        {expanded ? "收起判定理由与复核" : "查看判定理由与复核"}
+        {expanded ? t("reviews.app-workspace-reviews-review-queue-item.11") : t("reviews.app-workspace-reviews-review-queue-item.12")}
       </button>
 
       {expanded ? (
-        <section id={detailId} className="review-item-detail" aria-label="判定理由与复核">
-          <h3>判定理由</h3>
+        <section id={detailId} className="review-item-detail" aria-label={t("reviews.app-workspace-reviews-review-queue-item.13")}>
+          <h3>{t("reviews.app-workspace-reviews-review-queue-item.14")}</h3>
           {item.reasons.length > 0 ? (
             <ol className="review-reason-list">
               {item.reasons.map((reason, index) => (
@@ -140,15 +143,14 @@ export function ReviewQueueItemCard({
               ))}
             </ol>
           ) : (
-            <p className="lead-subtle">后端未返回结构化理由。</p>
+            <p className="lead-subtle">{t("reviews.app-workspace-reviews-review-queue-item.15")}</p>
           )}
 
           {canResolve ? (
             <ReviewOverrideForm item={item} client={client} onResolved={(record) => onResolved(record, item)} />
           ) : (
             <p className="review-readonly-note">
-              当前角色只有查看权限，不能记录复核结论。
-            </p>
+              {t("reviews.app-workspace-reviews-review-queue-item.16")}</p>
           )}
         </section>
       ) : null}

@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { useState, type FormEvent } from "react";
 
 import {
@@ -48,6 +50,7 @@ export interface LeadsFilterBarProps {
  * 「状态」筛选器。提交后由调用方写入 URL，界面状态因此可分享、可后退。
  */
 export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProps) {
+  const { t } = useI18n();
   // 调用方用 filtersKey 作为 key：URL 变化时表单重新挂载，天然重置为
   // 新筛选值，无需在 effect 中同步状态。
   const [values, setValues] = useState<FormValues>(() => formFromFilters(filters));
@@ -75,37 +78,37 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
   }
 
   return (
-    <form className="lead-filter-form" role="search" aria-label="筛选线索" onSubmit={handleSubmit}>
+    <form className="lead-filter-form" role="search" aria-label={t("leads.app-workspace-leads-leads-filter-bar.1")} onSubmit={handleSubmit}>
       <div className="filter-grid">
         <label className="filter-field filter-field-wide">
-          <span>关键词</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.2")}</span>
           <input
             type="search"
             name="q"
             value={values.q}
             onChange={(event) => update("q", event.target.value)}
-            placeholder="联系人、公司或消息摘要"
+            placeholder={t("leads.app-workspace-leads-leads-filter-bar.3")}
           />
         </label>
 
         <label className="filter-field">
-          <span>来源</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.4")}</span>
           <input
             name="source"
             value={values.source}
             onChange={(event) => update("source", event.target.value)}
-            placeholder="例如 website"
+            placeholder={t("leads.app-workspace-leads-leads-filter-bar.5")}
           />
         </label>
 
         <label className="filter-field">
-          <span>资格状态</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.6")}</span>
           <select
             name="qualification_state"
             value={values.qualification_state}
             onChange={(event) => update("qualification_state", event.target.value)}
           >
-            <option value="">全部资格状态</option>
+            <option value="">{t("leads.app-workspace-leads-leads-filter-bar.7")}</option>
             {QUALIFICATION_STATES.map((state) => (
               <option key={state} value={state}>
                 {QUALIFICATION_LABELS[state]}
@@ -115,27 +118,27 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
         </label>
 
         <label className="filter-field">
-          <span>生命周期状态</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.8")}</span>
           <input
             name="lifecycle_state"
             value={values.lifecycle_state}
             onChange={(event) => update("lifecycle_state", event.target.value)}
-            placeholder="例如 new"
+            placeholder={t("leads.app-workspace-leads-leads-filter-bar.9")}
           />
         </label>
 
         <label className="filter-field">
-          <span>负责人成员 ID</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.10")}</span>
           <input
             name="assigned_to"
             value={values.assigned_to}
             onChange={(event) => update("assigned_to", event.target.value)}
-            placeholder="成员 UUID"
+            placeholder={t("leads.app-workspace-leads-leads-filter-bar.11")}
           />
         </label>
 
         <label className="filter-field">
-          <span>创建于之后</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.12")}</span>
           <input
             type="date"
             name="created_after"
@@ -145,7 +148,7 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
         </label>
 
         <label className="filter-field">
-          <span>创建于之前</span>
+          <span>{t("leads.app-workspace-leads-leads-filter-bar.13")}</span>
           <input
             type="date"
             name="created_before"
@@ -156,16 +159,13 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
       </div>
 
       <p className="filter-hint">
-        资格状态与生命周期状态是两个独立维度，分别筛选；日期边界按 UTC 零点解释。
-      </p>
+        {t("leads.app-workspace-leads-leads-filter-bar.14")}</p>
 
       <div className="filter-actions">
         <button type="submit" className="button-primary">
-          应用筛选
-        </button>
+          {t("leads.app-workspace-leads-leads-filter-bar.15")}</button>
         <button type="button" className="button-ghost" onClick={handleClear}>
-          清除筛选
-        </button>
+          {t("leads.app-workspace-leads-leads-filter-bar.16")}</button>
       </div>
     </form>
   );

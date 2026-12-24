@@ -21,6 +21,14 @@ lockfile audits cannot see: vulnerabilities in the base image
 (`python:3.12.12-slim-bookworm`, `node:22.22.0-bookworm-slim`) and in the
 installed OS packages.
 
+## Baseline and remediation
+
+The first run (2026-12-24) failed on fixable HIGH/CRITICAL OS advisories in the
+pinned base images (`python:3.12.12-slim-bookworm`, `node:22.22.0-bookworm-slim`).
+Both runtime stages now run `apt-get update && apt-get upgrade -y` at build
+time so Debian security updates land in the image without changing the pinned
+base tag.
+
 ## Thresholds
 
 - **HIGH and CRITICAL fail the job**; lower severities are printed only.

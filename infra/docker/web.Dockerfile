@@ -59,6 +59,12 @@ ENV NODE_ENV=production \
 RUN groupadd --system --gid 1001 clientflow \
  && useradd --system --uid 1001 --gid clientflow --home-dir /app --no-create-home clientflow
 
+# Apply Debian security updates at build time: the pinned base tag is not
+# rebuilt when a fixed package lands in bookworm-security (CF-203).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Monorepo standalone layout: server entry is apps/web/server.js, with the

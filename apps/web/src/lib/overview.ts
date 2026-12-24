@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from "@/lib/i18n/translate";
+
 import type {
   OverviewSummary,
   QualificationCount,
@@ -21,15 +23,21 @@ import { QUALIFICATION_LABELS, QUALIFICATION_STATES } from "./leads-inbox";
 
 /** 指标旁的中文定义说明，与 CF-106 文档逐条对应。 */
 export const OVERVIEW_METRIC_DEFINITIONS = {
-  total_leads: "当前工作区的全部线索行数。",
-  qualification_counts:
-    "按资格状态分组的全部线索数量；六种状态始终全部展示（含 0），顺序与接口一致。",
-  pending_review_count:
-    "每条线索只看最新一次路由判定；最新判定为「需要复核」且尚未被人工复核覆盖的线索数。",
-  runs_awaiting_review:
-    "被「人工复核」节点停下、状态为「等待复核」的运行数。一个运行可能停多个步骤，但这里按运行计数。",
-  run_failures_last_24h:
-    "最近 24 小时内状态为「永久失败」的运行数；「可重试失败」与「已取消」不计入。",
+  get total_leads() {
+    return tr("overview.lib-overview.1");
+  },
+  get qualification_counts() {
+    return tr("overview.lib-overview.2");
+  },
+  get pending_review_count() {
+    return tr("overview.lib-overview.3");
+  },
+  get runs_awaiting_review() {
+    return tr("overview.lib-overview.4");
+  },
+  get run_failures_last_24h() {
+    return tr("overview.lib-overview.5");
+  },
 } as const;
 
 export interface QualificationCountRow {
@@ -76,7 +84,7 @@ export function formatCount(value: number): string {
   if (!Number.isFinite(value)) {
     return String(value);
   }
-  return value.toLocaleString("zh-CN");
+  return value.toLocaleString(getActiveLocale());
 }
 
 /**
@@ -89,7 +97,7 @@ export function formatGeneratedAt(value: string): string {
   if (Number.isNaN(timestamp)) {
     return value;
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -101,7 +109,7 @@ export function formatGeneratedAt(value: string): string {
 
 /** 统计窗口文案；窗口由接口返回，前端不写死 24。 */
 export function formatWindowHours(hours: number): string {
-  return Number.isFinite(hours) ? `最近 ${hours} 小时` : "统计窗口未知";
+  return Number.isFinite(hours) ? tr("overview.lib-overview.6", { v0: hours }) : tr("overview.lib-overview.7");
 }
 
 /**

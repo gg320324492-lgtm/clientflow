@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from "@/lib/i18n/translate";
+
 import type { LeadInboxQuery, QualificationState } from "@clientflow/api-client";
 
 /**
@@ -19,18 +21,34 @@ export const QUALIFICATION_STATES = [
 ] as const satisfies readonly QualificationState[];
 
 export const QUALIFICATION_LABELS: Record<QualificationState, string> = {
-  not_started: "未开始",
-  processing: "处理中",
-  qualified: "已确认",
-  needs_review: "需要复核",
-  unqualified: "已排除",
-  error: "处理出错",
+  get not_started() {
+    return tr("leads.lib-leads-inbox.1");
+  },
+  get processing() {
+    return tr("leads.lib-leads-inbox.2");
+  },
+  get qualified() {
+    return tr("leads.lib-leads-inbox.3");
+  },
+  get needs_review() {
+    return tr("leads.lib-leads-inbox.4");
+  },
+  get unqualified() {
+    return tr("leads.lib-leads-inbox.5");
+  },
+  get error() {
+    return tr("leads.lib-leads-inbox.6");
+  },
 };
 
 /** 后端当前只在测试与种子数据中使用这两个值；未知值原样展示，不自造枚举。 */
 const LIFECYCLE_LABELS: Record<string, string> = {
-  new: "新线索",
-  contacted: "已联系",
+  get new() {
+    return tr("leads.lib-leads-inbox.7");
+  },
+  get contacted() {
+    return tr("leads.lib-leads-inbox.8");
+  },
 };
 
 /** 后端声明的收件箱筛选参数 allowlist。 */
@@ -216,10 +234,12 @@ export function lifecycleLabel(state: string): string {
   return LIFECYCLE_LABELS[state] ?? state;
 }
 
-const CREATED_AT_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+function createdAtFormatter(): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
 
 /** 创建时间按浏览器本地时区展示；非法时间保留原始字符串而不是伪造日期。 */
 export function formatLeadCreatedAt(value: string): string {
@@ -227,5 +247,5 @@ export function formatLeadCreatedAt(value: string): string {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return CREATED_AT_FORMATTER.format(date);
+  return createdAtFormatter().format(date);
 }

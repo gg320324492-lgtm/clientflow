@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from "@/lib/i18n/translate";
+
 import type {
   ReviewQueueQuery,
   ReviewResolutionOutcome,
@@ -19,9 +21,15 @@ export const REVIEW_REASON_MAX_LENGTH = 2000;
 
 /** 路由判定结果的中文标签；未知值原样展示，不伪造翻译。 */
 export const REVIEW_OUTCOME_LABELS: Readonly<Record<string, string>> = {
-  needs_review: "待复核",
-  auto_qualified: "自动判定合格",
-  auto_rejected: "自动判定不合格",
+  get needs_review() {
+    return tr("reviews.lib-review-queue.1");
+  },
+  get auto_qualified() {
+    return tr("reviews.lib-review-queue.2");
+  },
+  get auto_rejected() {
+    return tr("reviews.lib-review-queue.3");
+  },
 };
 
 export function reviewOutcomeLabel(outcome: string): string {
@@ -32,8 +40,12 @@ export function reviewOutcomeLabel(outcome: string): string {
 export const REVIEW_RESOLUTION_LABELS: Readonly<
   Record<ReviewResolutionOutcome, string>
 > = {
-  qualified: "判定合格",
-  not_qualified: "判定不合格",
+  get qualified() {
+    return tr("reviews.lib-review-queue.4");
+  },
+  get not_qualified() {
+    return tr("reviews.lib-review-queue.5");
+  },
 };
 
 export function reviewResolutionLabel(outcome: string): string {
@@ -45,12 +57,24 @@ export function reviewResolutionLabel(outcome: string): string {
 
 /** 判定理由中常见字段的中文标签；未知字段保留原始 key。 */
 export const REVIEW_REASON_KEY_LABELS: Readonly<Record<string, string>> = {
-  code: "代码",
-  detail: "说明",
-  rule_id: "规则",
-  field: "字段",
-  confidence: "置信度",
-  threshold: "阈值",
+  get code() {
+    return tr("reviews.lib-review-queue.6");
+  },
+  get detail() {
+    return tr("reviews.lib-review-queue.7");
+  },
+  get rule_id() {
+    return tr("reviews.lib-review-queue.8");
+  },
+  get field() {
+    return tr("reviews.lib-review-queue.9");
+  },
+  get confidence() {
+    return tr("reviews.lib-review-queue.10");
+  },
+  get threshold() {
+    return tr("reviews.lib-review-queue.11");
+  },
 };
 
 export interface ReviewReasonEntry {
@@ -220,14 +244,14 @@ export function validateReviewOverride(
   const outcome =
     draft.outcome === "qualified" || draft.outcome === "not_qualified"
       ? null
-      : "请选择复核结论。";
+      : tr("reviews.lib-review-queue.12");
 
   const trimmed = draft.reason.trim();
   let reason: string | null = null;
   if (trimmed.length === 0) {
-    reason = "请填写复核理由。";
+    reason = tr("reviews.lib-review-queue.13");
   } else if (trimmed.length > REVIEW_REASON_MAX_LENGTH) {
-    reason = `复核理由不能超过 ${REVIEW_REASON_MAX_LENGTH} 个字符。`;
+    reason = tr("reviews.lib-review-queue.14", { v0: REVIEW_REASON_MAX_LENGTH });
   }
 
   return { outcome, reason };
@@ -239,7 +263,7 @@ export function buildReviewOverrideRequest(draft: ReviewOverrideDraft): {
   reason: string;
 } {
   if (draft.outcome !== "qualified" && draft.outcome !== "not_qualified") {
-    throw new Error("复核结论未选择。");
+    throw new Error(tr("reviews.lib-review-queue.15"));
   }
   return { outcome: draft.outcome, reason: draft.reason.trim() };
 }
@@ -250,7 +274,7 @@ export function formatReviewEnteredAt(value: string): string {
   if (Number.isNaN(timestamp)) {
     return value;
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(timestamp);

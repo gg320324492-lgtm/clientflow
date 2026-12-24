@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   ApiClient,
   WorkflowDefinitionDetail,
@@ -51,6 +53,7 @@ export function VersionToolbar({
   onPublish,
   onRollback,
 }: VersionToolbarProps) {
+  const { t } = useI18n();
   const [confirming, setConfirming] = useState<"publish" | "rollback" | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState("");
   const [rollbackPreview, setRollbackPreview] = useState<WorkflowVersionDetail | null>(null);
@@ -103,27 +106,27 @@ export function VersionToolbar({
   }
 
   return (
-    <header className="editor-toolbar" aria-label="版本工具栏">
+    <header className="editor-toolbar" aria-label={t("editor.app-workspace-automations-workflowid-editor-version-toolbar.1")}>
       <div className="editor-toolbar-status">
         {draft ? (
           <>
-            <span className="badge badge-workflow-draft">草稿</span>
+            <span className="badge badge-workflow-draft">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.2")}</span>
             <span className="editor-toolbar-version" data-testid="editor-draft-version">
-              版本 v{draft.version_number}
+              {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.3")}{draft.version_number}
             </span>
           </>
         ) : (
-          <span className="editor-toolbar-version">尚未载入草稿</span>
+          <span className="editor-toolbar-version">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.4")}</span>
         )}
         <span className="editor-toolbar-active">
-          活动版本：{activeSummary ? `v${activeSummary.version_number}` : "尚未发布"}
+          {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.5")}{activeSummary ? `v${activeSummary.version_number}` : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.6")}
         </span>
         <span
           className="editor-toolbar-dirty"
           data-testid="editor-dirty-state"
           data-dirty={dirty ? "true" : "false"}
         >
-          {dirty ? "有未保存的修改" : "没有未保存的修改"}
+          {dirty ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.7") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.8")}
         </span>
       </div>
 
@@ -134,19 +137,17 @@ export function VersionToolbar({
           onClick={onSave}
           disabled={!canManage || busy || !draft}
         >
-          {busy ? "正在提交…" : "保存草稿"}
+          {busy ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.9") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.10")}
         </button>
         <button type="button" className="button-ghost" onClick={onValidate} disabled={busy || !draft}>
-          校验
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.11")}</button>
         <button
           type="button"
           className="button-ghost"
           onClick={openPublish}
           disabled={!canPublish || busy || !draft}
         >
-          发布
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.12")}</button>
       </div>
 
       {confirming === "publish" && draft ? (
@@ -165,26 +166,25 @@ export function VersionToolbar({
       ) : null}
 
       <details className="editor-version-history">
-        <summary>版本历史（{versions.length} 个版本）</summary>
+        <summary>{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.13")}{versions.length} {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.14")}</summary>
         <ul>
           {versions.map((version) => (
             <li key={version.id}>
-              v{version.version_number} · {version.status === "draft" ? "草稿" : "已发布"} ·{" "}
-              {version.node_count} 个节点
-              {version.id === definition?.active_version_id ? " · 当前活动版本" : ""}
+              v{version.version_number} · {version.status === "draft" ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.15") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.16")} ·{" "}
+              {version.node_count} {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.17")}{version.id === definition?.active_version_id ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.18") : ""}
             </li>
           ))}
         </ul>
         {candidates.length > 0 ? (
           <div className="editor-rollback">
-            <label htmlFor="editor-rollback-target">回滚到</label>
+            <label htmlFor="editor-rollback-target">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.19")}</label>
             <select
               id="editor-rollback-target"
               value={rollbackTarget}
               disabled={!canPublish || busy || rollbackLoading}
               onChange={(event) => setRollbackTarget(event.target.value)}
             >
-              <option value="">选择已发布的版本</option>
+              <option value="">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.20")}</option>
               {candidates.map((version) => (
                 <option key={version.id} value={version.id}>
                   v{version.version_number}
@@ -197,12 +197,11 @@ export function VersionToolbar({
               onClick={() => void openRollback()}
               disabled={!canPublish || busy || rollbackLoading || rollbackTarget === ""}
             >
-              {rollbackLoading ? "正在载入…" : "回滚"}
+              {rollbackLoading ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.21") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.22")}
             </button>
             {rollbackError ? (
               <p className="editor-rollback-error" role="alert">
-                无法载入目标版本，请重试。
-              </p>
+                {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.23")}</p>
             ) : null}
           </div>
         ) : null}

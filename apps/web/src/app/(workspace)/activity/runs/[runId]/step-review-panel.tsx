@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   type ApiClient,
@@ -27,10 +30,10 @@ export const STEP_REVIEW_REASON_MAX_LENGTH = 2000;
 export function validateStepReviewReason(reason: string): string | null {
   const length = reason.trim().length;
   if (length === 0) {
-    return "请填写复核理由。";
+    return tr("activity.app-workspace-activity-runs-runid-step-review-panel.1");
   }
   if (length > STEP_REVIEW_REASON_MAX_LENGTH) {
-    return `复核理由不能超过 ${STEP_REVIEW_REASON_MAX_LENGTH} 个字符。`;
+    return tr("activity.app-workspace-activity-runs-runid-step-review-panel.2", { v0: STEP_REVIEW_REASON_MAX_LENGTH });
   }
   return null;
 }
@@ -82,6 +85,7 @@ export function StepReviewPanel({
   onRefresh,
   refreshing = false,
 }: StepReviewPanelProps) {
+  const { t } = useI18n();
   const { permissions } = useSession();
   const canResolve = permissions.includes("review:resolve");
 
@@ -93,16 +97,13 @@ export function StepReviewPanel({
 
   return (
     <section className="run-section run-review" aria-labelledby="run-review-heading">
-      <h2 id="run-review-heading">人工复核</h2>
+      <h2 id="run-review-heading">{t("activity.app-workspace-activity-runs-runid-step-review-panel.3")}</h2>
       <p className="run-review-note">
-        以下步骤停在待人工复核，记录复核结论后运行才会继续。「继续」接受该步骤的结果并让运行往下走；
-        「终止该分支」把该步骤记为永久失败，后继步骤会被跳过。
-      </p>
+        {t("activity.app-workspace-activity-runs-runid-step-review-panel.4")}</p>
 
       {!canResolve ? (
         <p id={deniedId} className="run-review-denied" role="note">
-          当前角色只能查看，不能记录复核结论。
-        </p>
+          {t("activity.app-workspace-activity-runs-runid-step-review-panel.5")}</p>
       ) : null}
 
       <ol className="run-review-list">
@@ -121,7 +122,7 @@ export function StepReviewPanel({
               </div>
             </div>
             <p className="run-review-step-id">
-              步骤 ID：<code>{step.id}</code>
+              {t("activity.app-workspace-activity-runs-runid-step-review-panel.6")}<code>{step.id}</code>
             </p>
 
             <StepReviewForm
@@ -164,6 +165,7 @@ function StepReviewForm({
   onResolved,
   onRefresh,
 }: StepReviewFormProps) {
+  const { t } = useI18n();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<StepReviewDecision | null>(null);
@@ -271,17 +273,16 @@ function StepReviewForm({
     if (error instanceof ApiError && error.status === 409) {
       return (
         <div className="api-error api-error-conflict" role="alert">
-          <strong>该步骤已被处理</strong>
-          <p>该步骤的复核结论已经记录过，不能再次决策。请刷新详情查看最新状态。</p>
-          {hasDetail ? <p className="review-error-detail">服务端说明：{detail}</p> : null}
+          <strong>{t("activity.app-workspace-activity-runs-runid-step-review-panel.7")}</strong>
+          <p>{t("activity.app-workspace-activity-runs-runid-step-review-panel.8")}</p>
+          {hasDetail ? <p className="review-error-detail">{t("activity.app-workspace-activity-runs-runid-step-review-panel.9")}{detail}</p> : null}
           {code ? (
             <p className="review-error-code">
-              错误代码：<code>{code}</code>
+              {t("activity.app-workspace-activity-runs-runid-step-review-panel.10")}<code>{code}</code>
             </p>
           ) : null}
           <button type="button" onClick={onRefresh}>
-            刷新详情
-          </button>
+            {t("activity.app-workspace-activity-runs-runid-step-review-panel.11")}</button>
         </div>
       );
     }
@@ -290,18 +291,18 @@ function StepReviewForm({
       <div className={`api-error api-error-${presentation.kind}`} role="alert">
         <strong>{presentation.title}</strong>
         <p>{presentation.message}</p>
-        {showDetail ? <p className="review-error-detail">服务端说明：{detail}</p> : null}
+        {showDetail ? <p className="review-error-detail">{t("activity.app-workspace-activity-runs-runid-step-review-panel.12")}{detail}</p> : null}
         {code ? (
           <p className="review-error-code">
-            错误代码：<code>{code}</code>
+            {t("activity.app-workspace-activity-runs-runid-step-review-panel.13")}<code>{code}</code>
           </p>
         ) : null}
-        {presentation.action === "sign-in" ? <Link href="/login">重新登录</Link> : null}
+        {presentation.action === "sign-in" ? <Link href="/login">{t("activity.app-workspace-activity-runs-runid-step-review-panel.14")}</Link> : null}
         {presentation.action === "contact-admin" ? (
-          <span className="api-error-hint">请联系工作区管理员。</span>
+          <span className="api-error-hint">{t("activity.app-workspace-activity-runs-runid-step-review-panel.15")}</span>
         ) : null}
         {presentation.action === "retry" ? (
-          <span className="api-error-hint">请核对后再次提交。</span>
+          <span className="api-error-hint">{t("activity.app-workspace-activity-runs-runid-step-review-panel.16")}</span>
         ) : null}
       </div>
     );
@@ -317,39 +318,35 @@ function StepReviewForm({
   return (
     <form
       className="run-review-form"
-      aria-label={`复核步骤 ${step.node_id}`}
+      aria-label={t("activity.app-workspace-activity-runs-runid-step-review-panel.17", { v0: step.node_id })}
       onSubmit={(event) => event.preventDefault()}
       noValidate
     >
       {contactResolution ? (
         <fieldset className="run-review-candidates">
-          <legend>候选联系人（必须选择一位）</legend>
+          <legend>{t("activity.app-workspace-activity-runs-runid-step-review-panel.18")}</legend>
           {candidateStatus === "loading" ? (
             <p className="run-review-candidates-status" role="status">
-              正在加载候选联系人…
-            </p>
+              {t("activity.app-workspace-activity-runs-runid-step-review-panel.19")}</p>
           ) : null}
           {candidateStatus === "error" ? (
             <div className="api-error api-error-unknown" role="alert">
               <strong>{presentApiError(candidateError).title}</strong>
               <p>{presentApiError(candidateError).message}</p>
               <button type="button" onClick={retryCandidates}>
-                重新加载候选联系人
-              </button>
+                {t("activity.app-workspace-activity-runs-runid-step-review-panel.20")}</button>
             </div>
           ) : null}
           {candidateStatus === "loaded" && candidates ? (
             <>
               {candidates.candidates_truncated ? (
                 <p className="run-review-candidates-truncated" role="note">
-                  仅显示前 {candidates.candidates.length} 个候选，共 {candidates.candidate_count}{" "}
-                  个。
-                </p>
+                  {t("activity.app-workspace-activity-runs-runid-step-review-panel.21")}{" "}{candidates.candidates.length} {t("activity.app-workspace-activity-runs-runid-step-review-panel.22")}{" "}{candidates.candidate_count}{" "}
+                  {t("activity.app-workspace-activity-runs-runid-step-review-panel.23")}</p>
               ) : null}
               {candidates.candidates.length === 0 ? (
                 <p className="run-review-candidates-empty" role="note">
-                  该步骤没有可用的候选联系人，无法选择。
-                </p>
+                  {t("activity.app-workspace-activity-runs-runid-step-review-panel.24")}</p>
               ) : (
                 <ul className="run-review-candidates-list">
                   {candidates.candidates.map((candidate) => (
@@ -376,7 +373,7 @@ function StepReviewForm({
                 </ul>
               )}
               {selectedContactId === null && candidates.candidates.length > 0 ? (
-                <p className="run-review-candidates-hint">请选择一个联系人后再点「继续」。</p>
+                <p className="run-review-candidates-hint">{t("activity.app-workspace-activity-runs-runid-step-review-panel.25")}</p>
               ) : null}
             </>
           ) : null}
@@ -384,8 +381,7 @@ function StepReviewForm({
       ) : null}
 
       <label className="filter-field" htmlFor={`${fieldId}-reason`}>
-        复核理由（必填，1–{STEP_REVIEW_REASON_MAX_LENGTH} 字符）
-        <textarea
+        {t("activity.app-workspace-activity-runs-runid-step-review-panel.26")}{STEP_REVIEW_REASON_MAX_LENGTH} {t("activity.app-workspace-activity-runs-runid-step-review-panel.27")}<textarea
           id={`${fieldId}-reason`}
           name="reason"
           rows={3}
@@ -415,7 +411,7 @@ function StepReviewForm({
           disabled={continueDisabled}
           aria-describedby={!canResolve ? deniedId : undefined}
         >
-          {submitting === "continue" ? "正在提交…" : "继续"}
+          {submitting === "continue" ? t("activity.app-workspace-activity-runs-runid-step-review-panel.28") : t("activity.app-workspace-activity-runs-runid-step-review-panel.29")}
         </button>
         <button
           type="button"
@@ -424,9 +420,9 @@ function StepReviewForm({
           disabled={disabled}
           aria-describedby={!canResolve ? deniedId : undefined}
         >
-          {submitting === "terminate" ? "正在提交…" : "终止该分支"}
+          {submitting === "terminate" ? t("activity.app-workspace-activity-runs-runid-step-review-panel.30") : t("activity.app-workspace-activity-runs-runid-step-review-panel.31")}
         </button>
-        <span className="run-review-hint">复核结论只追加记录，提交后不能改写。</span>
+        <span className="run-review-hint">{t("activity.app-workspace-activity-runs-runid-step-review-panel.32")}</span>
       </div>
     </form>
   );

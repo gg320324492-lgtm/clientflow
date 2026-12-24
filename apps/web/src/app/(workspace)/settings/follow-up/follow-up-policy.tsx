@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import type { ApiClient, FollowUpPolicyResponse } from "@clientflow/api-client";
 import { useEffect, useState } from "react";
 
@@ -9,10 +12,16 @@ import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 import { FollowUpPolicyCreateForm } from "./follow-up-policy-create";
 import { formatIntegrationDateTime } from "../integration-format";
 
-const CHANNEL_LABELS: Record<string, string> = { email: "邮件" };
+const CHANNEL_LABELS: Record<string, string> = { get email() {
+    return tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.1");
+  } };
 const PURPOSE_LABELS: Record<string, string> = {
-  marketing: "营销",
-  transactional: "事务性",
+  get marketing() {
+    return tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.2");
+  },
+  get transactional() {
+    return tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.3");
+  },
 };
 
 interface PolicyState {
@@ -38,7 +47,7 @@ function windowLabel(
   offset: number,
 ): string {
   if (start === null && end === null) {
-    return "不限时段";
+    return tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.4");
   }
   return `${start ?? "—"}–${end ?? "—"}（${timezoneName}, ${offsetLabel(offset)}）`;
 }
@@ -63,6 +72,7 @@ export function FollowUpPolicy({
   client: ApiClient;
   canManage?: boolean;
 }) {
+  const { t } = useI18n();
   const [state, setState] = useState<PolicyState>(INITIAL_STATE);
 
   useEffect(() => {
@@ -97,11 +107,11 @@ export function FollowUpPolicy({
   }
 
   if (state.status === "loading") {
-    return <LoadingState label="正在加载跟进策略…" />;
+    return <LoadingState label={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.5")} />;
   }
   if (state.status === "error") {
     return (
-      <IntegrationErrorNotice error={state.error} context="load" subject="跟进策略" />
+      <IntegrationErrorNotice error={state.error} context="load" subject={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.6")} />
     );
   }
 
@@ -120,33 +130,33 @@ export function FollowUpPolicy({
       ) : null}
       {!hasActivePolicy ? (
         <EmptyState
-          title="当前没有生效的跟进策略"
-          description="发送门会阻止自动发送，直到创建一个已生效的策略版本。"
+          title={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.7")}
+          description={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.8")}
         />
       ) : null}
       {hasActivePolicy && policy ? (
       <>
-      <section className="detail-card" aria-label="生效策略">
+      <section className="detail-card" aria-label={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.9")}>
         <header className="detail-card-header">
-          <h2>生效策略</h2>
+          <h2>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.10")}</h2>
         </header>
         <dl className="detail-list">
           <div className="detail-row">
-            <dt>版本</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.11")}</dt>
             <dd>
               <code>{policy.policy_version}</code>
             </dd>
           </div>
           <div className="detail-row">
-            <dt>描述</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.12")}</dt>
             <dd>{policy.description ?? "—"}</dd>
           </div>
           <div className="detail-row">
-            <dt>生效时间</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.13")}</dt>
             <dd>{formatIntegrationDateTime(policy.effective_from)}</dd>
           </div>
           <div className="detail-row">
-            <dt>规则哈希</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.14")}</dt>
             <dd title={policy.rules_hash ?? ""}>
               {policy.rules_hash ? shortHash(policy.rules_hash) : "—"}
             </dd>
@@ -154,24 +164,24 @@ export function FollowUpPolicy({
         </dl>
       </section>
 
-      <section className="detail-card" aria-label="司法管辖区规则">
+      <section className="detail-card" aria-label={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.15")}>
         <header className="detail-card-header">
-          <h2>司法管辖区规则</h2>
+          <h2>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.16")}</h2>
         </header>
         {policy.rules.length === 0 ? (
-          <p className="follow-up-empty-rules">该版本没有任何规则；所有发送都会被阻止。</p>
+          <p className="follow-up-empty-rules">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.17")}</p>
         ) : (
           <div className="follow-up-table-wrap">
             <table className="follow-up-rules">
               <thead>
                 <tr>
-                  <th>管辖区</th>
-                  <th>渠道</th>
-                  <th>目的</th>
-                  <th>允许</th>
-                  <th>本地时间窗</th>
-                  <th>频次</th>
-                  <th>依据</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.18")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.19")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.20")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.21")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.22")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.23")}</th>
+                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.24")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -186,7 +196,7 @@ export function FollowUpPolicy({
                       <span
                         className={`badge ${rule.allowed ? "badge-health-verified" : "badge-health-unverified"}`}
                       >
-                        {rule.allowed ? "允许" : "阻止"}
+                        {rule.allowed ? t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.25") : t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.26")}
                       </span>
                     </td>
                     <td>
@@ -198,8 +208,7 @@ export function FollowUpPolicy({
                       )}
                     </td>
                     <td>
-                      {rule.frequency_limit_per_window} 次 / {rule.frequency_window_hours} 小时
-                    </td>
+                      {rule.frequency_limit_per_window} {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.27")}{" "}{rule.frequency_window_hours} {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.28")}</td>
                     <td>{rule.basis_note}</td>
                   </tr>
                 ))}

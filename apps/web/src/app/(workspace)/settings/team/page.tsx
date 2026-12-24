@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import Link from "next/link";
 
 import { PageContainer } from "@/components/page-container";
 
 import { TeamSettings } from "./team-settings";
 
-export const metadata: Metadata = { title: "团队与角色" };
+
 
 /**
  * 团队与角色（CF-158，S10b）。
@@ -14,16 +17,16 @@ export const metadata: Metadata = { title: "团队与角色" };
  * 租户由服务端会话派生，页面从不传递 ``tenant_id``。
  */
 export default function TeamPage() {
+  const { t } = useI18n();
   return (
     <PageContainer className="page-settings">
       <header className="page-header">
-        <p className="eyebrow">设置</p>
-        <h1>团队与角色</h1>
+        <p className="eyebrow">{t("settingsAdmin.app-workspace-settings-team-page.2")}</p>
+        <h1>{t("settingsAdmin.app-workspace-settings-team-page.3")}</h1>
         <p className="page-summary">
-          查看工作区成员，并为非所有者成员调整角色或暂停/恢复访问。所有者角色只能通过所有权转移更改；任何人都不能修改自己的成员关系。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-team-page.4")}</p>
         <p>
-          <Link href="/settings">← 返回设置</Link>
+          <Link href="/settings">{t("settingsAdmin.app-workspace-settings-team-page.5")}</Link>
         </p>
       </header>
 

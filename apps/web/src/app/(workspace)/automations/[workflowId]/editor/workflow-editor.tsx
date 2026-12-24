@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -65,6 +67,7 @@ const INITIAL_STATE: EditorState = { status: "loading", error: null, loaded: nul
 
 /** 服务端对图的校验说明；只渲染服务端返回的文本，不回显请求体。 */
 function ServerDetail({ error }: { error: unknown }) {
+  const { t } = useI18n();
   if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) {
     return null;
   }
@@ -73,7 +76,7 @@ function ServerDetail({ error }: { error: unknown }) {
   }
   return (
     <p className="editor-server-detail" data-testid="editor-server-detail">
-      服务端说明：{error.message}
+      {t("editor.app-workspace-automations-workflowid-editor-workflow-editor.1")}{error.message}
     </p>
   );
 }
@@ -88,6 +91,7 @@ function ServerDetail({ error }: { error: unknown }) {
  * 并发是 last-write-wins，前端不带 ETag 或版本号。
  */
 export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowEditorProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -155,8 +159,8 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
         applyLoaded({ ...loaded, draft });
         setMessage(
           loaded.created
-            ? `没有草稿，已创建新的草稿 v${draft.version_number}。`
-            : `已载入草稿 v${draft.version_number}。`,
+            ? t("editor.app-workspace-automations-workflowid-editor-workflow-editor.2", { v0: draft.version_number })
+            : t("editor.app-workspace-automations-workflowid-editor-workflow-editor.3", { v0: draft.version_number }),
         );
       },
       (error: unknown) => {
@@ -195,7 +199,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
     setConnectFrom(null);
     if (added) {
       setSelection({ kind: "node", id: added.id });
-      setMessage(`已添加节点「${nodeTypeLabel(entry.type)}」。`);
+      setMessage(t("editor.app-workspace-automations-workflowid-editor-workflow-editor.4", { v0: nodeTypeLabel(entry.type) }));
     }
   }
 
@@ -222,7 +226,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
       return;
     }
     setGraph((current) => connectNodes(current, registryIndex, from, to));
-    setMessage(`已连接「${nodeLabel(from)} → ${nodeLabel(to)}」。`);
+    setMessage(t("editor.app-workspace-automations-workflowid-editor-workflow-editor.5", { v0: nodeLabel(from), v1: nodeLabel(to) }));
   }
 
   function handleChangeConfig(nodeId: string, name: string, value: unknown) {
@@ -272,14 +276,14 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
             }
           : current.loaded,
       }));
-      return `已保存到草稿 v${saved.version_number}（版本号不变）。`;
+      return t("editor.app-workspace-automations-workflowid-editor-workflow-editor.6", { v0: saved.version_number });
     });
   }
 
   function handleValidate() {
     void runAction(async () => {
       const result = await client.validateGraph(workflowId, { graph: serializeGraph(graph) });
-      return `校验通过：${result.node_count} 个节点，${result.edge_count} 条连线。`;
+      return t("editor.app-workspace-automations-workflowid-editor-workflow-editor.7", { v0: result.node_count, v1: result.edge_count });
     });
   }
 
@@ -290,7 +294,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
     void runAction(async () => {
       const published = await client.publishVersion(workflowId, draft.id);
       setReloadToken((token) => token + 1);
-      return `已发布 v${published.version_number}。`;
+      return t("editor.app-workspace-automations-workflowid-editor-workflow-editor.8", { v0: published.version_number });
     });
   }
 
@@ -301,19 +305,19 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
       });
       setReloadToken((token) => token + 1);
       const target = detail.versions.find((version) => version.id === targetVersionId);
-      return `已回滚到 v${target?.version_number ?? "所选版本"}。`;
+      return t("editor.app-workspace-automations-workflowid-editor-workflow-editor.9", { v0: target?.version_number ?? t("editor.selectedVersionFallback") });
     });
   }
 
   if (state.status === "loading") {
-    return <LoadingState label="正在加载工作流编辑器…" />;
+    return <LoadingState label={t("editor.app-workspace-automations-workflowid-editor-workflow-editor.10")} />;
   }
 
   if (state.status === "no-draft") {
     return (
       <ErrorState
-        title="没有可编辑的草稿"
-        description="这个工作流目前没有草稿版本，而新建草稿需要 workflow:manage 权限。请联系管理员。"
+        title={t("editor.app-workspace-automations-workflowid-editor-workflow-editor.11")}
+        description={t("editor.app-workspace-automations-workflowid-editor-workflow-editor.12")}
       />
     );
   }
@@ -323,7 +327,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
       <IntegrationErrorNotice
         error={state.error}
         context="load"
-        subject="工作流编辑器"
+        subject={t("editor.app-workspace-automations-workflowid-editor-workflow-editor.13")}
         onRetry={() => setReloadToken((token) => token + 1)}
       />
     );
@@ -344,7 +348,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
         onPublish={handlePublish}
         onRollback={handleRollback}
       />
-      <IntegrationErrorNotice error={actionError} context="action" subject="工作流编辑器" />
+      <IntegrationErrorNotice error={actionError} context="action" subject={t("editor.app-workspace-automations-workflowid-editor-workflow-editor.14")} />
       <ServerDetail error={actionError} />
       <div className="editor-body">
         <NodePalette entries={palette} canManage={canManage} onAdd={handleAddNode} />
@@ -359,7 +363,7 @@ export function WorkflowEditor({ workflowId, client: injectedClient }: WorkflowE
           onStartConnect={(nodeId) => {
             setConnectFrom(nodeId);
             setMessage(
-              `连边模式：从「${nodeLabel(nodeId)}」出发，移动到目标节点后按 Enter；按 Esc 取消。`,
+              t("editor.app-workspace-automations-workflowid-editor-workflow-editor.15", { v0: nodeLabel(nodeId) }),
             );
           }}
           onCancelConnect={() => setConnectFrom(null)}

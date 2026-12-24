@@ -3658,3 +3658,49 @@ code {
 .team-invite-form .api-error {
   margin: 0;
 }
+
+/* i18n：在 Provider 读取完持久化语言前隐藏页面，避免先中文后英文的闪烁 */
+html.i18n-loading body {
+  visibility: hidden;
+}
+
+.locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.locale-switcher-button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.locale-switcher-button.is-active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.locale-switcher-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.login-locale {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.login-page {
+  position: relative;
+}

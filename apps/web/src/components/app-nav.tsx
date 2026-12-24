@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 
+import { useI18n } from "@/components/i18n-provider";
 import { isActiveNavItem, visibleNavItems } from "@/lib/navigation";
 
 export interface AppNavProps {
@@ -13,9 +16,10 @@ export interface AppNavProps {
  */
 export function AppNav({ permissions, pathname }: AppNavProps) {
   const items = visibleNavItems(permissions);
+  const { t } = useI18n();
 
   return (
-    <nav className="app-nav" aria-label="主导航">
+    <nav className="app-nav" aria-label={t("common.mainNav")}>
       <ul>
         {items.map((item) => {
           const active = isActiveNavItem(item.href, pathname);

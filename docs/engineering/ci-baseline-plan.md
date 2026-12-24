@@ -13,7 +13,7 @@
 | Workflow | Trigger | Checks | Permissions | Gaps |
 |---|---|---|---|---|
 | `ci-docs.yml` (`CI — docs baseline`) | PR, push `main`, manual, weekly schedule | gitleaks, V0.2.1 SHA-256, Markdown links, actionlint | `contents: read` | All four jobs are required checks; job runtimes ~5–20s |
-| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL; frontend lint/types/tests/build; `pip-audit` on `uv.lock`; `pnpm audit` on `pnpm-lock.yaml` | `contents: read` | All five jobs are required checks; the two dependency-audit jobs added 2026-12-08 became required on 2026-12-14; no runtime baseline recorded yet |
+| `ci-app.yml` (`CI — application (Stage 1)`) | PR, push `main`, manual | Ruff format/check, mypy, unit tests; Alembic upgrade/check/downgrade; integration + tenant/authorization tests on ephemeral PostgreSQL; frontend lint/types/tests/build; `pip-audit` on `uv.lock`; `pnpm audit` on `pnpm-lock.yaml`; Trivy image scan of backend/web images (informational, CF-203) | `contents: read` | Five required jobs; the two dependency-audit jobs added 2026-12-08 became required on 2026-12-14; the `image-scan` job (CF-203) is informational, not required; no runtime baseline recorded yet |
 
 **Existing checks: Stage 0 (four jobs) + Stage 1 (three required jobs) + two dependency audits — all nine are merge-blocking required checks** (the audits were promoted on 2026-12-14). The CF-001 probes below were the pre-scaffold baseline.
 
@@ -82,6 +82,7 @@
 | `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 | `gitleaks/gitleaks-action` | v3.0.0 | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
 | `lycheeverse/lychee-action` | v2.9.0 | `e7477775783ea5526144ba13e8db5eec57747ce8` |
+| `aquasecurity/trivy-action` | v0.36.0 | `ed142fd0673e97e23eac54620cfb913e5ce36c25` |
 
 - **No credentials in YAML.** No secrets are needed for Stage 0/1. Postgres service containers use throwaway local credentials.
 - **CI ≠ deployment.** No deploy workflow in this baseline.

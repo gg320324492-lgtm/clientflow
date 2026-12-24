@@ -59,6 +59,17 @@ ENV NODE_ENV=production \
 RUN groupadd --system --gid 1001 clientflow \
  && useradd --system --uid 1001 --gid clientflow --home-dir /app --no-create-home clientflow
 
+# Apply Debian security updates at build time: the pinned base tag is not
+# rebuilt when a fixed package lands in bookworm-security (CF-203).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
+# The runtime only runs `node apps/web/server.js`; npm/corepack are build-time
+# tools and ship their own outdated dependencies (Trivy: npm/node_modules/*).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 WORKDIR /app
 
 # Monorepo standalone layout: server entry is apps/web/server.js, with the

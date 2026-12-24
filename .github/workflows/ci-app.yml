@@ -205,3 +205,45 @@ jobs:
             and .metadata.vulnerabilities.high == 0
             and .metadata.vulnerabilities.critical == 0
           ' "$report" > /dev/null
+
+  image-scan:
+    # CF-203 / RC2 C5 extension. INFORMATIONAL: not a required check in the
+    # `main-protection` ruleset. Builds the two first-party images and scans
+    # their OS packages and language dependencies with a pinned Trivy.
+    # HIGH/CRITICAL findings with an available fix fail the job; unfixed
+    # base-image advisories are ignored (--ignore-unfixed) so a base-image
+    # CVE does not block every unrelated PR.
+    name: Images — container OS and dependency scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build backend image
+        run: docker build -f infra/docker/backend.Dockerfile -t clientflow/backend:scan .
+
+      - name: Build web image
+        run: docker build -f infra/docker/web.Dockerfile -t clientflow/web:scan .
+
+      - name: Scan backend image (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: clientflow/backend:scan
+          version: v0.77.0
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: "true"
+          vuln-type: os,library
+          format: table
+
+      - name: Scan web image (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: clientflow/web:scan
+          version: v0.77.0
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: "true"
+          vuln-type: os,library
+          format: table

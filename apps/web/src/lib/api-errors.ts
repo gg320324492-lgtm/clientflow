@@ -1,5 +1,7 @@
 import { ApiError, NetworkError } from "@clientflow/api-client";
 
+import { tr } from "@/lib/i18n/translate";
+
 export type ErrorKind = "unauthorized" | "forbidden" | "network" | "unknown";
 
 export interface ErrorPresentation {
@@ -21,23 +23,23 @@ export function presentApiError(error: unknown): ErrorPresentation {
     if (error.status === 401) {
       return {
         kind: "unauthorized",
-        title: "登录已过期",
-        message: "你的登录状态已失效，请重新登录后继续。",
+        title: tr("errors.api.unauthorized.title"),
+        message: tr("errors.api.unauthorized.message"),
         action: "sign-in",
       };
     }
     if (error.status === 403) {
       return {
         kind: "forbidden",
-        title: "没有访问权限",
-        message: "当前工作区角色无权查看此内容，请联系管理员调整权限。",
+        title: tr("errors.api.forbidden.title"),
+        message: tr("errors.api.forbidden.message"),
         action: "contact-admin",
       };
     }
     return {
       kind: "unknown",
-      title: "请求失败",
-      message: error.message || `服务返回了意外状态（HTTP ${error.status}）。`,
+      title: tr("errors.api.unknown.title"),
+      message: error.message || tr("errors.api.unknown.message", { status: error.status }),
       action: "retry",
     };
   }
@@ -45,16 +47,16 @@ export function presentApiError(error: unknown): ErrorPresentation {
   if (error instanceof NetworkError) {
     return {
       kind: "network",
-      title: "无法连接服务",
-      message: "请确认后端服务已经启动，然后重试。",
+      title: tr("errors.api.network.title"),
+      message: tr("errors.api.network.message"),
       action: "retry",
     };
   }
 
   return {
     kind: "unknown",
-    title: "加载失败",
-    message: "发生了未预期的错误，请稍后重试。",
+    title: tr("errors.api.fallback.title"),
+    message: tr("errors.api.fallback.message"),
     action: "retry",
   };
 }

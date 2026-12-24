@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   type ApiClient,
@@ -24,24 +27,24 @@ function memberLabel(member: TeamMember): string {
 
 function bulkAssignmentErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "批量指派失败，请稍后再试。";
+    return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.1");
   }
   switch (error.code) {
     case "invalid_lead_ids":
-      return "每次最多指派 100 条线索。";
+      return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.2");
     case "assignee_not_found":
-      return "该成员不在当前工作区。";
+      return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.3");
     case "assignee_inactive":
-      return "只能指派活跃成员。";
+      return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.4");
     case "lead_not_found":
-      return "所选线索中有不存在或已删除的线索，请刷新后重试。";
+      return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.5");
     case "permission_denied":
-      return "没有批量指派的权限。";
+      return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.6");
     default:
       if (error.isUnauthorized) {
-        return "登录已过期，请重新登录。";
+        return tr("leads.app-workspace-leads-lead-bulk-assignment-bar.7");
       }
-      return error.message || "批量指派失败，请稍后再试。";
+      return error.message || tr("leads.app-workspace-leads-lead-bulk-assignment-bar.8");
   }
 }
 
@@ -57,6 +60,7 @@ export function LeadBulkAssignmentBar({
   onAssigned,
   onCancel,
 }: LeadBulkAssignmentBarProps) {
+  const { t } = useI18n();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [membersStatus, setMembersStatus] = useState<MembersStatus>("loading");
   const [membersReloadToken, setMembersReloadToken] = useState(0);
@@ -115,25 +119,23 @@ export function LeadBulkAssignmentBar({
   }
 
   return (
-    <div className="bulk-assignment-bar" role="region" aria-label="批量指派">
-      <span className="bulk-assignment-count">已选 {selectedLeadIds.length} 条线索</span>
+    <div className="bulk-assignment-bar" role="region" aria-label={t("leads.app-workspace-leads-lead-bulk-assignment-bar.9")}>
+      <span className="bulk-assignment-count">{t("leads.app-workspace-leads-lead-bulk-assignment-bar.10")}{" "}{selectedLeadIds.length} {t("leads.app-workspace-leads-lead-bulk-assignment-bar.11")}</span>
 
       {membersStatus === "error" ? (
         <span className="bulk-assignment-error" role="alert">
-          无法加载成员列表。
-          <button type="button" className="button-ghost" onClick={retryMembers}>
-            重试
-          </button>
+          {t("leads.app-workspace-leads-lead-bulk-assignment-bar.12")}<button type="button" className="button-ghost" onClick={retryMembers}>
+            {t("leads.app-workspace-leads-lead-bulk-assignment-bar.13")}</button>
         </span>
       ) : (
         <label className="bulk-assignment-field">
-          <span>负责人</span>
+          <span>{t("leads.app-workspace-leads-lead-bulk-assignment-bar.14")}</span>
           <select
             value={assignee}
             disabled={pending || membersStatus !== "loaded"}
             onChange={(event) => setAssignee(event.target.value)}
           >
-            <option value="">未指派</option>
+            <option value="">{t("leads.app-workspace-leads-lead-bulk-assignment-bar.15")}</option>
             {assignableMembers.map((member) => (
               <option key={member.membership_id} value={member.membership_id}>
                 {memberLabel(member)}
@@ -151,7 +153,7 @@ export function LeadBulkAssignmentBar({
           pending || membersStatus !== "loaded" || selectedLeadIds.length === 0
         }
       >
-        {pending ? "正在应用…" : "应用"}
+        {pending ? t("leads.app-workspace-leads-lead-bulk-assignment-bar.16") : t("leads.app-workspace-leads-lead-bulk-assignment-bar.17")}
       </button>
       <button
         type="button"
@@ -159,8 +161,7 @@ export function LeadBulkAssignmentBar({
         onClick={onCancel}
         disabled={pending}
       >
-        取消选择
-      </button>
+        {t("leads.app-workspace-leads-lead-bulk-assignment-bar.18")}</button>
 
       {error !== null ? (
         <p className="bulk-assignment-error" role="alert">

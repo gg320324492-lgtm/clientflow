@@ -1,3 +1,6 @@
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+
 import type { RunActivitySummary } from "@clientflow/api-client";
 import Link from "next/link";
 
@@ -23,6 +26,7 @@ export interface ActivityRunListProps {
  * 具体安全错误在详情页展示。
  */
 export function ActivityRunList({ runs }: ActivityRunListProps) {
+  const { t } = useI18n();
   return (
     <ul className="activity-run-list">
       {runs.map((run) => (
@@ -43,36 +47,35 @@ export function ActivityRunList({ runs }: ActivityRunListProps) {
 
             <span className="activity-run-times">
               <span>
-                <span className="activity-run-label">开始</span>
+                <span className="activity-run-label">{t("activity.app-workspace-activity-activity-run-list.1")}</span>
                 {formatActivityTimestamp(run.started_at)}
               </span>
               <span>
-                <span className="activity-run-label">结束</span>
+                <span className="activity-run-label">{t("activity.app-workspace-activity-activity-run-list.2")}</span>
                 {formatActivityTimestamp(run.finished_at)}
               </span>
               <span>
-                <span className="activity-run-label">耗时</span>
+                <span className="activity-run-label">{t("activity.app-workspace-activity-activity-run-list.3")}</span>
                 {formatRunDuration(run.started_at, run.finished_at)}
               </span>
             </span>
 
             <span className="activity-run-meta">
               <span>
-                <span className="activity-run-label">工作流</span>
+                <span className="activity-run-label">{t("activity.app-workspace-activity-activity-run-list.4")}</span>
                 <code>{run.workflow_id}</code>
               </span>
               <span>
-                <span className="activity-run-label">错误码</span>
+                <span className="activity-run-label">{t("activity.app-workspace-activity-activity-run-list.5")}</span>
                 <code>{run.error_code ?? "—"}</code>
               </span>
               <span className="activity-run-window" title={formatRunWindow(run.started_at, run.finished_at)}>
-                {run.lead_id ? `线索 ${run.lead_id}` : "无关联线索"}
+                {run.lead_id ? t("activity.app-workspace-activity-activity-run-list.6", { v0: run.lead_id }) : t("activity.app-workspace-activity-activity-run-list.7")}
               </span>
             </span>
 
             <span className="activity-run-open" aria-hidden="true">
-              查看详情 →
-            </span>
+              {t("activity.app-workspace-activity-activity-run-list.8")}</span>
           </Link>
         </li>
       ))}

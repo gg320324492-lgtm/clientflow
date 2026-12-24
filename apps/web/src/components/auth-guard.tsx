@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { ErrorState, LoadingState } from "@/components/async-state";
 import { presentApiError } from "@/lib/api-errors";
 import { useSession } from "@/components/session-provider";
@@ -20,6 +22,7 @@ export interface AuthGuardProps {
  */
 export function AuthGuard({ children }: AuthGuardProps) {
   const { status, error, retry } = useSession();
+  const { t } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -33,11 +36,11 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }, [status, pathname, router]);
 
   if (status === "loading") {
-    return <LoadingState label="正在验证登录状态…" />;
+    return <LoadingState label={t("auth.guard.checking")} />;
   }
 
   if (status === "unauthenticated") {
-    return <LoadingState label="正在跳转到登录页…" />;
+    return <LoadingState label={t("auth.guard.redirecting")} />;
   }
 
   if (status === "forbidden") {
@@ -46,7 +49,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
       <ErrorState
         title={presentation.title}
         description={presentation.message}
-        action={<a href="/login">切换账号</a>}
+        action={<a href="/login">{t("auth.guard.switchAccount")}</a>}
       />
     );
   }
@@ -57,7 +60,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
       <ErrorState
         title={presentation.title}
         description={presentation.message}
-        action={<button onClick={retry}>重试</button>}
+        action={<button onClick={retry}>{t("common.retry")}</button>}
       />
     );
   }

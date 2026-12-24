@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   createApiClient,
@@ -22,17 +25,17 @@ type MembersStatus = "loading" | "loaded" | "error";
 
 function assignmentErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "指派失败，请稍后再试。";
+    return tr("leads.app-workspace-leads-leadid-lead-assignment-control.1");
   }
   switch (error.code) {
     case "assignee_not_found":
-      return "该成员不在当前工作区。";
+      return tr("leads.app-workspace-leads-leadid-lead-assignment-control.2");
     case "assignee_inactive":
-      return "只能指派活跃成员。";
+      return tr("leads.app-workspace-leads-leadid-lead-assignment-control.3");
     case "lead_not_found":
-      return "线索不存在或已被删除。";
+      return tr("leads.app-workspace-leads-leadid-lead-assignment-control.4");
     default:
-      return error.message || "指派失败，请稍后再试。";
+      return error.message || tr("leads.app-workspace-leads-leadid-lead-assignment-control.5");
   }
 }
 
@@ -47,6 +50,7 @@ function memberLabel(member: TeamMember): string {
  * 保存后本地立即更新并刷新详情，清空时发送 ``null``。
  */
 export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssignmentControlProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -108,7 +112,7 @@ export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssi
       });
       setAssignedId(response.assigned_membership_id);
       setSelected(response.assigned_membership_id ?? "");
-      setNotice(response.changed ? "负责人已更新。" : "负责人未变化。");
+      setNotice(response.changed ? t("leads.app-workspace-leads-leadid-lead-assignment-control.6") : t("leads.app-workspace-leads-leadid-lead-assignment-control.7"));
       routerRef.current.refresh();
     } catch (cause) {
       setError(cause);
@@ -118,26 +122,25 @@ export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssi
   }
 
   return (
-    <section className="detail-card lead-assignment-card" aria-label="线索负责人">
+    <section className="detail-card lead-assignment-card" aria-label={t("leads.app-workspace-leads-leadid-lead-assignment-control.8")}>
       <header className="detail-card-header">
-        <h2>负责人</h2>
+        <h2>{t("leads.app-workspace-leads-leadid-lead-assignment-control.9")}</h2>
       </header>
 
       {canAssign ? (
         <div className="lead-assignment-controls">
           <label className="filter-field" htmlFor={`lead-assignee-${lead.id}`}>
-            指派给
-            <select
+            {t("leads.app-workspace-leads-leadid-lead-assignment-control.10")}<select
               id={`lead-assignee-${lead.id}`}
               value={selected}
               onChange={(event) => setSelected(event.target.value)}
               disabled={pending || membersStatus === "loading"}
             >
-              <option value="">未指派</option>
+              <option value="">{t("leads.app-workspace-leads-leadid-lead-assignment-control.11")}</option>
               {options.map((member) => (
                 <option key={member.membership_id} value={member.membership_id}>
                   {memberLabel(member)}
-                  {member.status !== "active" ? "（非活跃）" : ""}
+                  {member.status !== "active" ? t("leads.app-workspace-leads-leadid-lead-assignment-control.12") : ""}
                 </option>
               ))}
             </select>
@@ -150,22 +153,21 @@ export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssi
             }}
             disabled={pending || membersStatus === "loading"}
           >
-            {pending ? "正在保存…" : "保存负责人"}
+            {pending ? t("leads.app-workspace-leads-leadid-lead-assignment-control.13") : t("leads.app-workspace-leads-leadid-lead-assignment-control.14")}
           </button>
         </div>
       ) : (
         <p className="lead-assignment-readonly">
-          {assignee ? memberLabel(assignee) : assignedId ? `成员 ${assignedId.slice(0, 8)}` : "未指派"}
+          {assignee ? memberLabel(assignee) : assignedId ? t("leads.app-workspace-leads-leadid-lead-assignment-control.15", { v0: assignedId.slice(0, 8) }) : t("leads.app-workspace-leads-leadid-lead-assignment-control.16")}
         </p>
       )}
 
       {canAssign && !assignee && !assignedId ? (
-        <p className="lead-assignment-hint">当前线索还没有负责人。</p>
+        <p className="lead-assignment-hint">{t("leads.app-workspace-leads-leadid-lead-assignment-control.17")}</p>
       ) : null}
       {membersStatus === "error" ? (
         <p className="lead-assignment-hint" role="status">
-          成员列表加载失败，保存前请刷新页面。
-        </p>
+          {t("leads.app-workspace-leads-leadid-lead-assignment-control.18")}</p>
       ) : null}
       {notice ? (
         <p className="lead-assignment-notice" role="status">

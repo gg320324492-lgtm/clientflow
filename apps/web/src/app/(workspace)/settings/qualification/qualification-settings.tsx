@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   createApiClient,
   type ApiClient,
@@ -11,23 +14,45 @@ import { LoadingState } from "@/components/async-state";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 
 const FIELD_LABELS: Record<string, string> = {
-  contact_name: "联系人姓名",
-  company: "公司",
-  intent: "意向",
-  budget_signal: "预算信号",
-  timeline: "时间线",
+  get contact_name() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.1");
+  },
+  get company() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.2");
+  },
+  get intent() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.3");
+  },
+  get budget_signal() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.4");
+  },
+  get timeline() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.5");
+  },
 };
 
 const QUALIFICATION_OUTCOME_LABELS: Record<string, string> = {
-  qualified: "合格",
-  not_qualified: "不合格",
-  needs_review: "人工复核",
+  get qualified() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.6");
+  },
+  get not_qualified() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.7");
+  },
+  get needs_review() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.8");
+  },
 };
 
 const ROUTING_OUTCOME_LABELS: Record<string, string> = {
-  auto_qualified: "自动合格",
-  auto_rejected: "自动拒绝",
-  needs_review: "人工复核",
+  get auto_qualified() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.9");
+  },
+  get auto_rejected() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.10");
+  },
+  get needs_review() {
+    return tr("settingsAdmin.app-workspace-settings-qualification-qualification-settings.11");
+  },
 };
 
 function label(labels: Record<string, string>, value: string): string {
@@ -61,6 +86,7 @@ export interface QualificationSettingsProps {
 export function QualificationSettings({
   client: injectedClient,
 }: QualificationSettingsProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
 
@@ -86,14 +112,14 @@ export function QualificationSettings({
   }, [client]);
 
   if (state.status === "loading") {
-    return <LoadingState label="正在加载资格规则…" />;
+    return <LoadingState label={t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.12")} />;
   }
   if (state.status === "error") {
     return (
       <IntegrationErrorNotice
         error={state.error}
         context="load"
-        subject="资格规则"
+        subject={t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.13")}
       />
     );
   }
@@ -106,8 +132,7 @@ export function QualificationSettings({
   return (
     <div className="qualification-settings">
       <p className="qualification-note">
-        策略由代码注册，本页只读。修改资格规则需要注册新的策略版本并部署；已有运行仍保留其启动时的策略版本。
-      </p>
+        {t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.14")}</p>
 
       {settings.policies.map((policy) => {
         const isDefault =
@@ -116,31 +141,31 @@ export function QualificationSettings({
           <section
             key={policy.routing_version}
             className="detail-card"
-            aria-label={`资格策略 ${policy.routing_version}`}
+            aria-label={t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.15", { v0: policy.routing_version })}
           >
             <header className="detail-card-header">
               <h2>
                 {policy.routing_version}
                 {isDefault ? (
-                  <span className="qualification-default-badge">默认版本</span>
+                  <span className="qualification-default-badge">{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.16")}</span>
                 ) : null}
               </h2>
             </header>
 
             <dl className="detail-list">
               <div className="detail-row">
-                <dt>整体置信度阈值</dt>
+                <dt>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.17")}</dt>
                 <dd>{policy.overall_confidence_threshold.toFixed(2)}</dd>
               </div>
             </dl>
 
-            <h3>字段阈值</h3>
+            <h3>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.18")}</h3>
             <div className="qualification-table-wrap">
               <table className="qualification-rules">
                 <thead>
                   <tr>
-                    <th>字段</th>
-                    <th>最低置信度</th>
+                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.19")}</th>
+                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.20")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -154,13 +179,13 @@ export function QualificationSettings({
               </table>
             </div>
 
-            <h3>结果路由</h3>
+            <h3>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.21")}</h3>
             <div className="qualification-table-wrap">
               <table className="qualification-rules">
                 <thead>
                   <tr>
-                    <th>资格结果</th>
-                    <th>路由结果</th>
+                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.22")}</th>
+                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.23")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -183,8 +208,7 @@ export function QualificationSettings({
       })}
 
       <p className="qualification-note">
-        「人工复核」永不自动路由：缺少置信度、低于阈值或结果冲突的线索都会进入人工队列。
-      </p>
+        {t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.24")}</p>
     </div>
   );
 }

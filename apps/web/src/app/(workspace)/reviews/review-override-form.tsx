@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   type ApiClient,
@@ -36,6 +38,7 @@ export interface ReviewOverrideFormProps {
  * 4xx problem-details 的 `detail` 与 `code` 原样展示，不吞错。
  */
 export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideFormProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<ReviewOverrideDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<ReviewOverrideValidation>(EMPTY_ERRORS);
   const [submitting, setSubmitting] = useState(false);
@@ -84,18 +87,18 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
       <div className={`api-error api-error-${presentation.kind}`} role="alert">
         <strong>{presentation.title}</strong>
         <p>{presentation.message}</p>
-        {showDetail ? <p className="review-error-detail">服务端说明：{detail}</p> : null}
+        {showDetail ? <p className="review-error-detail">{t("reviews.app-workspace-reviews-review-override-form.1")}{detail}</p> : null}
         {code ? (
           <p className="review-error-code">
-            错误代码：<code>{code}</code>
+            {t("reviews.app-workspace-reviews-review-override-form.2")}<code>{code}</code>
           </p>
         ) : null}
-        {presentation.action === "sign-in" ? <Link href="/login">重新登录</Link> : null}
+        {presentation.action === "sign-in" ? <Link href="/login">{t("reviews.app-workspace-reviews-review-override-form.3")}</Link> : null}
         {presentation.action === "contact-admin" ? (
-          <span className="api-error-hint">请联系工作区管理员。</span>
+          <span className="api-error-hint">{t("reviews.app-workspace-reviews-review-override-form.4")}</span>
         ) : null}
         {presentation.action === "retry" ? (
-          <span className="api-error-hint">请核对后再次提交。</span>
+          <span className="api-error-hint">{t("reviews.app-workspace-reviews-review-override-form.5")}</span>
         ) : null}
       </div>
     );
@@ -104,16 +107,15 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
   return (
     <form
       className="review-override"
-      aria-label={`复核线索 ${item.lead_id}`}
+      aria-label={t("reviews.app-workspace-reviews-review-override-form.6", { v0: item.lead_id })}
       onSubmit={handleSubmit}
       noValidate
     >
-      <h3>记录人工复核结论</h3>
+      <h3>{t("reviews.app-workspace-reviews-review-override-form.7")}</h3>
 
       <div className="review-override-grid">
         <label className="filter-field" htmlFor={`${fieldId}-outcome`}>
-          复核结论
-          <select
+          {t("reviews.app-workspace-reviews-review-override-form.8")}<select
             id={`${fieldId}-outcome`}
             name="outcome"
             value={draft.outcome}
@@ -124,7 +126,7 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
             aria-describedby={errors.outcome ? `${fieldId}-outcome-error` : undefined}
             disabled={submitting}
           >
-            <option value="">请选择结论</option>
+            <option value="">{t("reviews.app-workspace-reviews-review-override-form.9")}</option>
             <option value="qualified">{REVIEW_RESOLUTION_LABELS.qualified}</option>
             <option value="not_qualified">{REVIEW_RESOLUTION_LABELS.not_qualified}</option>
           </select>
@@ -136,8 +138,7 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
         </label>
 
         <label className="filter-field filter-field-wide" htmlFor={`${fieldId}-reason`}>
-          复核理由（必填，1–{REVIEW_REASON_MAX_LENGTH} 字符）
-          <textarea
+          {t("reviews.app-workspace-reviews-review-override-form.10")}{REVIEW_REASON_MAX_LENGTH} {t("reviews.app-workspace-reviews-review-override-form.11")}<textarea
             id={`${fieldId}-reason`}
             name="reason"
             rows={3}
@@ -162,9 +163,9 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
 
       <div className="filter-actions">
         <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? "正在提交…" : "记录复核结论"}
+          {submitting ? t("reviews.app-workspace-reviews-review-override-form.12") : t("reviews.app-workspace-reviews-review-override-form.13")}
         </button>
-        <span className="filter-hint">覆盖只追加记录，原始路由判定不会被改写。</span>
+        <span className="filter-hint">{t("reviews.app-workspace-reviews-review-override-form.14")}</span>
       </div>
     </form>
   );

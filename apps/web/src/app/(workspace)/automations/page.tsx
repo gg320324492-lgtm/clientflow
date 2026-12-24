@@ -1,8 +1,11 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 
 import { AutomationsStatus } from "./automations-status";
 
-export const metadata: Metadata = { title: "自动化状态" };
+
 
 /**
  * 自动化状态（CF-075）。
@@ -12,14 +15,14 @@ export const metadata: Metadata = { title: "自动化状态" };
  * 所有数据请求在客户端完成，租户由服务端会话派生。
  */
 export default function AutomationsPage() {
+  const { t } = useI18n();
   return (
     <section className="page page-automations">
       <header className="page-header">
-        <p className="eyebrow">自动化</p>
-        <h1>自动化状态</h1>
+        <p className="eyebrow">{t("automations.app-workspace-automations-page.2")}</p>
+        <h1>{t("automations.app-workspace-automations-page.3")}</h1>
         <p className="page-summary">
-          查看预置自动化的当前状态、活动版本与最近一次运行。暂停自动化只阻断新触发；紧急出站暂停是另一个独立的安全控件。
-        </p>
+          {t("automations.app-workspace-automations-page.4")}</p>
       </header>
 
       <AutomationsStatus />

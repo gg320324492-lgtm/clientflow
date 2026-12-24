@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from "@/lib/i18n/translate";
+
 import type {
   CrmMappingKind,
   EmailConnection,
@@ -36,16 +38,30 @@ export function emailHealthState(connection: EmailConnection): ConnectionHealthS
 }
 
 export const HIGHLEVEL_HEALTH_LABELS: Record<HighLevelHealthStatus, string> = {
-  unknown: "尚未测试",
-  healthy: "健康",
-  degraded: "降级",
-  failing: "失败",
+  get unknown() {
+    return tr("settings.app-workspace-settings-integration-format.1");
+  },
+  get healthy() {
+    return tr("settings.app-workspace-settings-integration-format.2");
+  },
+  get degraded() {
+    return tr("settings.app-workspace-settings-integration-format.3");
+  },
+  get failing() {
+    return tr("settings.app-workspace-settings-integration-format.4");
+  },
 };
 
 export const HIGHLEVEL_TEST_STATUS_LABELS: Record<HighLevelConnectionTestStatus, string> = {
-  connected: "连接正常",
-  degraded: "降级",
-  failed: "失败",
+  get connected() {
+    return tr("settings.app-workspace-settings-integration-format.5");
+  },
+  get degraded() {
+    return tr("settings.app-workspace-settings-integration-format.6");
+  },
+  get failed() {
+    return tr("settings.app-workspace-settings-integration-format.7");
+  },
 };
 
 export const EMAIL_PROVIDER_LABELS: Record<EmailProvider, string> = {
@@ -54,19 +70,33 @@ export const EMAIL_PROVIDER_LABELS: Record<EmailProvider, string> = {
 };
 
 export const EMAIL_REGION_LABELS: Record<EmailRegion, string> = {
-  eu: "欧盟",
-  us: "美国",
+  get eu() {
+    return tr("settings.app-workspace-settings-integration-format.8");
+  },
+  get us() {
+    return tr("settings.app-workspace-settings-integration-format.9");
+  },
 };
 
 export const SENDER_VERIFICATION_LABELS: Record<SenderVerificationStatus, string> = {
-  unverified: "未验证",
-  verified: "已验证",
-  failed: "验证失败",
+  get unverified() {
+    return tr("settings.app-workspace-settings-integration-format.10");
+  },
+  get verified() {
+    return tr("settings.app-workspace-settings-integration-format.11");
+  },
+  get failed() {
+    return tr("settings.app-workspace-settings-integration-format.12");
+  },
 };
 
 export const CRM_MAPPING_KIND_LABELS: Record<CrmMappingKind, string> = {
-  canonical: "标准",
-  custom: "自定义",
+  get canonical() {
+    return tr("settings.app-workspace-settings-integration-format.13");
+  },
+  get custom() {
+    return tr("settings.app-workspace-settings-integration-format.14");
+  },
 };
 
 /** 展示时间；空值显示破折号，解析失败时原样返回服务端字符串。 */
@@ -78,7 +108,7 @@ export function formatIntegrationDateTime(value: string | null): string {
   if (Number.isNaN(timestamp)) {
     return value;
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(timestamp);

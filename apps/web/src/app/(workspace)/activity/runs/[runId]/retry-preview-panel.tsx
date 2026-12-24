@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -54,6 +56,7 @@ export interface RetryPreviewPanelProps {
  * external_operation_state 如实说明原因，不用可点击的假按钮掩盖。
  */
 export function RetryPreviewPanel({ runId, client: injectedClient }: RetryPreviewPanelProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -95,10 +98,9 @@ export function RetryPreviewPanel({ runId, client: injectedClient }: RetryPrevie
     <section className="run-section run-retry" aria-labelledby="run-retry-heading">
       <div className="run-retry-head">
         <div>
-          <h2 id="run-retry-heading">重试资格预览</h2>
+          <h2 id="run-retry-heading">{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.1")}</h2>
           <p className="run-retry-note">
-            只读检查：调用 retry-preview，不创建重试、不修改运行状态。
-          </p>
+            {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.2")}</p>
         </div>
         {canPreview ? (
           <button
@@ -106,20 +108,18 @@ export function RetryPreviewPanel({ runId, client: injectedClient }: RetryPrevie
             onClick={load}
             disabled={state.status === "loading"}
           >
-            {state.status === "loading" ? "正在检查…" : "检查重试资格"}
+            {state.status === "loading" ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.3") : t("activity.app-workspace-activity-runs-runid-retry-preview-panel.4")}
           </button>
         ) : null}
       </div>
 
       {!canPreview ? (
         <p className="run-retry-denied">
-          当前工作区角色没有 <code>operation:retry</code> 权限，无法查看重试资格预览。
-          如需排查，请联系管理员调整权限。
-        </p>
+          {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.5")}{" "}<code>operation:retry</code> {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.6")}</p>
       ) : null}
 
       {state.status === "loading" ? (
-        <LoadingState label="正在获取重试资格…" />
+        <LoadingState label={t("activity.app-workspace-activity-runs-runid-retry-preview-panel.7")} />
       ) : null}
 
       {state.status === "error" ? (
@@ -134,16 +134,16 @@ export function RetryPreviewPanel({ runId, client: injectedClient }: RetryPrevie
 }
 
 function RetryPreviewError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useI18n();
   const presentation = presentActivityError(error, "run");
   const action =
     presentation.action === "sign-in" ? (
-      <Link href="/login">重新登录</Link>
+      <Link href="/login">{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.8")}</Link>
     ) : presentation.action === "contact-admin" ? (
-      <span>请联系工作区管理员调整权限。</span>
+      <span>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.9")}</span>
     ) : (
       <button type="button" onClick={onRetry}>
-        重试
-      </button>
+        {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.10")}</button>
     );
 
   return (
@@ -156,37 +156,38 @@ function RetryPreviewError({ error, onRetry }: { error: unknown; onRetry: () => 
 }
 
 function RetryPreviewResult({ data }: { data: RetryPreviewResponse }) {
+  const { t } = useI18n();
   return (
     <div className="run-retry-result">
       <dl className="run-definition-grid">
         <div>
-          <dt>运行时状态</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.11")}</dt>
           <dd>{runStateLabel(data.run_state)}</dd>
         </div>
         <div>
-          <dt>最大尝试次数</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.12")}</dt>
           <dd>{data.policy.max_attempts}</dd>
         </div>
         <div>
-          <dt>基础退避</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.13")}</dt>
           <dd>{formatRetryDelay(data.policy.base_delay_seconds)}</dd>
         </div>
         <div>
-          <dt>退避倍数</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.14")}</dt>
           <dd>{data.policy.multiplier}</dd>
         </div>
         <div>
-          <dt>退避上限</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.15")}</dt>
           <dd>{formatRetryDelay(data.policy.max_delay_seconds)}</dd>
         </div>
         <div>
-          <dt>预览生成时间</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.16")}</dt>
           <dd>{formatActivityTimestamp(data.generated_at)}</dd>
         </div>
       </dl>
 
       {data.items.length === 0 ? (
-        <p className="run-empty">该运行没有可预览的步骤。</p>
+        <p className="run-empty">{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.17")}</p>
       ) : (
         <ul className="run-retry-list">
           {data.items.map((item) => (
@@ -199,13 +200,14 @@ function RetryPreviewResult({ data }: { data: RetryPreviewResponse }) {
 }
 
 function RetryStepCard({ item }: { item: RetryStepView }) {
+  const { t } = useI18n();
   const safe = isRetrySafe(item);
   const blockedReason = retryReasonLabel(item.reason);
   const reasonText = safe
-    ? "预览显示该步骤可安全重试；本页只读，不执行重试。"
+    ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.18")
     : item.requires_review_ack
-      ? `不可重试：${blockedReason}。需要人工复核确认后才可重试。`
-      : `不可重试：${blockedReason}。`;
+      ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.19", { v0: blockedReason })
+      : t("activity.app-workspace-activity-runs-runid-retry-preview-panel.20", { v0: blockedReason });
 
   return (
     <li
@@ -223,35 +225,35 @@ function RetryStepCard({ item }: { item: RetryStepView }) {
 
       <dl className="run-retry-grid">
         <div>
-          <dt>尝试次数</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.21")}</dt>
           <dd>{item.attempt_count}</dd>
         </div>
         <div>
-          <dt>下一次尝试</dt>
-          <dd>第 {item.next_attempt_number} 次</dd>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.22")}</dt>
+          <dd>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.23")}{" "}{item.next_attempt_number} {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.24")}</dd>
         </div>
         <div>
-          <dt>可重试</dt>
-          <dd>{item.retryable ? "是" : "否"}</dd>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.25")}</dt>
+          <dd>{item.retryable ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.26") : t("activity.app-workspace-activity-runs-runid-retry-preview-panel.27")}</dd>
         </div>
         <div>
-          <dt>需人工复核确认</dt>
-          <dd>{item.requires_review_ack ? "是" : "否"}</dd>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.28")}</dt>
+          <dd>{item.requires_review_ack ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.29") : t("activity.app-workspace-activity-runs-runid-retry-preview-panel.30")}</dd>
         </div>
         <div>
-          <dt>失败分类</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.31")}</dt>
           <dd>{item.failure_class ?? "—"}</dd>
         </div>
         <div>
-          <dt>原因</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.32")}</dt>
           <dd>{blockedReason}</dd>
         </div>
         <div>
-          <dt>退避等待</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.33")}</dt>
           <dd>{formatRetryDelay(item.delay_seconds)}</dd>
         </div>
         <div>
-          <dt>最早可重试时间</dt>
+          <dt>{t("activity.app-workspace-activity-runs-runid-retry-preview-panel.34")}</dt>
           <dd>{formatActivityTimestamp(item.not_before)}</dd>
         </div>
       </dl>
@@ -264,10 +266,9 @@ function RetryStepCard({ item }: { item: RetryStepView }) {
               : ""
           }`}
         >
-          外部操作状态：
-          <strong>{operationStateLabel(item.external_operation_state)}</strong>
+          {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.35")}<strong>{operationStateLabel(item.external_operation_state)}</strong>
           {isOutcomeUnknown(item.external_operation_state)
-            ? " — 结果未知，必须先对账，不能盲目重试。"
+            ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.36")
             : null}
         </p>
       ) : null}
@@ -276,8 +277,7 @@ function RetryStepCard({ item }: { item: RetryStepView }) {
 
       <div className="run-retry-action">
         <button type="button" disabled title={reasonText}>
-          重试（本页只读）
-        </button>
+          {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.37")}</button>
         <p className={safe ? "run-retry-safe" : "run-retry-blocked"}>{reasonText}</p>
       </div>
     </li>

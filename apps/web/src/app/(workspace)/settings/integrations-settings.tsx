@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { createApiClient, type ApiClient } from "@clientflow/api-client";
 import { useMemo } from "react";
 
@@ -24,6 +26,7 @@ export interface IntegrationsSettingsProps {
  * 决定，页面会把它渲染成中文提示。
  */
 export function IntegrationsSettings({ client: injectedClient }: IntegrationsSettingsProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -34,8 +37,7 @@ export function IntegrationsSettings({ client: injectedClient }: IntegrationsSet
       <ConnectionHealthLegend />
       {canManage ? null : (
         <p className="integration-readonly-banner">
-          当前角色为只读：可以查看连接健康状态，不能创建、轮换、撤销或测试连接。
-        </p>
+          {t("settings.app-workspace-settings-integrations-settings.1")}</p>
       )}
       <CrmConnectionsSection client={client} canManage={canManage} />
       <EmailConnectionsSection client={client} canManage={canManage} />

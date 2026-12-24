@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   createApiClient,
@@ -15,20 +18,20 @@ export const NOTE_MAX_LENGTH = 500;
 /** 备注写入失败的中文提示；problem-details 的 code 优先于原始 message。 */
 export function noteErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "备注添加失败，请稍后再试。";
+    return tr("leads.app-workspace-leads-leadid-lead-note-form.1");
   }
   switch (error.code) {
     case "invalid_note":
-      return "备注需为 1–500 个字符。";
+      return tr("leads.app-workspace-leads-leadid-lead-note-form.2");
     case "lead_not_found":
-      return "线索不存在或已被删除。";
+      return tr("leads.app-workspace-leads-leadid-lead-note-form.3");
     case "permission_denied":
-      return "当前角色没有添加备注的权限。";
+      return tr("leads.app-workspace-leads-leadid-lead-note-form.4");
     default:
       if (error.status === 401) {
-        return "登录已过期，请重新登录后重试。";
+        return tr("leads.app-workspace-leads-leadid-lead-note-form.5");
       }
-      return error.message || "备注添加失败，请稍后再试。";
+      return error.message || tr("leads.app-workspace-leads-leadid-lead-note-form.6");
   }
 }
 
@@ -47,6 +50,7 @@ export interface LeadNoteFormProps {
  * 前端先校验空输入，长度与权限的最终判断仍在后端；成功后清空输入并提示。
  */
 export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNoteFormProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -68,7 +72,7 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
     event.preventDefault();
     setSucceeded(false);
     if (!trimmed) {
-      setFieldError("请输入备注内容。");
+      setFieldError(t("leads.app-workspace-leads-leadid-lead-note-form.7"));
       return;
     }
     setFieldError(null);
@@ -89,19 +93,19 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
   return (
     <section className="detail-card lead-note-card">
       <header className="detail-card-header">
-        <h2>添加备注</h2>
-        <span className="detail-source">仅追加</span>
+        <h2>{t("leads.app-workspace-leads-leadid-lead-note-form.8")}</h2>
+        <span className="detail-source">{t("leads.app-workspace-leads-leadid-lead-note-form.9")}</span>
       </header>
       <form className="lead-note-form" onSubmit={handleSubmit} noValidate>
         <label className="lead-note-field" htmlFor="lead-note-input">
-          <span>备注内容</span>
+          <span>{t("leads.app-workspace-leads-leadid-lead-note-form.10")}</span>
           <textarea
             id="lead-note-input"
             name="note"
             value={note}
             maxLength={NOTE_MAX_LENGTH}
             rows={3}
-            placeholder="记录与客户的沟通、预算或后续安排…"
+            placeholder={t("leads.app-workspace-leads-leadid-lead-note-form.11")}
             onChange={(event) => {
               setNote(event.target.value);
               setFieldError(null);
@@ -117,7 +121,7 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
             {trimmed.length}/{NOTE_MAX_LENGTH}
           </span>
           <button type="submit" className="button-primary" disabled={submitting}>
-            {submitting ? "正在添加…" : "添加备注"}
+            {submitting ? t("leads.app-workspace-leads-leadid-lead-note-form.12") : t("leads.app-workspace-leads-leadid-lead-note-form.13")}
           </button>
         </div>
         {fieldError ? (
@@ -132,8 +136,7 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
         ) : null}
         {succeeded ? (
           <p className="lead-note-success" role="status">
-            备注已添加
-          </p>
+            {t("leads.app-workspace-leads-leadid-lead-note-form.14")}</p>
         ) : null}
       </form>
     </section>

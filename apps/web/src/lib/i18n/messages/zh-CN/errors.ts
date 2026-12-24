@@ -1,0 +1,25 @@
+export const messages: Record<string, string> = {
+  "errors.api.unauthorized.title": "登录已过期",
+  "errors.api.unauthorized.message": "你的登录状态已失效，请重新登录后继续。",
+  "errors.api.forbidden.title": "没有访问权限",
+  "errors.api.forbidden.message": "当前工作区角色无权查看此内容，请联系管理员调整权限。",
+  "errors.api.unknown.title": "请求失败",
+  "errors.api.unknown.message": "服务返回了意外状态（HTTP {status}）。",
+  "errors.api.network.title": "无法连接服务",
+  "errors.api.network.message": "请确认后端服务已经启动，然后重试。",
+  "errors.api.fallback.title": "加载失败",
+  "errors.api.fallback.message": "发生了未预期的错误，请稍后重试。",
+
+  "errors.integration.forbiddenAction.title": "没有操作权限",
+  "errors.integration.forbiddenAction.message": "当前工作区角色无权执行此操作，请联系管理员调整权限。",
+  "errors.integration.forbiddenLoad.title": "没有访问权限",
+  "errors.integration.forbiddenLoad.message": "当前工作区角色无权查看{subject}，请联系管理员调整权限。",
+  "errors.integration.defaultSubject": "集成设置",
+  "errors.integration.validation.title": "提交内容未通过校验",
+  "errors.integration.validation.message": "服务端拒绝了这次提交（HTTP 422），请检查输入后重试。",
+
+  "errors.notice.signIn": "重新登录",
+  "errors.notice.contactAdmin": "请联系工作区管理员。",
+  "errors.notice.retry": "重试",
+  "errors.notice.forbiddenHint": "服务端拒绝了这次请求（HTTP 403）。",
+};

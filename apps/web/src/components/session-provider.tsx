@@ -134,7 +134,7 @@ export function SessionProvider({ children, client: injectedClient }: SessionPro
 export function useSession(): SessionContextValue {
   const context = useContext(SessionContext);
   if (!context) {
-    throw new Error("useSession 必须在 SessionProvider 内使用。");
+    throw new Error("useSession must be used within SessionProvider.");
   }
   return context;
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import type { WorkflowVersionDetail } from "@clientflow/api-client";
 import { useId } from "react";
 
@@ -23,9 +26,9 @@ import {
 
 function configSummary(node: GraphDiffNode): string {
   if (node.config === undefined || Object.keys(node.config).length === 0) {
-    return "无配置";
+    return tr("editor.app-workspace-automations-workflowid-editor-version-confirm.1");
   }
-  return `配置：${formatDiffValue(node.config)}`;
+  return tr("editor.app-workspace-automations-workflowid-editor-version-confirm.2", { v0: formatDiffValue(node.config) });
 }
 
 /**
@@ -41,6 +44,7 @@ export function GraphDiffSummary({
   diff: WorkflowGraphDiff;
   firstPublishLabel: string;
 }) {
+  const { t } = useI18n();
   if (diff.baseMissing) {
     return (
       <div className="editor-diff" data-testid="version-diff">
@@ -49,7 +53,7 @@ export function GraphDiffSummary({
           <ul>
             {diff.addedNodes.map((node) => (
               <li key={node.id} data-testid={`diff-added-node-${node.id}`}>
-                新增节点「{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
+                {t("editor.app-workspace-automations-workflowid-editor-version-confirm.3")}{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
               </li>
             ))}
           </ul>
@@ -58,7 +62,7 @@ export function GraphDiffSummary({
           <ul>
             {diff.addedEdges.map((edge) => (
               <li key={`${edge.from}->${edge.to}`}>
-                新增连线 {edge.from} → {edge.to}
+                {t("editor.app-workspace-automations-workflowid-editor-version-confirm.4")}{" "}{edge.from} → {edge.to}
               </li>
             ))}
           </ul>
@@ -70,7 +74,7 @@ export function GraphDiffSummary({
   if (!diff.hasChanges) {
     return (
       <div className="editor-diff" data-testid="version-diff">
-        <p className="editor-diff-empty">与当前活动版本没有差异。</p>
+        <p className="editor-diff-empty">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.5")}</p>
       </div>
     );
   }
@@ -80,26 +84,26 @@ export function GraphDiffSummary({
       <ul>
         {diff.addedNodes.map((node) => (
           <li key={`added-${node.id}`} data-testid={`diff-added-node-${node.id}`}>
-            新增节点「{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.6")}{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
           </li>
         ))}
         {diff.removedNodes.map((node) => (
           <li key={`removed-${node.id}`} data-testid={`diff-removed-node-${node.id}`}>
-            删除节点「{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.7")}{nodeTypeLabel(node.type)}」（{node.id}），{configSummary(node)}
           </li>
         ))}
         {diff.changedNodes.map((change) => (
           <li key={`changed-${change.id}`} data-testid={`diff-changed-node-${change.id}`}>
-            修改节点「{nodeTypeLabel(change.after.type)}」（{change.id}）
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.8")}{nodeTypeLabel(change.after.type)}」（{change.id}）
             {change.typeChanged
-              ? `：类型由 ${change.before.type} 变为 ${change.after.type}`
+              ? t("editor.app-workspace-automations-workflowid-editor-version-confirm.9", { v0: change.before.type, v1: change.after.type })
               : null}
             {change.versionChanged
-              ? `：节点版本由 ${change.before.version} 变为 ${change.after.version}`
+              ? t("editor.app-workspace-automations-workflowid-editor-version-confirm.10", { v0: change.before.version, v1: change.after.version })
               : null}
             {change.fields.map((field) => (
               <span key={field.field} data-testid={`diff-field-${change.id}-${field.field}`}>
-                ：字段 {field.field} 由 {formatDiffValue(field.before)} 变为{" "}
+                {t("editor.app-workspace-automations-workflowid-editor-version-confirm.11")}{" "}{field.field} {t("editor.app-workspace-automations-workflowid-editor-version-confirm.12")}{" "}{formatDiffValue(field.before)} {t("editor.app-workspace-automations-workflowid-editor-version-confirm.13")}{" "}
                 {formatDiffValue(field.after)}
               </span>
             ))}
@@ -107,17 +111,17 @@ export function GraphDiffSummary({
         ))}
         {diff.addedEdges.map((edge) => (
           <li key={`edge-added-${edge.from}-${edge.to}`} data-testid="diff-added-edge">
-            新增连线 {edge.from} → {edge.to}
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.14")}{" "}{edge.from} → {edge.to}
           </li>
         ))}
         {diff.removedEdges.map((edge) => (
           <li key={`edge-removed-${edge.from}-${edge.to}`} data-testid="diff-removed-edge">
-            删除连线 {edge.from} → {edge.to}
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.15")}{" "}{edge.from} → {edge.to}
           </li>
         ))}
         {diff.orderChanged ? (
           <li data-testid="diff-node-order">
-            节点顺序调整：{diff.commonOrderBefore.join(" → ")} 变为{" "}
+            {t("editor.app-workspace-automations-workflowid-editor-version-confirm.16")}{diff.commonOrderBefore.join(" → ")} {t("editor.app-workspace-automations-workflowid-editor-version-confirm.17")}{" "}
             {diff.commonOrderAfter.join(" → ")}
           </li>
         ) : null}
@@ -128,36 +132,32 @@ export function GraphDiffSummary({
 
 /** 在途运行说明。拿不到数量时只说明无法获取，绝不显示 0。 */
 export function InFlightNotice({ inFlight }: { inFlight: InFlightRuns }) {
+  const { t } = useI18n();
   if (inFlight.status === "loading") {
     return (
       <p className="editor-inflight" role="status">
-        正在获取在途运行数量…
-      </p>
+        {t("editor.app-workspace-automations-workflowid-editor-version-confirm.18")}</p>
     );
   }
   if (inFlight.status === "unavailable") {
     return (
       <p className="editor-inflight" data-testid="inflight-unavailable">
-        无法获取在途运行数量。发布不会影响已经开始的运行：它们按各自锁定的版本继续执行，
-        不会切换到新版本。
-      </p>
+        {t("editor.app-workspace-automations-workflowid-editor-version-confirm.19")}</p>
     );
   }
   if (inFlight.status === "at_least") {
     return (
       <p className="editor-inflight" data-testid="inflight-at-least">
-        {`当前至少有 ${inFlight.count} 个在途运行（数量受分页上限限制，实际可能更多）。`}
-        在途运行按各自锁定的版本继续执行，不会切换到新版本。
-      </p>
+        {t("editor.app-workspace-automations-workflowid-editor-version-confirm.20", { v0: inFlight.count })}
+        {t("editor.app-workspace-automations-workflowid-editor-version-confirm.21")}</p>
     );
   }
   return (
     <p className="editor-inflight" data-testid="inflight-count">
       {inFlight.count > 0
-        ? `当前有 ${inFlight.count} 个在途运行。`
-        : "当前没有在途运行。"}
-      在途运行按各自锁定的版本继续执行，不会切换到新版本。
-    </p>
+        ? t("editor.app-workspace-automations-workflowid-editor-version-confirm.22", { v0: inFlight.count })
+        : t("editor.app-workspace-automations-workflowid-editor-version-confirm.23")}
+      {t("editor.app-workspace-automations-workflowid-editor-version-confirm.24")}</p>
   );
 }
 
@@ -182,6 +182,7 @@ export function PublishConfirm({
   onConfirm,
   onCancel,
 }: PublishConfirmProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const testHintId = useId();
   const diff = diffGraphs(
@@ -193,19 +194,18 @@ export function PublishConfirm({
 
   return (
     <section className="editor-confirm" role="dialog" aria-labelledby={titleId}>
-      <h3 id={titleId}>确认发布 v{draft.version_number}</h3>
-      <p>发布后该版本不可再修改，并成为新的活动版本。</p>
+      <h3 id={titleId}>{t("editor.app-workspace-automations-workflowid-editor-version-confirm.25")}{draft.version_number}</h3>
+      <p>{t("editor.app-workspace-automations-workflowid-editor-version-confirm.26")}</p>
       {hasUnsavedChanges ? (
         <p className="editor-confirm-warning" role="alert" data-testid="publish-dirty-warning">
-          有未保存的修改。下面展示并发布的是已保存的草稿 v{draft.version_number}，不会包含这些修改。
-        </p>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.27")}{draft.version_number}{t("editor.app-workspace-automations-workflowid-editor-version-confirm.28")}</p>
       ) : null}
-      <p className="editor-confirm-heading">本次发布的变化</p>
+      <p className="editor-confirm-heading">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.29")}</p>
       <GraphDiffSummary
         diff={diff}
-        firstPublishLabel={`首次发布：${nodeCount} 个节点，${edgeCount} 条连线。`}
+        firstPublishLabel={t("editor.app-workspace-automations-workflowid-editor-version-confirm.30", { v0: nodeCount, v1: edgeCount })}
       />
-      <p className="editor-confirm-heading">在途运行</p>
+      <p className="editor-confirm-heading">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.31")}</p>
       <InFlightNotice inFlight={inFlight} />
       <div className="editor-confirm-test">
         <button
@@ -215,19 +215,15 @@ export function PublishConfirm({
           aria-describedby={testHintId}
           data-testid="test-execution-disabled"
         >
-          测试执行（尚未实现）
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.32")}</button>
         <p id={testHintId}>
-          测试执行（发送抑制）尚未实现。「校验」只检查图结构，不会执行工作流。
-        </p>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.33")}</p>
       </div>
       <div className="editor-confirm-actions">
         <button type="button" className="button-primary" onClick={onConfirm} disabled={busy}>
-          确认发布
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.34")}</button>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>
-          取消
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.35")}</button>
       </div>
     </section>
   );
@@ -251,6 +247,7 @@ export function RollbackConfirm({
   onConfirm,
   onCancel,
 }: RollbackConfirmProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const diff = diffGraphs(
     activeVersion ? normalizeGraph(activeVersion.graph) : null,
@@ -261,26 +258,21 @@ export function RollbackConfirm({
 
   return (
     <section className="editor-confirm" role="dialog" aria-labelledby={titleId}>
-      <h3 id={titleId}>确认回滚到 v{target.version_number}</h3>
+      <h3 id={titleId}>{t("editor.app-workspace-automations-workflowid-editor-version-confirm.36")}{target.version_number}</h3>
       <p>
-        活动版本将从
-        {activeVersion ? ` v${activeVersion.version_number}` : "（无）"} 切换到 v
-        {target.version_number}。回滚只改变活动版本指针，已有的已发布版本保持不可变。
-      </p>
-      <p className="editor-confirm-heading">本次回滚的变化</p>
+        {t("editor.app-workspace-automations-workflowid-editor-version-confirm.37")}{activeVersion ? ` v${activeVersion.version_number}` : t("editor.app-workspace-automations-workflowid-editor-version-confirm.38")} {t("editor.app-workspace-automations-workflowid-editor-version-confirm.39")}{target.version_number}{t("editor.app-workspace-automations-workflowid-editor-version-confirm.40")}</p>
+      <p className="editor-confirm-heading">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.41")}</p>
       <GraphDiffSummary
         diff={diff}
-        firstPublishLabel={`当前没有活动版本：回滚后将启用 ${nodeCount} 个节点，${edgeCount} 条连线。`}
+        firstPublishLabel={t("editor.app-workspace-automations-workflowid-editor-version-confirm.42", { v0: nodeCount, v1: edgeCount })}
       />
-      <p className="editor-confirm-heading">在途运行</p>
+      <p className="editor-confirm-heading">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.43")}</p>
       <InFlightNotice inFlight={inFlight} />
       <div className="editor-confirm-actions">
         <button type="button" className="button-primary" onClick={onConfirm} disabled={busy}>
-          确认回滚
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.44")}</button>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>
-          取消
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.45")}</button>
       </div>
     </section>
   );

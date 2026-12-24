@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   EmailConnection,
   EmailConnectionTestResponse,
@@ -63,6 +65,7 @@ export function EmailConnectionCard({
   onRegisterSender,
   onVerifySender,
 }: EmailConnectionCardProps) {
+  const { t } = useI18n();
   const formId = useId();
   const titleId = `${formId}-title`;
   const [mode, setMode] = useState<CardMode>("idle");
@@ -74,7 +77,7 @@ export function EmailConnectionCard({
 
   const lastTestText = connection.last_tested_at
     ? formatIntegrationDateTime(connection.last_tested_at)
-    : "尚未测试";
+    : t("settings.app-workspace-settings-email-connection-card.1");
 
   function open(next: CardMode) {
     setError(null);
@@ -106,11 +109,11 @@ export function EmailConnectionCard({
       return;
     }
     if (!senderDraft.from_address.trim()) {
-      setSenderValidation("请输入发件地址。");
+      setSenderValidation(t("settings.app-workspace-settings-email-connection-card.2"));
       return;
     }
     if (!senderDraft.domain.trim()) {
-      setSenderValidation("请输入域名。");
+      setSenderValidation(t("settings.app-workspace-settings-email-connection-card.3"));
       return;
     }
     setSenderValidation(null);
@@ -152,7 +155,7 @@ export function EmailConnectionCard({
             {EMAIL_PROVIDER_LABELS[connection.provider]} · {EMAIL_REGION_LABELS[connection.region]}
           </h3>
           <p className="integration-card-subtitle">
-            凭据指纹 <code>{connection.credential_fingerprint}</code>
+            {t("settings.app-workspace-settings-email-connection-card.4")}{" "}<code>{connection.credential_fingerprint}</code>
           </p>
         </div>
         <ConnectionStatusBadge state={emailHealthState(connection)} />
@@ -160,30 +163,30 @@ export function EmailConnectionCard({
 
       <dl className="detail-list">
         <div className="detail-row">
-          <dt>最近测试</dt>
+          <dt>{t("settings.app-workspace-settings-email-connection-card.5")}</dt>
           <dd>{lastTestText}</dd>
         </div>
         {connection.last_test_error_code ? (
           <div className="detail-row">
-            <dt>最近错误码</dt>
+            <dt>{t("settings.app-workspace-settings-email-connection-card.6")}</dt>
             <dd>
               <code>{connection.last_test_error_code}</code>
             </dd>
           </div>
         ) : null}
         <div className="detail-row">
-          <dt>发件人</dt>
-          <dd>{senders.length > 0 ? `${senders.length} 个（本次会话登记）` : "本次会话尚未登记"}</dd>
+          <dt>{t("settings.app-workspace-settings-email-connection-card.7")}</dt>
+          <dd>{senders.length > 0 ? t("settings.app-workspace-settings-email-connection-card.8", { v0: senders.length }) : t("settings.app-workspace-settings-email-connection-card.9")}</dd>
         </div>
       </dl>
 
       {testResult ? (
         <p className="integration-test-result" role="status">
-          测试结果：{testResult.reachable ? "可达" : "不可达"}（
+          {t("settings.app-workspace-settings-email-connection-card.10")}{testResult.reachable ? t("settings.app-workspace-settings-email-connection-card.11") : t("settings.app-workspace-settings-email-connection-card.12")}（
           {formatIntegrationDateTime(testResult.checked_at)}）
-          {testResult.latency_ms === null ? "" : ` · ${testResult.latency_ms} 毫秒`}
-          {testResult.synthetic ? " · 合成探测，未调用真实供应商" : " · 供应商探测"}
-          {testResult.error_code ? ` · 错误码 ${testResult.error_code}` : ""}
+          {testResult.latency_ms === null ? "" : t("settings.app-workspace-settings-email-connection-card.13", { v0: testResult.latency_ms })}
+          {testResult.synthetic ? t("settings.app-workspace-settings-email-connection-card.14") : t("settings.app-workspace-settings-email-connection-card.15")}
+          {testResult.error_code ? t("settings.app-workspace-settings-email-connection-card.16", { v0: testResult.error_code }) : ""}
         </p>
       ) : null}
 
@@ -197,18 +200,17 @@ export function EmailConnectionCard({
                   {SENDER_VERIFICATION_LABELS[sender.verification_status]}
                 </span>
                 {sender.send_ready ? (
-                  <span className="badge badge-health-verified" title="连接与发件人均已通过验证">
-                    发送就绪
-                  </span>
+                  <span className="badge badge-health-verified" title={t("settings.app-workspace-settings-email-connection-card.17")}>
+                    {t("settings.app-workspace-settings-email-connection-card.18")}</span>
                 ) : null}
                 <p className="integration-sender-meta">
-                  域名 {sender.domain}
+                  {t("settings.app-workspace-settings-email-connection-card.19")}{" "}{sender.domain}
                   {sender.from_name ? ` · ${sender.from_name}` : ""}
-                  {sender.reply_to ? ` · 回复至 ${sender.reply_to}` : ""}
+                  {sender.reply_to ? t("settings.app-workspace-settings-email-connection-card.20", { v0: sender.reply_to }) : ""}
                 </p>
                 {sender.last_verification_error_code ? (
                   <p className="integration-sender-meta">
-                    最近验证错误码：<code>{sender.last_verification_error_code}</code>
+                    {t("settings.app-workspace-settings-email-connection-card.21")}<code>{sender.last_verification_error_code}</code>
                   </p>
                 ) : null}
               </div>
@@ -219,8 +221,7 @@ export function EmailConnectionCard({
                   onClick={() => void handleVerify(sender.id)}
                   disabled={pending !== null}
                 >
-                  验证发件人
-                </button>
+                  {t("settings.app-workspace-settings-email-connection-card.22")}</button>
               ) : null}
             </li>
           ))}
@@ -232,23 +233,20 @@ export function EmailConnectionCard({
       {canManage ? (
         <div className="integration-card-actions">
           <button type="button" className="button-ghost" onClick={handleTest} disabled={pending !== null}>
-            测试连接
-          </button>
+            {t("settings.app-workspace-settings-email-connection-card.23")}</button>
           <button type="button" className="button-ghost" onClick={() => open("rotate")} disabled={pending !== null}>
-            轮换凭据
-          </button>
+            {t("settings.app-workspace-settings-email-connection-card.24")}</button>
           <button type="button" className="button-ghost" onClick={() => open("sender")} disabled={pending !== null}>
-            登记发件人
-          </button>
+            {t("settings.app-workspace-settings-email-connection-card.25")}</button>
         </div>
       ) : null}
 
       {mode === "rotate" ? (
         <OneTimeCredentialForm
-          title="轮换凭据"
-          credentialLabel="新的供应商凭据"
-          submitLabel="保存新凭据"
-          busyLabel="正在保存…"
+          title={t("settings.app-workspace-settings-email-connection-card.26")}
+          credentialLabel={t("settings.app-workspace-settings-email-connection-card.27")}
+          submitLabel={t("settings.app-workspace-settings-email-connection-card.28")}
+          busyLabel={t("settings.app-workspace-settings-email-connection-card.29")}
           onSubmit={handleRotate}
           onCancel={() => setMode("idle")}
         />
@@ -259,13 +257,12 @@ export function EmailConnectionCard({
           className="integration-credential-form"
           onSubmit={handleRegisterSender}
           noValidate
-          aria-label="登记发件人身份"
+          aria-label={t("settings.app-workspace-settings-email-connection-card.30")}
         >
-          <h3>登记发件人身份</h3>
+          <h3>{t("settings.app-workspace-settings-email-connection-card.31")}</h3>
           <div className="review-override-grid">
             <label className="filter-field" htmlFor={`${formId}-from`}>
-              发件地址
-              <input
+              {t("settings.app-workspace-settings-email-connection-card.32")}<input
                 id={`${formId}-from`}
                 type="email"
                 value={senderDraft.from_address}
@@ -277,8 +274,7 @@ export function EmailConnectionCard({
               />
             </label>
             <label className="filter-field" htmlFor={`${formId}-domain`}>
-              域名
-              <input
+              {t("settings.app-workspace-settings-email-connection-card.33")}<input
                 id={`${formId}-domain`}
                 value={senderDraft.domain}
                 onChange={(event) =>
@@ -289,8 +285,7 @@ export function EmailConnectionCard({
               />
             </label>
             <label className="filter-field" htmlFor={`${formId}-name`}>
-              显示名称（可选）
-              <input
+              {t("settings.app-workspace-settings-email-connection-card.34")}<input
                 id={`${formId}-name`}
                 value={senderDraft.from_name ?? ""}
                 onChange={(event) =>
@@ -301,8 +296,7 @@ export function EmailConnectionCard({
               />
             </label>
             <label className="filter-field" htmlFor={`${formId}-reply`}>
-              回复地址（可选）
-              <input
+              {t("settings.app-workspace-settings-email-connection-card.35")}<input
                 id={`${formId}-reply`}
                 type="email"
                 value={senderDraft.reply_to ?? ""}
@@ -321,16 +315,14 @@ export function EmailConnectionCard({
           ) : null}
           <div className="filter-actions">
             <button type="submit" className="button-primary" disabled={pending !== null}>
-              保存发件人
-            </button>
+              {t("settings.app-workspace-settings-email-connection-card.36")}</button>
             <button
               type="button"
               className="button-ghost"
               onClick={() => setMode("idle")}
               disabled={pending !== null}
             >
-              取消
-            </button>
+              {t("settings.app-workspace-settings-email-connection-card.37")}</button>
           </div>
         </form>
       ) : null}

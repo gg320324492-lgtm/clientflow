@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   ApiClient,
   EmailConnection,
@@ -40,6 +42,7 @@ export interface EmailConnectionsSectionProps {
  * 后端目前没有发件人列表查询接口，因此发件人只在本次会话内保留。
  */
 export function EmailConnectionsSection({ client, canManage }: EmailConnectionsSectionProps) {
+  const { t } = useI18n();
   const formId = useId();
   const [state, setState] = useState<ListState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
@@ -84,18 +87,18 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
 
   async function handleCreate(credential: string) {
     const created = await client.createEmailConnection({ provider, region, credential });
-    upsert(created, "邮件连接已创建。凭据已加密保存，不会再次显示。");
+    upsert(created, t("settings.app-workspace-settings-email-connections-section.1"));
     setCreateOpen(false);
   }
 
   async function handleRotate(connectionId: string, credential: string) {
     const rotated = await client.rotateEmailConnection(connectionId, { credential });
-    upsert(rotated, "凭据已轮换，连接回到未验证状态。");
+    upsert(rotated, t("settings.app-workspace-settings-email-connections-section.2"));
   }
 
   async function handleTest(connectionId: string): Promise<EmailConnectionTestResponse> {
     const result = await client.testEmailConnection(connectionId);
-    upsert(result.connection, "连接测试已完成。");
+    upsert(result.connection, t("settings.app-workspace-settings-email-connections-section.3"));
     return result;
   }
 
@@ -105,7 +108,7 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
       ...current,
       [connectionId]: upsertById(current[connectionId] ?? [], sender),
     }));
-    setNotice("发件人已登记，状态为未验证。");
+    setNotice(t("settings.app-workspace-settings-email-connections-section.4"));
   }
 
   async function handleVerifySender(senderId: string) {
@@ -115,22 +118,20 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
       ...current,
       [connectionId]: upsertById(current[connectionId] ?? [], result.sender),
     }));
-    setNotice(result.approved ? "发件人已通过验证。" : "发件人未通过验证。");
+    setNotice(result.approved ? t("settings.app-workspace-settings-email-connections-section.5") : t("settings.app-workspace-settings-email-connections-section.6"));
   }
 
   return (
     <section className="integration-section" aria-labelledby="email-connections-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="email-connections-heading">邮件连接与发件人</h2>
+          <h2 id="email-connections-heading">{t("settings.app-workspace-settings-email-connections-section.7")}</h2>
           <p>
-            供应商连接与发件人身份。验证通过只表示身份可用；本页没有任何发送入口，实际发送由后端发送闸门决定。
-          </p>
+            {t("settings.app-workspace-settings-email-connections-section.8")}</p>
         </div>
         {canManage && state.status === "loaded" && !createOpen ? (
           <button type="button" className="button-primary" onClick={() => setCreateOpen(true)}>
-            创建邮件连接
-          </button>
+            {t("settings.app-workspace-settings-email-connections-section.9")}</button>
         ) : null}
       </header>
 
@@ -142,17 +143,16 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
 
       {createOpen ? (
         <OneTimeCredentialForm
-          title="创建邮件连接"
-          credentialLabel="供应商凭据"
-          submitLabel="保存连接"
-          busyLabel="正在保存…"
+          title={t("settings.app-workspace-settings-email-connections-section.10")}
+          credentialLabel={t("settings.app-workspace-settings-email-connections-section.11")}
+          submitLabel={t("settings.app-workspace-settings-email-connections-section.12")}
+          busyLabel={t("settings.app-workspace-settings-email-connections-section.13")}
           onSubmit={handleCreate}
           onCancel={() => setCreateOpen(false)}
         >
           <div className="review-override-grid">
             <label className="filter-field" htmlFor={`${formId}-provider`}>
-              供应商
-              <select
+              {t("settings.app-workspace-settings-email-connections-section.14")}<select
                 id={`${formId}-provider`}
                 value={provider}
                 onChange={(event) => setProvider(event.target.value as EmailProvider)}
@@ -162,26 +162,25 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
               </select>
             </label>
             <label className="filter-field" htmlFor={`${formId}-region`}>
-              区域
-              <select
+              {t("settings.app-workspace-settings-email-connections-section.15")}<select
                 id={`${formId}-region`}
                 value={region}
                 onChange={(event) => setRegion(event.target.value as EmailRegion)}
               >
-                <option value="eu">欧盟</option>
-                <option value="us">美国</option>
+                <option value="eu">{t("settings.app-workspace-settings-email-connections-section.16")}</option>
+                <option value="us">{t("settings.app-workspace-settings-email-connections-section.17")}</option>
               </select>
             </label>
           </div>
         </OneTimeCredentialForm>
       ) : null}
 
-      {state.status === "loading" ? <LoadingState label="正在加载邮件连接…" /> : null}
+      {state.status === "loading" ? <LoadingState label={t("settings.app-workspace-settings-email-connections-section.18")} /> : null}
       {state.status === "error" ? <IntegrationLoadError error={state.error} onRetry={reload} /> : null}
       {state.status === "loaded" && state.items.length === 0 ? (
         <EmptyState
-          title="还没有邮件连接"
-          description="创建连接后，这里会显示连接状态、凭据指纹与发件人身份。"
+          title={t("settings.app-workspace-settings-email-connections-section.19")}
+          description={t("settings.app-workspace-settings-email-connections-section.20")}
         />
       ) : null}
       {state.status === "loaded" && state.items.length > 0 ? (
@@ -201,8 +200,7 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
             ))}
           </div>
           <p className="integration-section-note">
-            后端尚未提供发件人列表查询接口，这里只显示本次会话中登记的发件人。
-          </p>
+            {t("settings.app-workspace-settings-email-connections-section.21")}</p>
         </>
       ) : null}
     </section>

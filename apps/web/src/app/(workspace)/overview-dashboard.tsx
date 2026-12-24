@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   createApiClient,
   type ApiClient,
@@ -49,6 +51,7 @@ export interface OverviewDashboardProps {
  * - 每次进入页面重新请求：响应序号不匹配的迟到结果直接丢弃。
  */
 export function OverviewDashboard({ client: injectedClient }: OverviewDashboardProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const [state, setState] = useState<OverviewState>(INITIAL_STATE);
@@ -87,20 +90,19 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
   }
 
   if (state.status === "loading") {
-    return <LoadingState label="正在加载运营指标…" />;
+    return <LoadingState label={t("overview.app-workspace-overview-dashboard.1")} />;
   }
 
   if (state.status === "error") {
     const presentation = presentApiError(state.error);
     const action =
       presentation.action === "sign-in" ? (
-        <Link href="/login">重新登录</Link>
+        <Link href="/login">{t("overview.app-workspace-overview-dashboard.2")}</Link>
       ) : presentation.action === "retry" ? (
         <button type="button" onClick={retry}>
-          重试
-        </button>
+          {t("overview.app-workspace-overview-dashboard.3")}</button>
       ) : (
-        <span>请联系工作区管理员调整权限后重试。</span>
+        <span>{t("overview.app-workspace-overview-dashboard.4")}</span>
       );
 
     return (
@@ -114,16 +116,16 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
 
   const summary = state.summary;
   if (!summary) {
-    return <LoadingState label="正在加载运营指标…" />;
+    return <LoadingState label={t("overview.app-workspace-overview-dashboard.5")} />;
   }
 
   const qualificationRows = qualificationCountRows(summary.qualification_counts);
 
   return (
     <div className="overview">
-      <dl className="overview-freshness" aria-label="数据新鲜度">
+      <dl className="overview-freshness" aria-label={t("overview.app-workspace-overview-dashboard.6")}>
         <div className="overview-freshness-item">
-          <dt>数据生成时间</dt>
+          <dt>{t("overview.app-workspace-overview-dashboard.7")}</dt>
           <dd>
             <time dateTime={summary.generated_at}>
               {formatGeneratedAt(summary.generated_at)}
@@ -131,20 +133,18 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
           </dd>
         </div>
         <div className="overview-freshness-item">
-          <dt>统计窗口</dt>
+          <dt>{t("overview.app-workspace-overview-dashboard.8")}</dt>
           <dd>{formatWindowHours(summary.window_hours)}</dd>
         </div>
       </dl>
       <p className="overview-freshness-note">
-        指标不缓存，每次请求实时计算；并发写入可能让不同指标在边界上相差一条，
-        需要严格一致快照时请以各明细页面为准。
-      </p>
+        {t("overview.app-workspace-overview-dashboard.9")}</p>
 
       <section className="overview-section" aria-labelledby="overview-metrics-heading">
-        <h2 id="overview-metrics-heading">运营指标</h2>
+        <h2 id="overview-metrics-heading">{t("overview.app-workspace-overview-dashboard.10")}</h2>
         <div className="overview-metric-grid">
           <article className="overview-metric">
-            <h3>线索总数</h3>
+            <h3>{t("overview.app-workspace-overview-dashboard.11")}</h3>
             <p className="overview-metric-value">{formatCount(summary.total_leads)}</p>
             <p className="overview-metric-definition">
               {OVERVIEW_METRIC_DEFINITIONS.total_leads}
@@ -152,7 +152,7 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
           </article>
 
           <article className="overview-metric">
-            <h3>待复核</h3>
+            <h3>{t("overview.app-workspace-overview-dashboard.12")}</h3>
             <p className="overview-metric-value">
               {formatCount(summary.pending_review_count)}
             </p>
@@ -160,12 +160,11 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               {OVERVIEW_METRIC_DEFINITIONS.pending_review_count}
             </p>
             <Link className="overview-metric-link" href="/reviews">
-              前往复核队列
-            </Link>
+              {t("overview.app-workspace-overview-dashboard.13")}</Link>
           </article>
 
           <article className="overview-metric">
-            <h3>等待复核的运行</h3>
+            <h3>{t("overview.app-workspace-overview-dashboard.14")}</h3>
             <p className="overview-metric-value">
               {formatCount(summary.runs_awaiting_review)}
             </p>
@@ -176,12 +175,11 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               className="overview-metric-link"
               href="/activity?state=waiting_for_review"
             >
-              查看停住的运行
-            </Link>
+              {t("overview.app-workspace-overview-dashboard.15")}</Link>
           </article>
 
           <article className="overview-metric">
-            <h3>{formatWindowHours(summary.window_hours)}内永久失败</h3>
+            <h3>{formatWindowHours(summary.window_hours)}{t("overview.app-workspace-overview-dashboard.16")}</h3>
             <p className="overview-metric-value">
               {formatCount(summary.run_failures_last_24h)}
             </p>
@@ -189,8 +187,7 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               {OVERVIEW_METRIC_DEFINITIONS.run_failures_last_24h}
             </p>
             <Link className="overview-metric-link" href="/activity">
-              查看活动记录
-            </Link>
+              {t("overview.app-workspace-overview-dashboard.17")}</Link>
           </article>
         </div>
       </section>
@@ -199,11 +196,11 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
         className="overview-section"
         aria-labelledby="overview-qualification-heading"
       >
-        <h2 id="overview-qualification-heading">资格状态分布</h2>
+        <h2 id="overview-qualification-heading">{t("overview.app-workspace-overview-dashboard.18")}</h2>
         <p className="overview-section-note">
           {OVERVIEW_METRIC_DEFINITIONS.qualification_counts}
         </p>
-        <ul className="overview-qualification-grid" aria-label="资格状态计数">
+        <ul className="overview-qualification-grid" aria-label={t("overview.app-workspace-overview-dashboard.19")}>
           {qualificationRows.map((row) => (
             <li key={row.state} className="overview-qualification-card">
               <span className={`badge badge-qualification-${row.state}`}>
@@ -219,9 +216,9 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
 
       {isEmptySummary(summary) ? (
         <EmptyState
-          title="还没有线索"
-          description="当前工作区尚未收到线索。新的线索进入后，上述计数会自动更新。"
-          action={<Link href="/leads">打开线索收件箱</Link>}
+          title={t("overview.app-workspace-overview-dashboard.20")}
+          description={t("overview.app-workspace-overview-dashboard.21")}
+          action={<Link href="/leads">{t("overview.app-workspace-overview-dashboard.22")}</Link>}
         />
       ) : null}
     </div>

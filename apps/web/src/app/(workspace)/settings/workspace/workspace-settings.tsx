@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import type {
   ApiClient,
   BusinessHours,
@@ -26,21 +29,25 @@ const COMMON_TIMEZONES = [
 ];
 
 const STATUS_LABELS: Record<WorkspaceSettings["status"], string> = {
-  active: "活跃",
-  suspended: "已暂停",
+  get active() {
+    return tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.1");
+  },
+  get suspended() {
+    return tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.2");
+  },
 };
 
 const DEFAULT_OPEN = "09:00";
 const DEFAULT_CLOSE = "18:00";
 
 const BUSINESS_DAYS: readonly { key: string; label: string }[] = [
-  { key: "monday", label: "周一" },
-  { key: "tuesday", label: "周二" },
-  { key: "wednesday", label: "周三" },
-  { key: "thursday", label: "周四" },
-  { key: "friday", label: "周五" },
-  { key: "saturday", label: "周六" },
-  { key: "sunday", label: "周日" },
+  { key: "monday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.3") },
+  { key: "tuesday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.4") },
+  { key: "wednesday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.5") },
+  { key: "thursday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.6") },
+  { key: "friday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.7") },
+  { key: "saturday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.8") },
+  { key: "sunday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.9") },
 ];
 
 /** 编辑态的一行：休息（closed）或 open/close 时间。 */
@@ -110,6 +117,7 @@ interface SettingsState {
  * 营业时间目前只持久化与展示，暂未接入时间窗/跟进策略。
  */
 export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
+  const { t } = useI18n();
   const { permissions } = useSession();
   const canManage = permissions.includes("workspace:manage");
 
@@ -177,7 +185,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
       setName(updated.name);
       setTimezone(updated.timezone);
       setBusinessHoursDrafts(draftsFromBusinessHours(updated.business_hours));
-      setNotice("工作区设置已保存。");
+      setNotice(t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.10"));
     } catch (error) {
       setSaveError(error);
     } finally {
@@ -195,7 +203,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
       });
       setState({ status: "loaded", data: updated, error: null });
       setBusinessHoursDrafts(draftsFromBusinessHours(null));
-      setNotice("营业时间已清除。");
+      setNotice(t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.11"));
     } catch (error) {
       setSaveError(error);
     } finally {
@@ -204,11 +212,11 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
   }
 
   if (state.status === "loading") {
-    return <LoadingState label="正在加载工作区设置…" />;
+    return <LoadingState label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.12")} />;
   }
   if (state.status === "error") {
     return (
-      <IntegrationErrorNotice error={state.error} context="load" subject="工作区设置" />
+      <IntegrationErrorNotice error={state.error} context="load" subject={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.13")} />
     );
   }
 
@@ -218,32 +226,32 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
   }
 
   function formatDay(entry: BusinessHoursDay | null): string {
-    return entry ? `${entry.open} – ${entry.close}` : "休息";
+    return entry ? `${entry.open} – ${entry.close}` : t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.14");
   }
 
   return (
     <div className="workspace-settings">
-      <section className="detail-card" aria-label="工作区信息">
+      <section className="detail-card" aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.15")}>
         <header className="detail-card-header">
-          <h2>工作区信息</h2>
+          <h2>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.16")}</h2>
         </header>
         <dl className="detail-list">
           <div className="detail-row">
-            <dt>工作区 ID</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.17")}</dt>
             <dd>
               <code>{data.slug}</code>
             </dd>
           </div>
           <div className="detail-row">
-            <dt>状态</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.18")}</dt>
             <dd>{STATUS_LABELS[data.status]}</dd>
           </div>
           <div className="detail-row">
-            <dt>语言区域</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.19")}</dt>
             <dd>{data.locale}</dd>
           </div>
           <div className="detail-row">
-            <dt>创建时间</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.20")}</dt>
             <dd>{formatIntegrationDateTime(data.created_at)}</dd>
           </div>
         </dl>
@@ -252,11 +260,10 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
       {canManage ? (
         <form className="detail-card workspace-settings-form" onSubmit={handleSubmit}>
           <header className="detail-card-header">
-            <h2>可修改设置</h2>
+            <h2>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.21")}</h2>
           </header>
           <label className="filter-field" htmlFor="workspace-name">
-            工作区名称
-            <input
+            {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.22")}<input
               id="workspace-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -266,8 +273,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
             />
           </label>
           <label className="filter-field" htmlFor="workspace-timezone">
-            时区
-            <input
+            {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.23")}<input
               id="workspace-timezone"
               value={timezone}
               onChange={(event) => setTimezone(event.target.value)}
@@ -283,11 +289,10 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
             ))}
           </datalist>
           <p className="filter-hint">
-            IANA 名称，例如 UTC、Europe/Berlin、Asia/Shanghai。slug 与状态不可在此修改。
-          </p>
+            {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.24")}</p>
 
-          <fieldset className="business-hours-editor" aria-label="营业时间">
-            <legend>营业时间</legend>
+          <fieldset className="business-hours-editor" aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.25")}>
+            <legend>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.26")}</legend>
             {BUSINESS_DAYS.map(({ key, label }) => {
               // key 来自 BUSINESS_DAYS 常量，键必然存在。
               const draft = businessHoursDrafts[key] as BusinessHoursDraft;
@@ -297,49 +302,44 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
                   <label className="business-hours-closed">
                     <input
                       type="checkbox"
-                      aria-label={`${label}休息`}
+                      aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.27", { v0: label })}
                       checked={draft.closed}
                       onChange={(event) =>
                         updateDraft(key, { closed: event.target.checked })
                       }
                       disabled={pending}
                     />
-                    休息
-                  </label>
+                    {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.28")}</label>
                   <label className="business-hours-time" htmlFor={`business-${key}-open`}>
-                    开
-                    <input
+                    {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.29")}<input
                       id={`business-${key}-open`}
                       type="time"
                       value={draft.open}
                       onChange={(event) => updateDraft(key, { open: event.target.value })}
                       disabled={pending || draft.closed}
-                      aria-label={`${label}开始时间`}
+                      aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.30", { v0: label })}
                     />
                   </label>
                   <label className="business-hours-time" htmlFor={`business-${key}-close`}>
-                    关
-                    <input
+                    {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.31")}<input
                       id={`business-${key}-close`}
                       type="time"
                       value={draft.close}
                       onChange={(event) => updateDraft(key, { close: event.target.value })}
                       disabled={pending || draft.closed}
-                      aria-label={`${label}结束时间`}
+                      aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.32", { v0: label })}
                     />
                   </label>
                 </div>
               );
             })}
             <p className="filter-hint">
-              24 小时制，开始时间须早于结束时间；不支持跨午夜。目前营业时间仅在此保存与展示，
-              暂未接入时间窗与跟进策略。
-            </p>
+              {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.33")}</p>
           </fieldset>
 
           <div className="filter-actions">
             <button type="submit" className="button-primary" disabled={pending}>
-              {pending ? "正在保存…" : "保存设置"}
+              {pending ? t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.34") : t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.35")}
             </button>
             <button
               type="button"
@@ -347,8 +347,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
               onClick={handleClearBusinessHours}
               disabled={pending}
             >
-              清除营业时间
-            </button>
+              {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.36")}</button>
           </div>
           {notice ? (
             <p className="workspace-settings-notice" role="status">
@@ -360,9 +359,9 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
           ) : null}
         </form>
       ) : (
-        <section className="detail-card" aria-label="营业时间">
+        <section className="detail-card" aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.37")}>
           <header className="detail-card-header">
-            <h2>营业时间</h2>
+            <h2>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.38")}</h2>
           </header>
           {data.business_hours ? (
             <dl className="detail-list">
@@ -377,11 +376,10 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
               })}
             </dl>
           ) : (
-            <p className="workspace-settings-readonly">未配置营业时间。</p>
+            <p className="workspace-settings-readonly">{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.39")}</p>
           )}
           <p className="workspace-settings-readonly">
-            当前角色只能查看工作区设置；修改需要 Owner 权限。
-          </p>
+            {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.40")}</p>
         </section>
       )}
     </div>

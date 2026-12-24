@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import { ApiError } from "@clientflow/api-client";
 import type {
   ApiClient,
@@ -55,16 +58,24 @@ interface SecretPanelState {
 }
 
 const AUTH_MODE_LABELS: Record<CreateWebhookEndpointRequest["auth_mode"], string> = {
-  bearer_token: "Bearer 令牌",
-  hmac_sha256: "HMAC-SHA256 签名",
+  get bearer_token() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.1");
+  },
+  get hmac_sha256() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.2");
+  },
 };
 
 const IDEMPOTENCY_MODE_LABELS: Record<
   CreateWebhookEndpointRequest["idempotency_mode"],
   string
 > = {
-  header: "请求头（Idempotency-Key）",
-  payload_field: "负载内字段路径",
+  get header() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.3");
+  },
+  get payload_field() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.4");
+  },
 };
 
 /**
@@ -76,6 +87,7 @@ const IDEMPOTENCY_MODE_LABELS: Record<
  * 展示，也不会写入任何持久化存储。
  */
 export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsSectionProps) {
+  const { t } = useI18n();
   const [state, setState] = useState<ListState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
@@ -136,7 +148,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     const { secret: _secret, secret_shown_once: _shownOnce, ...endpoint } = created;
     setSecretPanel({ secret: _secret });
     upsert(endpoint);
-    setNotice("端点已创建。secret 仅显示一次，请立即保存到安全位置。");
+    setNotice(t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.5"));
     setCreateOpen(false);
   }
 
@@ -147,8 +159,8 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     upsert(bound);
     setNotice(
       workflowDefinitionId === null
-        ? "已解绑工作流；入站事件仍会入库，但不再进入自动化。"
-        : "已绑定工作流；该端点接受的入站事件将从这条自动化开始流转。",
+        ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.6")
+        : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.7"),
     );
   }
 
@@ -164,8 +176,8 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     upsert(rotated.endpoint);
     setNotice(
       rotated.previous_secret_expires_at === null
-        ? "secret 已轮换；旧 secret 已立即失效。"
-        : "secret 已轮换；旧 secret 将在重叠窗口结束后失效。",
+        ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.8")
+        : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.9"),
     );
     return rotated;
   }
@@ -173,14 +185,14 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
   async function handleRevoke(endpointId: string): Promise<RevokeWebhookEndpointResponse> {
     const result = await client.revokeWebhookEndpoint(endpointId);
     upsert(result.endpoint);
-    setNotice(result.already_revoked ? "端点此前已被撤销。" : "端点已撤销，立即停止接受入站流量。");
+    setNotice(result.already_revoked ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.10") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.11"));
     return result;
   }
 
   async function handleTest(endpointId: string): Promise<WebhookEndpointTestResponse> {
     const result = await client.testWebhookEndpoint(endpointId);
     upsert(result.endpoint);
-    setNotice("自测已完成；出站投递被抑制，未触达真实供应商。");
+    setNotice(t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.12"));
     return result;
   }
 
@@ -188,16 +200,13 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
     <section className="integration-section" aria-labelledby="webhook-endpoints-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="webhook-endpoints-heading">Webhook 端点</h2>
+          <h2 id="webhook-endpoints-heading">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.13")}</h2>
           <p>
-            外部系统推送事件的入口：创建端点、保存一次性 secret、绑定工作流、自测身份与
-            幂等、轮换 secret、撤销。读模型不含任何凭据材料。
-          </p>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.14")}</p>
         </div>
         {canManage && state.status === "loaded" && !createOpen && !secretPanel ? (
           <button type="button" className="button-primary" onClick={() => setCreateOpen(true)}>
-            创建端点
-          </button>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.15")}</button>
         ) : null}
       </header>
 
@@ -208,17 +217,17 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
       ) : null}
 
       {state.status === "loading" ? (
-        <LoadingState label="正在加载 Webhook 端点…" />
+        <LoadingState label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.16")} />
       ) : null}
 
       {state.status === "error" ? (
-        <IntegrationErrorNotice error={state.error} context="load" subject="Webhook 端点" />
+        <IntegrationErrorNotice error={state.error} context="load" subject={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.17")} />
       ) : null}
 
       {state.status === "loaded" && state.items.length === 0 ? (
         <EmptyState
-          title="还没有 Webhook 端点"
-          description="创建第一个端点后，把一次性 secret 交给外部系统。"
+          title={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.18")}
+          description={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.19")}
         />
       ) : null}
 
@@ -251,7 +260,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
 
       {secretPanel ? (
         <OneTimeSecretPanel
-          title="端点凭据（仅显示一次）"
+          title={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.20")}
           secret={secretPanel.secret}
           previousSecretExpiresAt={secretPanel.previousSecretExpiresAt}
           onClose={() => setSecretPanel(null)}
@@ -286,18 +295,18 @@ const EMPTY_DRAFT: CreateEndpointDraft = {
 /** 创建表单的中文校验；返回中文提示或 ``null``。 */
 function validateCreateDraft(draft: CreateEndpointDraft): string | null {
   if (draft.source.trim() === "") {
-    return "请填写来源标识（例如 crm-sync）。";
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.21");
   }
   if (draft.source.trim().length > SOURCE_MAX_LENGTH) {
-    return `来源标识不能超过 ${SOURCE_MAX_LENGTH} 个字符。`;
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.22", { v0: SOURCE_MAX_LENGTH });
   }
   if (draft.idempotencyMode === "payload_field") {
     const path = draft.sourceEventIdPath.trim();
     if (path === "") {
-      return "幂等模式为负载内字段路径时，事件身份字段路径必填（例如 event.id）。";
+      return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.23");
     }
     if (!SOURCE_EVENT_ID_PATH_PATTERN.test(path)) {
-      return "事件身份字段路径必须是点分隔的 JSON 字段路径（例如 event.id）。";
+      return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.24");
     }
   }
   return null;
@@ -314,6 +323,7 @@ export function CreateEndpointForm({
   onSubmit,
   onCancel,
 }: CreateEndpointFormProps) {
+  const { t } = useI18n();
   const formId = useId();
   const [draft, setDraft] = useState<CreateEndpointDraft>(EMPTY_DRAFT);
   const [validation, setValidation] = useState<string | null>(null);
@@ -360,11 +370,10 @@ export function CreateEndpointForm({
 
   return (
     <form className="integration-credential-form" onSubmit={handleSubmit} noValidate>
-      <h3>创建 Webhook 端点</h3>
+      <h3>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.25")}</h3>
 
       <label className="filter-field" htmlFor={`${formId}-source`}>
-        来源标识
-        <input
+        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.26")}<input
           id={`${formId}-source`}
           value={draft.source}
           onChange={(event) => update("source", event.target.value)}
@@ -376,13 +385,11 @@ export function CreateEndpointForm({
         />
       </label>
       <p id={`${formId}-source-hint`} className="filter-hint">
-        外部系统标识，1–{SOURCE_MAX_LENGTH} 个字符，例如 crm-sync。
-      </p>
+        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.27")}{SOURCE_MAX_LENGTH} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.28")}</p>
 
       <div className="filter-field-row">
         <label className="filter-field" htmlFor={`${formId}-auth`}>
-          认证方式
-          <select
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.29")}<select
             id={`${formId}-auth`}
             value={draft.authMode}
             onChange={(event) =>
@@ -401,8 +408,7 @@ export function CreateEndpointForm({
         </label>
 
         <label className="filter-field" htmlFor={`${formId}-idempotency`}>
-          事件身份来源
-          <select
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.30")}<select
             id={`${formId}-idempotency`}
             value={draft.idempotencyMode}
             onChange={(event) =>
@@ -426,8 +432,7 @@ export function CreateEndpointForm({
 
       {draft.idempotencyMode === "payload_field" ? (
         <label className="filter-field" htmlFor={`${formId}-path`}>
-          事件身份字段路径
-          <input
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.31")}<input
             id={`${formId}-path`}
             value={draft.sourceEventIdPath}
             onChange={(event) => update("sourceEventIdPath", event.target.value)}
@@ -441,19 +446,17 @@ export function CreateEndpointForm({
       ) : null}
       {draft.idempotencyMode === "payload_field" ? (
         <p id={`${formId}-path-hint`} className="filter-hint">
-          必填：事件身份（幂等键）从负载的哪个点分隔 JSON 路径读取。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.32")}</p>
       ) : null}
 
       <label className="filter-field" htmlFor={`${formId}-workflow`}>
-        绑定工作流（可选）
-        <select
+        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.33")}<select
           id={`${formId}-workflow`}
           value={draft.workflowDefinitionId}
           onChange={(event) => update("workflowDefinitionId", event.target.value)}
           disabled={submitting}
         >
-          <option value="">未绑定</option>
+          <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.34")}</option>
           {workflows.map((workflow) => (
             <option key={workflow.id} value={workflow.id}>
               {workflow.name}（{workflow.id.slice(0, 8)}）
@@ -472,11 +475,10 @@ export function CreateEndpointForm({
 
       <div className="filter-actions">
         <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? "正在创建…" : "创建端点"}
+          {submitting ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.35") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.36")}
         </button>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={submitting}>
-          取消
-        </button>
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.37")}</button>
       </div>
     </form>
   );
@@ -489,10 +491,18 @@ const PROCESSING_STATE_LABELS: Record<
   WebhookDelivery["processing_state"],
   string
 > = {
-  received: "已接收",
-  processing: "处理中",
-  processed: "已处理",
-  failed: "失败",
+  get received() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.38");
+  },
+  get processing() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.39");
+  },
+  get processed() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.40");
+  },
+  get failed() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.41");
+  },
 };
 
 const PROCESSING_STATE_OPTIONS: WebhookDelivery["processing_state"][] = [
@@ -506,8 +516,12 @@ const PROCESSING_STATE_OPTIONS: WebhookDelivery["processing_state"][] = [
 type DeliveryStateFilter = "" | WebhookDelivery["processing_state"];
 
 const IDENTITY_MODE_LABELS: Record<NonNullable<WebhookDelivery["identity_mode"]>, string> = {
-  header: "请求头",
-  payload_field: "负载内字段",
+  get header() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.42");
+  },
+  get payload_field() {
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.43");
+  },
 };
 
 /** payload_hash 的短格式展示（完整值放 title 供核对）。 */
@@ -542,6 +556,7 @@ const INITIAL_DELIVERY_STATE: DeliveryState = {
  * 读取权限即可看到，不要求 ``integration:manage``。
  */
 export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: WebhookEndpoint; client: ApiClient }) {
+  const { t } = useI18n();
   const [state, setState] = useState<DeliveryState>(INITIAL_DELIVERY_STATE);
   const [loaded, setLoaded] = useState(false);
   const [stateFilter, setStateFilter] = useState<DeliveryStateFilter>("");
@@ -604,25 +619,24 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
 
   return (
     <details className="webhook-deliveries" onToggle={handleToggle}>
-      <summary>投递记录</summary>
+      <summary>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.44")}</summary>
       {state.status === "loading" ? (
-        <LoadingState label="正在加载投递记录…" />
+        <LoadingState label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.45")} />
       ) : null}
       {state.status === "error" ? (
-        <IntegrationErrorNotice error={state.error} context="load" subject="投递记录" />
+        <IntegrationErrorNotice error={state.error} context="load" subject={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.46")} />
       ) : null}
       {state.status === "loaded" ? (
         <div className="webhook-deliveries-body">
           <div className="filter-actions webhook-deliveries-toolbar">
             <label className="filter-field" htmlFor={`delivery-filter-${endpoint.id}`}>
-              处理状态
-              <select
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.47")}<select
                 id={`delivery-filter-${endpoint.id}`}
                 value={stateFilter}
                 onChange={handleFilterChange}
                 disabled={isLoading}
               >
-                <option value="">全部</option>
+                <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.48")}</option>
                 {PROCESSING_STATE_OPTIONS.map((value) => (
                   <option key={value} value={value}>
                     {PROCESSING_STATE_LABELS[value]}
@@ -633,11 +647,11 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
           </div>
           {state.items.length === 0 ? (
             <EmptyState
-              title={stateFilter === "" ? "还没有投递记录" : "当前筛选下没有投递记录"}
+              title={stateFilter === "" ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.49") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.50")}
               description={
                 stateFilter === ""
-                  ? "端点创建后，供应商的入站投递会记录在这里。"
-                  : "换一个处理状态或选择「全部」查看全部投递。"
+                  ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.51")
+                  : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.52")
               }
             />
           ) : (
@@ -664,7 +678,7 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
                     </span>
                     <span className="webhook-delivery-lead">
                       {delivery.lead_id ? (
-                        <Link href={leadDetailHref(delivery.lead_id)}>线索详情</Link>
+                        <Link href={leadDetailHref(delivery.lead_id)}>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.53")}</Link>
                       ) : (
                         "—"
                       )}
@@ -674,32 +688,28 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
               </ul>
               <div className="filter-actions webhook-deliveries-pager">
                 <span className="webhook-deliveries-count">
-                  第 {shownFrom}–{shownTo} 条，共 {state.total} 条
-                </span>
+                  {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.54")}{" "}{shownFrom}–{shownTo} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.55")}{" "}{state.total} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.56")}</span>
                 <button
                   type="button"
                   className="button-ghost"
                   onClick={() => goToPage(Math.max(0, state.offset - state.limit))}
                   disabled={!hasPrevious || isLoading}
                 >
-                  上一页
-                </button>
+                  {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.57")}</button>
                 <button
                   type="button"
                   className="button-ghost"
                   onClick={() => goToPage(state.offset + state.limit)}
                   disabled={!hasNext || isLoading}
                 >
-                  下一页
-                </button>
+                  {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.58")}</button>
                 <button
                   type="button"
                   className="button-ghost"
                   onClick={() => void load(state.offset, state.limit, stateFilter)}
                   disabled={isLoading}
                 >
-                  刷新
-                </button>
+                  {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.59")}</button>
               </div>
             </>
           )}
@@ -733,7 +743,7 @@ type CardMode = "idle" | "rotate" | "revoke";
  */
 function rotationOverlapErrorMessage(error: unknown): string | null {
   if (error instanceof ApiError && error.code === "invalid_rotation_overlap") {
-    return "重叠窗口无效：请填写 0 到 86400 秒之间的整数。";
+    return tr("settingsAdmin.app-workspace-settings-webhook-endpoints-section.60");
   }
   return null;
 }
@@ -756,6 +766,7 @@ export function WebhookEndpointCard({
   onRevoke,
   onTest,
 }: WebhookEndpointCardProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const rotateFieldId = useId();
   const [mode, setMode] = useState<CardMode>("idle");
@@ -829,31 +840,31 @@ export function WebhookEndpointCard({
         <div>
           <h3 id={titleId}>{endpoint.source}</h3>
           <p className="integration-card-subtitle">
-            端点键 {endpoint.endpoint_key} · {AUTH_MODE_LABELS[endpoint.auth_mode]} ·{" "}
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.61")}{" "}{endpoint.endpoint_key} · {AUTH_MODE_LABELS[endpoint.auth_mode]} ·{" "}
             {IDEMPOTENCY_MODE_LABELS[endpoint.idempotency_mode]}
           </p>
         </div>
         <span
           className={`badge ${endpoint.production_ready ? "badge-health-verified" : "badge-health-unverified"} integration-inline-badge`}
         >
-          {revoked ? "已撤销" : endpoint.production_ready ? "已就绪" : "未就绪"}
+          {revoked ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.62") : endpoint.production_ready ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.63") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.64")}
         </span>
       </header>
 
       <dl className="detail-list">
         <div className="detail-row">
-          <dt>绑定工作流</dt>
+          <dt>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.65")}</dt>
           <dd>
-            {workflowName ?? (endpoint.workflow_definition_id ? endpoint.workflow_definition_id.slice(0, 8) : "未绑定")}
+            {workflowName ?? (endpoint.workflow_definition_id ? endpoint.workflow_definition_id.slice(0, 8) : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.66"))}
           </dd>
         </div>
         <div className="detail-row">
-          <dt>最近自测</dt>
+          <dt>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.67")}</dt>
           <dd>{formatIntegrationDateTime(endpoint.last_tested_at)}</dd>
         </div>
         {endpoint.readiness_blockers.length > 0 ? (
           <div className="detail-row">
-            <dt>就绪度阻塞项</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.68")}</dt>
             <dd>
               <ul className="webhook-blockers">
                 {endpoint.readiness_blockers.map((blocker) => (
@@ -867,30 +878,29 @@ export function WebhookEndpointCard({
         ) : null}
         {endpoint.rotated_at ? (
           <div className="detail-row">
-            <dt>最近轮换</dt>
+            <dt>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.69")}</dt>
             <dd>{formatIntegrationDateTime(endpoint.rotated_at)}</dd>
           </div>
         ) : null}
         {revoked ? (
           <div className="detail-row">
-            <dt>撤销时间</dt>
-            <dd>{formatIntegrationDateTime(endpoint.revoked_at)}，立即停止接受入站流量</dd>
+            <dt>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.70")}</dt>
+            <dd>{formatIntegrationDateTime(endpoint.revoked_at)}{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.71")}</dd>
           </div>
         ) : null}
       </dl>
 
       {testResult ? (
         <p className="integration-test-result" role="status">
-          自测证据：事件 {testResult.test_event_id} · 身份模式{" "}
-          {IDEMPOTENCY_MODE_LABELS[testResult.identity_mode]} · 事件身份{" "}
-          {testResult.event_identity_present ? "存在" : "缺失"} · 重放检查{" "}
-          {testResult.replay_check_passed ? "通过" : "未通过"} · 出站已抑制
-        </p>
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.72")}{" "}{testResult.test_event_id} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.73")}{" "}
+          {IDEMPOTENCY_MODE_LABELS[testResult.identity_mode]} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.74")}{" "}
+          {testResult.event_identity_present ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.75") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.76")} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.77")}{" "}
+          {testResult.replay_check_passed ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.78") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.79")} {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.80")}</p>
       ) : null}
 
       {overlapErrorMessage ? (
         <div className="api-error api-error-unknown" role="alert">
-          <strong>轮换失败</strong>
+          <strong>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.81")}</strong>
           <p>{overlapErrorMessage}</p>
         </div>
       ) : error ? (
@@ -900,14 +910,13 @@ export function WebhookEndpointCard({
       {canManage && !revoked ? (
         <div className="integration-card-actions">
           <label className="webhook-workflow-select">
-            工作流
-            <select
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.82")}<select
               value={endpoint.workflow_definition_id ?? ""}
               onChange={handleBindChange}
               disabled={pending !== null}
-              aria-label={`重新绑定 ${endpoint.source} 的工作流`}
+              aria-label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.83", { v0: endpoint.source })}
             >
-              <option value="">未绑定</option>
+              <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.84")}</option>
               {workflows.map((workflow) => (
                 <option key={workflow.id} value={workflow.id}>
                   {workflow.name}
@@ -916,8 +925,7 @@ export function WebhookEndpointCard({
             </select>
           </label>
           <button type="button" className="button-ghost" onClick={handleTest} disabled={pending !== null}>
-            自测
-          </button>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.85")}</button>
           <button
             type="button"
             className="button-ghost"
@@ -928,23 +936,20 @@ export function WebhookEndpointCard({
             }}
             disabled={pending !== null}
           >
-            轮换 secret
-          </button>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.86")}</button>
           <button type="button" className="button-ghost" onClick={() => setMode("revoke")} disabled={pending !== null}>
-            撤销
-          </button>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.87")}</button>
         </div>
       ) : null}
 
       {canManage && revoked ? (
-        <p className="integration-card-note">端点已撤销；如需恢复请创建新端点。</p>
+        <p className="integration-card-note">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.88")}</p>
       ) : null}
 
       {mode === "rotate" ? (
-        <form className="integration-confirm" aria-label="确认轮换 secret" onSubmit={handleRotateSubmit}>
+        <form className="integration-confirm" aria-label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.89")} onSubmit={handleRotateSubmit}>
           <label className="filter-field" htmlFor={`${rotateFieldId}-overlap`}>
-            旧 secret 重叠窗口（秒）
-            <input
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.90")}<input
               id={`${rotateFieldId}-overlap`}
               type="number"
               inputMode="numeric"
@@ -958,40 +963,34 @@ export function WebhookEndpointCard({
             />
           </label>
           <p id={`${rotateFieldId}-overlap-hint`} className="filter-hint">
-            0 表示旧 secret 立即失效；最长 24 小时（86400 秒）。供应商需要时间换用新
-            secret 时，请留出足够的重叠窗口。
-          </p>
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.91")}</p>
           <div className="filter-actions">
             <button type="submit" className="button-primary" disabled={pending !== null}>
-              确认轮换
-            </button>
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.92")}</button>
             <button
               type="button"
               className="button-ghost"
               onClick={() => setMode("idle")}
               disabled={pending !== null}
             >
-              取消
-            </button>
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.93")}</button>
           </div>
         </form>
       ) : null}
 
       {mode === "revoke" ? (
-        <div className="integration-confirm" role="group" aria-label="确认撤销端点">
-          <p>撤销后端点立即停止接受入站流量，且无法恢复。</p>
+        <div className="integration-confirm" role="group" aria-label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.94")}>
+          <p>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.95")}</p>
           <div className="filter-actions">
             <button type="button" className="button-primary" onClick={handleRevoke} disabled={pending !== null}>
-              确认撤销
-            </button>
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.96")}</button>
             <button
               type="button"
               className="button-ghost"
               onClick={() => setMode("idle")}
               disabled={pending !== null}
             >
-              取消
-            </button>
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.97")}</button>
           </div>
         </div>
       ) : null}
@@ -1024,6 +1023,7 @@ export function OneTimeSecretPanel({
   previousSecretExpiresAt,
   onClose,
 }: OneTimeSecretPanelProps) {
+  const { t } = useI18n();
   const fieldId = useId();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -1047,13 +1047,12 @@ export function OneTimeSecretPanel({
     <div className="webhook-secret-panel" role="region" aria-label={title}>
       <h3>{title}</h3>
       <p className="webhook-secret-warning" role="alert">
-        ⚠ 仅显示一次：关闭本面板后无法再次查看，也不会保存。请立即交给外部系统并妥善保管。
-      </p>
+        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.98")}</p>
       {previousSecretExpiresAt !== undefined ? (
         <p className="filter-hint" role="status">
           {previousSecretExpiresAt === null
-            ? "旧 secret 已立即失效。"
-            : `旧 secret 将在 ${formatIntegrationDateTime(previousSecretExpiresAt)} 失效。`}
+            ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.99")
+            : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.100", { v0: formatIntegrationDateTime(previousSecretExpiresAt) })}
         </p>
       ) : null}
       <div className="webhook-secret-row">
@@ -1063,7 +1062,7 @@ export function OneTimeSecretPanel({
           type="text"
           readOnly
           value={secret}
-          aria-label="端点 secret"
+          aria-label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.101")}
           onFocus={(event) => event.currentTarget.select()}
           autoComplete="off"
           autoCapitalize="none"
@@ -1071,14 +1070,13 @@ export function OneTimeSecretPanel({
           spellCheck={false}
         />
         <button type="button" className="button-ghost" onClick={handleCopy}>
-          {copied ? "已复制" : "复制"}
+          {copied ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.102") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.103")}
         </button>
         <button type="button" className="button-ghost" onClick={onClose}>
-          关闭并丢弃
-        </button>
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.104")}</button>
       </div>
       {copyFailed ? (
-        <p className="filter-hint">浏览器剪贴板不可用，请手动选择文本复制。</p>
+        <p className="filter-hint">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.105")}</p>
       ) : null}
     </div>
   );

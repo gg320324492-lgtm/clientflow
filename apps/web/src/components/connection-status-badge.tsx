@@ -1,3 +1,7 @@
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 /**
  * 连接健康三态徽章（CF-077）。
  *
@@ -13,15 +17,27 @@
 export type ConnectionHealthState = "unverified" | "verified" | "disabled";
 
 export const CONNECTION_HEALTH_LABELS: Record<ConnectionHealthState, string> = {
-  unverified: "未验证",
-  verified: "已验证",
-  disabled: "已禁用",
+  get unverified() {
+    return tr("settings.components-connection-status-badge.1");
+  },
+  get verified() {
+    return tr("settings.components-connection-status-badge.2");
+  },
+  get disabled() {
+    return tr("settings.components-connection-status-badge.3");
+  },
 };
 
 export const CONNECTION_HEALTH_HINTS: Record<ConnectionHealthState, string> = {
-  unverified: "尚未通过连接测试：从未测试，或最近一次测试未通过。",
-  verified: "最近一次连接测试通过。",
-  disabled: "连接已撤销或被停用，已保存的凭据不可再用。",
+  get unverified() {
+    return tr("settings.components-connection-status-badge.4");
+  },
+  get verified() {
+    return tr("settings.components-connection-status-badge.5");
+  },
+  get disabled() {
+    return tr("settings.components-connection-status-badge.6");
+  },
 };
 
 export interface ConnectionStatusBadgeProps {
@@ -39,8 +55,9 @@ export function ConnectionStatusBadge({ state }: ConnectionStatusBadgeProps) {
 
 /** 三态图例，放在页面顶部解释每个状态的含义。 */
 export function ConnectionHealthLegend() {
+  const { t } = useI18n();
   return (
-    <ul className="integration-health-legend" aria-label="连接健康状态说明">
+    <ul className="integration-health-legend" aria-label={t("settings.components-connection-status-badge.7")}>
       {(Object.keys(CONNECTION_HEALTH_LABELS) as ConnectionHealthState[]).map((state) => (
         <li key={state}>
           <ConnectionStatusBadge state={state} />

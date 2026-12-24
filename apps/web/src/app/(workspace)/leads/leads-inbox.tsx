@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   createApiClient,
   type ApiClient,
@@ -64,6 +66,7 @@ export interface LeadsInboxProps {
  * - 加载、空结果、请求失败三态分别渲染。
  */
 export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const defaultClient = useMemo(() => createApiClient(), []);
@@ -165,7 +168,7 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
 
   function handleBulkAssigned(changed: number) {
     setSelectedIds(new Set());
-    setBulkNotice(`已更新 ${changed} 条线索`);
+    setBulkNotice(t("leads.app-workspace-leads-leads-inbox.1", { v0: changed }));
     setReloadToken((token) => token + 1);
   }
 
@@ -225,13 +228,12 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
     const presentation = presentApiError(error);
     const action =
       presentation.action === "sign-in" ? (
-        <Link href="/login">重新登录</Link>
+        <Link href="/login">{t("leads.app-workspace-leads-leads-inbox.2")}</Link>
       ) : presentation.action === "retry" ? (
         <button type="button" onClick={() => setReloadToken((token) => token + 1)}>
-          重试
-        </button>
+          {t("leads.app-workspace-leads-leads-inbox.3")}</button>
       ) : (
-        <span>请联系工作区管理员调整权限后重试。</span>
+        <span>{t("leads.app-workspace-leads-leads-inbox.4")}</span>
       );
 
     return (
@@ -255,23 +257,22 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
         onClear={clearFilters}
       />
 
-      {status === "loading" ? <LoadingState label="正在加载线索…" /> : null}
+      {status === "loading" ? <LoadingState label={t("leads.app-workspace-leads-leads-inbox.5")} /> : null}
 
       {status === "error" ? renderError(current?.error) : null}
 
       {status === "loaded" && leads.length === 0 ? (
         <EmptyState
-          title={filtersActive ? "没有符合条件的线索" : "收件箱里还没有线索"}
+          title={filtersActive ? t("leads.app-workspace-leads-leads-inbox.6") : t("leads.app-workspace-leads-leads-inbox.7")}
           description={
             filtersActive
-              ? "尝试放宽筛选条件，或清除筛选查看全部线索。"
-              : "新的线索进入当前工作区后会显示在这里。"
+              ? t("leads.app-workspace-leads-leads-inbox.8")
+              : t("leads.app-workspace-leads-leads-inbox.9")
           }
           action={
             filtersActive ? (
               <button type="button" onClick={clearFilters}>
-                清除筛选
-              </button>
+                {t("leads.app-workspace-leads-leads-inbox.10")}</button>
             ) : undefined
           }
         />
@@ -280,8 +281,7 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
       {status === "loaded" && leads.length > 0 ? (
         <>
           <p className="leads-meta" role="status">
-            已加载 {leads.length} 条 · 按创建时间倒序，排序与分页由服务端提供
-          </p>
+            {t("leads.app-workspace-leads-leads-inbox.11")}{" "}{leads.length} {t("leads.app-workspace-leads-leads-inbox.12")}</p>
 
           {bulkNotice ? (
             <p className="leads-bulk-notice" role="status">
@@ -323,10 +323,10 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
               >
-                {loadingMore ? "正在加载…" : "加载更多"}
+                {loadingMore ? t("leads.app-workspace-leads-leads-inbox.13") : t("leads.app-workspace-leads-leads-inbox.14")}
               </button>
             ) : (
-              <span className="leads-meta">已到末页</span>
+              <span className="leads-meta">{t("leads.app-workspace-leads-leads-inbox.15")}</span>
             )}
           </div>
         </>

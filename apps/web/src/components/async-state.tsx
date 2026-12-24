@@ -1,15 +1,20 @@
+"use client";
+
 import type { ReactNode } from "react";
+
+import { useI18n } from "@/components/i18n-provider";
 
 export interface LoadingStateProps {
   label?: string;
 }
 
 /** 可复用加载态。``role="status"`` 让屏幕阅读器感知异步进展。 */
-export function LoadingState({ label = "正在加载…" }: LoadingStateProps) {
+export function LoadingState({ label }: LoadingStateProps) {
+  const { t } = useI18n();
   return (
     <div className="state state-loading" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
-      <p>{label}</p>
+      <p>{label ?? t("common.loading")}</p>
     </div>
   );
 }

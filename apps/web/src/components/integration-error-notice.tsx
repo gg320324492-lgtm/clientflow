@@ -4,7 +4,9 @@ import { ApiError } from "@clientflow/api-client";
 import Link from "next/link";
 
 import { ErrorState } from "@/components/async-state";
+import { useI18n } from "@/components/i18n-provider";
 import { presentApiError } from "@/lib/api-errors";
+import { tr } from "@/lib/i18n/translate";
 
 export type IntegrationErrorContext = "load" | "action";
 
@@ -29,7 +31,7 @@ export interface IntegrationErrorView {
 export function describeIntegrationError(
   error: unknown,
   context: IntegrationErrorContext,
-  subject = "集成设置",
+  subject?: string,
 ): IntegrationErrorView | null {
   if (error === null || error === undefined) {
     return null;
@@ -38,11 +40,17 @@ export function describeIntegrationError(
   if (error instanceof ApiError && error.status === 403) {
     return {
       kind: "forbidden",
-      title: context === "action" ? "没有操作权限" : "没有访问权限",
+      title: tr(
+        context === "action"
+          ? "errors.integration.forbiddenAction.title"
+          : "errors.integration.forbiddenLoad.title",
+      ),
       message:
         context === "action"
-          ? "当前工作区角色无权执行此操作，请联系管理员调整权限。"
-          : `当前工作区角色无权查看${subject}，请联系管理员调整权限。`,
+          ? tr("errors.integration.forbiddenAction.message")
+          : tr("errors.integration.forbiddenLoad.message", {
+              subject: subject ?? tr("errors.integration.defaultSubject"),
+            }),
       nextStep: "contact-admin",
     };
   }
@@ -52,8 +60,8 @@ export function describeIntegrationError(
     // 不渲染原始响应体，避免任何输入被回显到页面上。
     return {
       kind: "unknown",
-      title: "提交内容未通过校验",
-      message: "服务端拒绝了这次提交（HTTP 422），请检查输入后重试。",
+      title: tr("errors.integration.validation.title"),
+      message: tr("errors.integration.validation.message"),
       nextStep: "retry",
     };
   }
@@ -83,6 +91,7 @@ export function IntegrationErrorNotice({
   subject,
   onRetry,
 }: IntegrationErrorNoticeProps) {
+  const { t } = useI18n();
   const view = describeIntegrationError(error, context, subject);
   if (!view) {
     return null;
@@ -92,13 +101,13 @@ export function IntegrationErrorNotice({
     <div className={`api-error api-error-${view.kind}`} role="alert">
       <strong>{view.title}</strong>
       <p>{view.message}</p>
-      {view.nextStep === "sign-in" ? <Link href="/login">重新登录</Link> : null}
+      {view.nextStep === "sign-in" ? <Link href="/login">{t("errors.notice.signIn")}</Link> : null}
       {view.nextStep === "contact-admin" ? (
-        <span className="api-error-hint">服务端拒绝了这次请求（HTTP 403）。</span>
+        <span className="api-error-hint">{t("errors.notice.forbiddenHint")}</span>
       ) : null}
       {view.nextStep === "retry" && onRetry ? (
         <button type="button" onClick={onRetry}>
-          重试
+          {t("errors.notice.retry")}
         </button>
       ) : null}
     </div>
@@ -114,6 +123,7 @@ export interface IntegrationLoadErrorProps {
 
 /** 整块加载失败，复用既有 ``ErrorState`` 的错误模式。 */
 export function IntegrationLoadError({ error, subject, onRetry }: IntegrationLoadErrorProps) {
+  const { t } = useI18n();
   const view = describeIntegrationError(error, "load", subject);
   if (!view) {
     return null;
@@ -125,10 +135,10 @@ export function IntegrationLoadError({ error, subject, onRetry }: IntegrationLoa
       description={view.message}
       action={
         view.nextStep === "sign-in" ? (
-          <Link href="/login">重新登录</Link>
+          <Link href="/login">{t("errors.notice.signIn")}</Link>
         ) : view.nextStep === "retry" && onRetry ? (
           <button type="button" onClick={onRetry}>
-            重试
+            {t("errors.notice.retry")}
           </button>
         ) : undefined
       }

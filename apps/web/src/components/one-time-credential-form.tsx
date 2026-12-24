@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
@@ -14,13 +17,13 @@ export const CREDENTIAL_MAX_LENGTH = 2048;
 /** 凭据长度校验；返回中文提示或 ``null``。不修改、不裁剪凭据本身。 */
 export function validateCredential(credential: string): string | null {
   if (credential.trim() === "") {
-    return "请输入凭据。";
+    return tr("settings.components-one-time-credential-form.1");
   }
   if (credential.length < CREDENTIAL_MIN_LENGTH) {
-    return `凭据至少需要 ${CREDENTIAL_MIN_LENGTH} 个字符。`;
+    return tr("settings.components-one-time-credential-form.2", { v0: CREDENTIAL_MIN_LENGTH });
   }
   if (credential.length > CREDENTIAL_MAX_LENGTH) {
-    return `凭据不能超过 ${CREDENTIAL_MAX_LENGTH} 个字符。`;
+    return tr("settings.components-one-time-credential-form.3", { v0: CREDENTIAL_MAX_LENGTH });
   }
   return null;
 }
@@ -65,6 +68,7 @@ export function OneTimeCredentialForm({
   onSubmit,
   onCancel,
 }: OneTimeCredentialFormProps) {
+  const { t } = useI18n();
   const fieldId = useId();
   const [credential, setCredential] = useState("");
   const [validation, setValidation] = useState<string | null>(null);
@@ -123,8 +127,7 @@ export function OneTimeCredentialForm({
         />
       </label>
       <p id={`${fieldId}-hint`} className="filter-hint">
-        凭据只提交一次，保存后永不显示；提交后本表单会立即清空。
-      </p>
+        {t("settings.components-one-time-credential-form.4")}</p>
       {validation ? (
         <p id={`${fieldId}-error`} className="field-error" role="alert">
           {validation}
@@ -139,8 +142,7 @@ export function OneTimeCredentialForm({
         </button>
         {onCancel ? (
           <button type="button" className="button-ghost" onClick={onCancel} disabled={submitting}>
-            取消
-          </button>
+            {t("settings.components-one-time-credential-form.5")}</button>
         ) : null}
       </div>
     </form>

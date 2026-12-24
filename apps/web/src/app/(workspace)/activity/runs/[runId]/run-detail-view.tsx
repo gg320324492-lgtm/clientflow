@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -54,6 +56,7 @@ export interface RunDetailViewProps {
  * 「运行不存在或无权访问」，403 提示权限，网络错误可重试。
  */
 export function RunDetailView({ runId, client: injectedClient }: RunDetailViewProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const router = useRouter();
@@ -112,15 +115,14 @@ export function RunDetailView({ runId, client: injectedClient }: RunDetailViewPr
     const presentation = presentActivityError(error, "run");
     const action =
       presentation.action === "sign-in" ? (
-        <Link href="/login">重新登录</Link>
+        <Link href="/login">{t("activity.app-workspace-activity-runs-runid-run-detail-view.1")}</Link>
       ) : presentation.action === "contact-admin" ? (
-        <span>请联系工作区管理员调整权限。</span>
+        <span>{t("activity.app-workspace-activity-runs-runid-run-detail-view.2")}</span>
       ) : presentation.action === "back" ? (
-        <Link href="/activity">返回活动记录</Link>
+        <Link href="/activity">{t("activity.app-workspace-activity-runs-runid-run-detail-view.3")}</Link>
       ) : (
         <button type="button" onClick={() => setReloadToken((token) => token + 1)}>
-          重试
-        </button>
+          {t("activity.app-workspace-activity-runs-runid-run-detail-view.4")}</button>
       );
 
     return (
@@ -140,7 +142,7 @@ export function RunDetailView({ runId, client: injectedClient }: RunDetailViewPr
   const isRefreshing = current !== null && state.key !== requestKey;
 
   if (!current || current.status === "loading") {
-    return <LoadingState label="正在加载运行详情…" />;
+    return <LoadingState label={t("activity.app-workspace-activity-runs-runid-run-detail-view.5")} />;
   }
 
   if (current.status === "error" || !current.data) {
@@ -148,7 +150,7 @@ export function RunDetailView({ runId, client: injectedClient }: RunDetailViewPr
       <div className="run-detail">
         {renderError(current.error)}
         <p className="run-back">
-          <Link href="/activity">← 返回活动记录</Link>
+          <Link href="/activity">{t("activity.app-workspace-activity-runs-runid-run-detail-view.6")}</Link>
         </p>
       </div>
     );
@@ -168,16 +170,16 @@ export function RunDetailView({ runId, client: injectedClient }: RunDetailViewPr
   return (
     <div className="run-detail">
       <p className="run-back">
-        <Link href="/activity">← 返回活动记录</Link>
+        <Link href="/activity">{t("activity.app-workspace-activity-runs-runid-run-detail-view.7")}</Link>
       </p>
 
       <RunOverview run={run} />
 
       {reviewNoticeForRun ? (
         <div className="review-success" role="status">
-          <strong>已记录复核结论</strong>
+          <strong>{t("activity.app-workspace-activity-runs-runid-run-detail-view.8")}</strong>
           <p>
-            步骤 {noticeNodeId} 的复核已提交。{isRefreshing ? "正在刷新详情…" : "详情已刷新。"}
+            {t("activity.app-workspace-activity-runs-runid-run-detail-view.9")}{" "}{noticeNodeId} {t("activity.app-workspace-activity-runs-runid-run-detail-view.10")}{isRefreshing ? t("activity.app-workspace-activity-runs-runid-run-detail-view.11") : t("activity.app-workspace-activity-runs-runid-run-detail-view.12")}
           </p>
         </div>
       ) : null}

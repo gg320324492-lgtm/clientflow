@@ -1,3 +1,6 @@
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+
 import type { LeadActivityEvent } from "@clientflow/api-client";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
@@ -31,8 +34,9 @@ export function LeadActivityTimeline({
   onRetry,
   onLoadMore,
 }: LeadActivityTimelineProps) {
+  const { t } = useI18n();
   if (status === "loading") {
-    return <LoadingState label="正在加载活动记录…" />;
+    return <LoadingState label={t("leads.app-workspace-leads-leadid-lead-activity-timeline.1")} />;
   }
 
   if (status === "error") {
@@ -43,11 +47,10 @@ export function LeadActivityTimeline({
         description={presentation.message}
         action={
           presentation.action === "sign-in" ? (
-            <a href="/login">重新登录</a>
+            <a href="/login">{t("leads.app-workspace-leads-leadid-lead-activity-timeline.2")}</a>
           ) : (
             <button type="button" onClick={onRetry}>
-              重试
-            </button>
+              {t("leads.app-workspace-leads-leadid-lead-activity-timeline.3")}</button>
           )
         }
       />
@@ -55,7 +58,7 @@ export function LeadActivityTimeline({
   }
 
   if (events.length === 0) {
-    return <EmptyState title="暂无活动记录" description="该线索尚未产生可展示的活动。" />;
+    return <EmptyState title={t("leads.app-workspace-leads-leadid-lead-activity-timeline.4")} description={t("leads.app-workspace-leads-leadid-lead-activity-timeline.5")} />;
   }
 
   const morePresentation = moreError ? presentApiError(moreError) : null;
@@ -78,7 +81,7 @@ export function LeadActivityTimeline({
                 </div>
                 {event.summary ? <p>{event.summary}</p> : null}
                 <p className="timeline-actor">
-                  触发者：{actorTypeLabel(event.actor_type)}
+                  {t("leads.app-workspace-leads-leadid-lead-activity-timeline.6")}{actorTypeLabel(event.actor_type)}
                   {event.actor_id ? (
                     <>
                       {" "}
@@ -88,7 +91,7 @@ export function LeadActivityTimeline({
                 </p>
                 {payload.length > 0 ? (
                   <details className="timeline-payload">
-                    <summary>负载详情</summary>
+                    <summary>{t("leads.app-workspace-leads-leadid-lead-activity-timeline.7")}</summary>
                     <dl className="detail-list detail-list-compact">
                       {payload.map((entry) => (
                         <div key={entry.key} className="detail-row">
@@ -119,7 +122,7 @@ export function LeadActivityTimeline({
             onClick={onLoadMore}
             disabled={loadingMore}
           >
-            {loadingMore ? "正在加载…" : "加载更多"}
+            {loadingMore ? t("leads.app-workspace-leads-leadid-lead-activity-timeline.8") : t("leads.app-workspace-leads-leadid-lead-activity-timeline.9")}
           </button>
         </div>
       ) : null}

@@ -1,3 +1,5 @@
+import { tr } from "@/lib/i18n/translate";
+
 import type { LeadActivityEvent } from "@clientflow/api-client";
 
 import { formatLeadCreatedAt } from "./leads-inbox";
@@ -12,56 +14,116 @@ import { formatLeadCreatedAt } from "./leads-inbox";
 
 /** 自动路由结果的标签；与人工复核标签刻意分开。 */
 export const ROUTING_OUTCOME_LABELS: Record<string, string> = {
-  auto_qualified: "自动判定：确认",
-  auto_rejected: "自动判定：排除",
-  needs_review: "自动判定：转人工复核",
+  get auto_qualified() {
+    return tr("leads.lib-lead-detail.1");
+  },
+  get auto_rejected() {
+    return tr("leads.lib-lead-detail.2");
+  },
+  get needs_review() {
+    return tr("leads.lib-lead-detail.3");
+  },
 };
 
 /** 人工复核结果的标签；只用于 ``latest_review.outcome``。 */
 export const REVIEW_OUTCOME_LABELS: Record<string, string> = {
-  qualified: "人工复核：确认",
-  not_qualified: "人工复核：排除",
+  get qualified() {
+    return tr("leads.lib-lead-detail.4");
+  },
+  get not_qualified() {
+    return tr("leads.lib-lead-detail.5");
+  },
 };
 
 /** 路由理由的机器码 → 中文说明；未知码原样展示。 */
 export const ROUTING_REASON_LABELS: Record<string, string> = {
-  qualification_needs_review: "资格判定需要人工复核",
-  missing_field: "缺少关键字段",
-  missing_confidence: "缺少置信度",
-  low_confidence_field: "字段置信度偏低",
-  overall_confidence_below_threshold: "整体置信度低于阈值",
-  conflicting_findings: "抽取结果存在冲突",
-  qualification_mapped: "资格结论已映射",
+  get qualification_needs_review() {
+    return tr("leads.lib-lead-detail.6");
+  },
+  get missing_field() {
+    return tr("leads.lib-lead-detail.7");
+  },
+  get missing_confidence() {
+    return tr("leads.lib-lead-detail.8");
+  },
+  get low_confidence_field() {
+    return tr("leads.lib-lead-detail.9");
+  },
+  get overall_confidence_below_threshold() {
+    return tr("leads.lib-lead-detail.10");
+  },
+  get conflicting_findings() {
+    return tr("leads.lib-lead-detail.11");
+  },
+  get qualification_mapped() {
+    return tr("leads.lib-lead-detail.12");
+  },
 };
 
 /** CRM 外部写入状态。 */
 export const CRM_STATE_LABELS: Record<string, string> = {
-  prepared: "已准备",
-  submitted: "已提交",
-  confirmed: "已确认",
-  outcome_unknown: "结果未知",
-  reconciling: "对账中",
-  retryable_failed: "可重试失败",
-  permanently_failed: "永久失败",
-  needs_review: "需人工处理",
+  get prepared() {
+    return tr("leads.lib-lead-detail.13");
+  },
+  get submitted() {
+    return tr("leads.lib-lead-detail.14");
+  },
+  get confirmed() {
+    return tr("leads.lib-lead-detail.15");
+  },
+  get outcome_unknown() {
+    return tr("leads.lib-lead-detail.16");
+  },
+  get reconciling() {
+    return tr("leads.lib-lead-detail.17");
+  },
+  get retryable_failed() {
+    return tr("leads.lib-lead-detail.18");
+  },
+  get permanently_failed() {
+    return tr("leads.lib-lead-detail.19");
+  },
+  get needs_review() {
+    return tr("leads.lib-lead-detail.20");
+  },
 };
 
 /** 线索活动类型。 */
 export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
-  created: "线索创建",
-  updated: "线索更新",
-  assigned: "分配负责人",
-  qualification_changed: "资格状态变化",
-  lifecycle_changed: "生命周期变化",
-  note: "备注",
-  source_linked: "来源关联",
+  get created() {
+    return tr("leads.lib-lead-detail.21");
+  },
+  get updated() {
+    return tr("leads.lib-lead-detail.22");
+  },
+  get assigned() {
+    return tr("leads.lib-lead-detail.23");
+  },
+  get qualification_changed() {
+    return tr("leads.lib-lead-detail.24");
+  },
+  get lifecycle_changed() {
+    return tr("leads.lib-lead-detail.25");
+  },
+  get note() {
+    return tr("leads.lib-lead-detail.26");
+  },
+  get source_linked() {
+    return tr("leads.lib-lead-detail.27");
+  },
 };
 
 /** 活动触发者类型。 */
 export const ACTOR_TYPE_LABELS: Record<string, string> = {
-  system: "系统",
-  user: "用户",
-  integration: "集成",
+  get system() {
+    return tr("leads.lib-lead-detail.28");
+  },
+  get user() {
+    return tr("leads.lib-lead-detail.29");
+  },
+  get integration() {
+    return tr("leads.lib-lead-detail.30");
+  },
   ai: "AI",
 };
 
@@ -91,7 +153,7 @@ export function actorTypeLabel(actorType: string): string {
  */
 export function formatDetailTimestamp(value: string | null | undefined): string {
   if (!value) {
-    return "暂无";
+    return tr("leads.lib-lead-detail.31");
   }
   return formatLeadCreatedAt(value);
 }
@@ -99,7 +161,7 @@ export function formatDetailTimestamp(value: string | null | undefined): string 
 /** 把任意 JSON 值转成可读文本；``null`` 显示「暂无」。 */
 export function formatMetadataValue(value: unknown): string {
   if (value === null || value === undefined) {
-    return "暂无";
+    return tr("leads.lib-lead-detail.32");
   }
   if (typeof value === "string") {
     return value;
@@ -131,16 +193,16 @@ export function presentRoutingReason(
   const code = typeof reason.code === "string" ? reason.code : "";
   const meta: string[] = [];
   if (typeof reason.field === "string") {
-    meta.push(`字段 ${reason.field}`);
+    meta.push(tr("leads.lib-lead-detail.33", { v0: reason.field }));
   }
   if (typeof reason.rule_id === "string") {
-    meta.push(`规则 ${reason.rule_id}`);
+    meta.push(tr("leads.lib-lead-detail.34", { v0: reason.rule_id }));
   }
   if (typeof reason.confidence === "number") {
-    meta.push(`置信度 ${reason.confidence.toFixed(2)}`);
+    meta.push(tr("leads.lib-lead-detail.35", { v0: reason.confidence.toFixed(2) }));
   }
   if (typeof reason.threshold === "number") {
-    meta.push(`阈值 ${reason.threshold.toFixed(2)}`);
+    meta.push(tr("leads.lib-lead-detail.36", { v0: reason.threshold.toFixed(2) }));
   }
   return {
     code,

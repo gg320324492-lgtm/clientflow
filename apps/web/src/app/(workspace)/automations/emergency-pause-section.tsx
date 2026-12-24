@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type { ApiClient, EmergencyPauseState } from "@clientflow/api-client";
 import { useEffect, useId, useState } from "react";
 
@@ -41,6 +43,7 @@ export interface EmergencyPauseSectionProps {
  * 读取也受权限保护：服务端返回 403 时区块显示「没有访问权限」，而不是空白。
  */
 export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSectionProps) {
+  const { t } = useI18n();
   const headingId = useId();
   const reasonId = useId();
   const [state, setState] = useState<SectionState>(INITIAL_STATE);
@@ -81,7 +84,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
   async function handlePause() {
     const trimmed = reason.trim();
     if (!trimmed) {
-      setValidation("请填写暂停原因：它会进入审计记录。");
+      setValidation(t("automations.app-workspace-automations-emergency-pause-section.1"));
       return;
     }
     setValidation(null);
@@ -122,22 +125,21 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
     >
       <header className="integration-section-header">
         <div>
-          <p className="eyebrow">安全设置 · 仅 Owner / Admin</p>
-          <h2 id={headingId}>紧急出站暂停</h2>
+          <p className="eyebrow">{t("automations.app-workspace-automations-emergency-pause-section.2")}</p>
+          <h2 id={headingId}>{t("automations.app-workspace-automations-emergency-pause-section.3")}</h2>
           <p>{EMERGENCY_PAUSE_EXPLAINER}</p>
         </div>
         <button type="button" className="button-ghost" onClick={reload}>
-          刷新
-        </button>
+          {t("automations.app-workspace-automations-emergency-pause-section.4")}</button>
       </header>
 
       {state.status === "loading" ? (
-        <LoadingState label="正在加载紧急出站暂停状态…" />
+        <LoadingState label={t("automations.app-workspace-automations-emergency-pause-section.5")} />
       ) : null}
       {state.status === "error" ? (
         <IntegrationLoadError
           error={state.error}
-          subject="紧急出站暂停状态"
+          subject={t("automations.app-workspace-automations-emergency-pause-section.6")}
           onRetry={reload}
         />
       ) : null}
@@ -152,10 +154,10 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
           <strong>{view.title}</strong>
           <p>{view.message}</p>
           {state.pause?.reason ? (
-            <p className="emergency-pause-reason">原因：{state.pause.reason}</p>
+            <p className="emergency-pause-reason">{t("automations.app-workspace-automations-emergency-pause-section.7")}{state.pause.reason}</p>
           ) : null}
           {view.changedText ? (
-            <p className="emergency-pause-changed">最近变更：{view.changedText}</p>
+            <p className="emergency-pause-changed">{t("automations.app-workspace-automations-emergency-pause-section.8")}{view.changedText}</p>
           ) : null}
         </div>
       ) : null}
@@ -167,7 +169,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       {canManage && view ? (
         <div className="emergency-pause-controls">
           <label className="filter-field emergency-pause-reason-field" htmlFor={reasonId}>
-            {view.paused ? "恢复原因（可选）" : "暂停原因（必填，进入审计记录）"}
+            {view.paused ? t("automations.app-workspace-automations-emergency-pause-section.9") : t("automations.app-workspace-automations-emergency-pause-section.10")}
             <input
               id={reasonId}
               type="text"
@@ -189,21 +191,18 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
               onClick={handleResume}
               disabled={pending}
             >
-              恢复新的出站提交
-            </button>
+              {t("automations.app-workspace-automations-emergency-pause-section.11")}</button>
           ) : confirming ? (
             <>
               <p className="emergency-pause-confirm">
-                确认阻断本工作区所有新的 provider 提交？已提交给 provider 的请求不会被撤回。
-              </p>
+                {t("automations.app-workspace-automations-emergency-pause-section.12")}</p>
               <button
                 type="button"
                 className="button-danger"
                 onClick={handlePause}
                 disabled={pending}
               >
-                确认暂停新的出站提交
-              </button>
+                {t("automations.app-workspace-automations-emergency-pause-section.13")}</button>
               <button
                 type="button"
                 className="button-ghost"
@@ -213,8 +212,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
                 }}
                 disabled={pending}
               >
-                取消
-              </button>
+                {t("automations.app-workspace-automations-emergency-pause-section.14")}</button>
             </>
           ) : (
             <button
@@ -222,8 +220,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
               className="button-danger"
               onClick={() => setConfirming(true)}
             >
-              暂停新的出站提交
-            </button>
+              {t("automations.app-workspace-automations-emergency-pause-section.15")}</button>
           )}
         </div>
       ) : null}

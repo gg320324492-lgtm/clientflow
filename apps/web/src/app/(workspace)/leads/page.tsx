@@ -1,11 +1,15 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { LeadsInbox } from "./leads-inbox";
 
-export const metadata: Metadata = { title: "线索收件箱" };
+
 
 /**
  * 线索收件箱（CF-072）。
@@ -14,19 +18,19 @@ export const metadata: Metadata = { title: "线索收件箱" };
  * 数据请求全部在客户端完成，租户由服务端会话派生。
  */
 export default function LeadsPage() {
+  const { t } = useI18n();
   return (
-    <section className="page page-leads">
+    <PageContainer width="wide" className="page-leads">
       <header className="page-header">
-        <p className="eyebrow">运营</p>
-        <h1>线索收件箱</h1>
+        <p className="eyebrow">{t("leads.app-workspace-leads-page.2")}</p>
+        <h1>{t("leads.app-workspace-leads-page.3")}</h1>
         <p className="page-summary">
-          检索、筛选并浏览当前工作区的线索；点击任意一行进入线索详情。
-        </p>
+          {t("leads.app-workspace-leads-page.4")}</p>
       </header>
 
-      <Suspense fallback={<LoadingState label="正在加载线索…" />}>
+      <Suspense fallback={<LoadingState label={t("leads.app-workspace-leads-page.5")} />}>
         <LeadsInbox />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

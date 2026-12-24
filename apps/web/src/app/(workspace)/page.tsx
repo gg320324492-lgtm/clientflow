@@ -1,8 +1,11 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 
 import { OverviewDashboard } from "./overview-dashboard";
 
-export const metadata: Metadata = { title: "总览" };
+
 
 /**
  * 总览（CF-071）。
@@ -11,14 +14,14 @@ export const metadata: Metadata = { title: "总览" };
  * 派生，页面不读取也不传递 `tenant_id`。
  */
 export default function OverviewPage() {
+  const { t } = useI18n();
   return (
     <section className="page page-overview">
       <header className="page-header">
-        <p className="eyebrow">运营</p>
-        <h1>总览</h1>
+        <p className="eyebrow">{t("overview.app-workspace-page.2")}</p>
+        <h1>{t("overview.app-workspace-page.3")}</h1>
         <p className="page-summary">
-          事件驱动的运营指标、数据新鲜度与需要关注的事项。
-        </p>
+          {t("overview.app-workspace-page.4")}</p>
       </header>
 
       <OverviewDashboard />

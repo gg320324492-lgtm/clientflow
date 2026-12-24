@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -30,6 +32,7 @@ export function LeadQualificationRetry({
   lead,
   client: injectedClient,
 }: LeadQualificationRetryProps) {
+  const { t } = useI18n();
   const defaultClient = useMemo(() => createApiClient(), []);
   const client = injectedClient ?? defaultClient;
   const { permissions } = useSession();
@@ -54,15 +57,15 @@ export function LeadQualificationRetry({
       if (error instanceof ApiError && error.status === 409) {
         const reason =
           error.code === "extraction_result_exists"
-            ? "已有抽取结果，无需重试。"
+            ? t("leads.app-workspace-leads-leadid-lead-qualification-retry.1")
             : error.code === "no_failed_extraction_job"
-              ? "没有可重试的抽取作业。"
-              : "当前状态无法重试。";
+              ? t("leads.app-workspace-leads-leadid-lead-qualification-retry.2")
+              : t("leads.app-workspace-leads-leadid-lead-qualification-retry.3");
         setConflict(reason);
         setStatus("conflict");
         return;
       }
-      setConflict(error instanceof ApiError ? error.message : "重试失败，请稍后再试。");
+      setConflict(error instanceof ApiError ? error.message : t("leads.app-workspace-leads-leadid-lead-qualification-retry.4"));
       setStatus("error");
     }
   }, [client, lead.id]);
@@ -75,15 +78,14 @@ export function LeadQualificationRetry({
   const busy = status === "pending";
 
   return (
-    <section className="detail-card lead-qualification-retry" aria-label="资格抽取重试">
+    <section className="detail-card lead-qualification-retry" aria-label={t("leads.app-workspace-leads-leadid-lead-qualification-retry.5")}>
       <header className="detail-card-header">
-        <h2>资格抽取重试</h2>
+        <h2>{t("leads.app-workspace-leads-leadid-lead-qualification-retry.6")}</h2>
       </header>
 
       {succeeded ? (
         <p className="lead-retry-notice lead-retry-notice-success" role="status">
-          已重新入队，工作进程将重试抽取。
-        </p>
+          {t("leads.app-workspace-leads-leadid-lead-qualification-retry.7")}</p>
       ) : null}
 
       {status === "conflict" || status === "error" ? (
@@ -100,7 +102,7 @@ export function LeadQualificationRetry({
         }}
         disabled={busy}
       >
-        {busy ? "正在重试…" : "重试资格评估"}
+        {busy ? t("leads.app-workspace-leads-leadid-lead-qualification-retry.8") : t("leads.app-workspace-leads-leadid-lead-qualification-retry.9")}
       </button>
     </section>
   );

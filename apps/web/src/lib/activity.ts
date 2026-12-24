@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   NetworkError,
@@ -31,14 +33,30 @@ export const RUN_STATES = [
 ] as const satisfies readonly WorkflowRunState[];
 
 export const RUN_STATE_LABELS: Readonly<Record<string, string>> = {
-  queued: "排队中",
-  running: "运行中",
-  waiting: "等待中",
-  waiting_for_review: "等待复核",
-  succeeded: "已成功",
-  retryable_failed: "失败（可重试）",
-  permanently_failed: "永久失败",
-  cancelled: "已取消",
+  get queued() {
+    return tr("activity.lib-activity.1");
+  },
+  get running() {
+    return tr("activity.lib-activity.2");
+  },
+  get waiting() {
+    return tr("activity.lib-activity.3");
+  },
+  get waiting_for_review() {
+    return tr("activity.lib-activity.4");
+  },
+  get succeeded() {
+    return tr("activity.lib-activity.5");
+  },
+  get retryable_failed() {
+    return tr("activity.lib-activity.6");
+  },
+  get permanently_failed() {
+    return tr("activity.lib-activity.7");
+  },
+  get cancelled() {
+    return tr("activity.lib-activity.8");
+  },
 };
 
 export function runStateLabel(state: string): string {
@@ -49,8 +67,12 @@ export function runStateLabel(state: string): string {
 export const RUN_SOURCES = ["event", "manual"] as const;
 
 export const RUN_SOURCE_LABELS: Readonly<Record<string, string>> = {
-  event: "事件触发",
-  manual: "人工触发",
+  get event() {
+    return tr("activity.lib-activity.9");
+  },
+  get manual() {
+    return tr("activity.lib-activity.10");
+  },
 };
 
 export function runSourceLabel(source: string): string {
@@ -68,15 +90,33 @@ export function isFailedRunState(state: string): boolean {
 }
 
 export const STEP_STATE_LABELS: Readonly<Record<string, string>> = {
-  pending: "待执行",
-  running: "运行中",
-  waiting: "等待中",
-  needs_review: "待人工复核",
-  succeeded: "已成功",
-  skipped: "已跳过",
-  retryable_failed: "失败（可重试）",
-  permanently_failed: "永久失败",
-  cancelled: "已取消",
+  get pending() {
+    return tr("activity.lib-activity.11");
+  },
+  get running() {
+    return tr("activity.lib-activity.12");
+  },
+  get waiting() {
+    return tr("activity.lib-activity.13");
+  },
+  get needs_review() {
+    return tr("activity.lib-activity.14");
+  },
+  get succeeded() {
+    return tr("activity.lib-activity.15");
+  },
+  get skipped() {
+    return tr("activity.lib-activity.16");
+  },
+  get retryable_failed() {
+    return tr("activity.lib-activity.17");
+  },
+  get permanently_failed() {
+    return tr("activity.lib-activity.18");
+  },
+  get cancelled() {
+    return tr("activity.lib-activity.19");
+  },
 };
 
 export function stepStateLabel(state: string): string {
@@ -84,14 +124,30 @@ export function stepStateLabel(state: string): string {
 }
 
 export const OPERATION_STATE_LABELS: Readonly<Record<string, string>> = {
-  prepared: "已准备",
-  submitted: "已提交",
-  confirmed: "已确认",
-  outcome_unknown: "结果未知",
-  reconciling: "对账中",
-  retryable_failed: "失败（可重试）",
-  permanently_failed: "永久失败",
-  needs_review: "待人工复核",
+  get prepared() {
+    return tr("activity.lib-activity.20");
+  },
+  get submitted() {
+    return tr("activity.lib-activity.21");
+  },
+  get confirmed() {
+    return tr("activity.lib-activity.22");
+  },
+  get outcome_unknown() {
+    return tr("activity.lib-activity.23");
+  },
+  get reconciling() {
+    return tr("activity.lib-activity.24");
+  },
+  get retryable_failed() {
+    return tr("activity.lib-activity.25");
+  },
+  get permanently_failed() {
+    return tr("activity.lib-activity.26");
+  },
+  get needs_review() {
+    return tr("activity.lib-activity.27");
+  },
 };
 
 export function operationStateLabel(state: string): string {
@@ -104,16 +160,36 @@ export function isOutcomeUnknown(state: string | null | undefined): boolean {
 }
 
 export const RETRY_REASON_LABELS: Readonly<Record<string, string>> = {
-  eligible: "符合重试条件",
-  permanent_failure: "永久失败，不能重试",
-  outcome_unknown: "外部副作用结果未知，需先对账",
-  reconciliation_required: "需要先完成对账",
-  side_effect_confirmed: "副作用已确认，不能重复执行",
-  needs_review: "需要人工复核确认",
-  max_attempts_exhausted: "已达最大尝试次数",
-  backoff_active: "退避窗口未结束",
-  step_state_not_retryable: "步骤当前状态不可重试",
-  run_terminal: "运行已进入终态",
+  get eligible() {
+    return tr("activity.lib-activity.28");
+  },
+  get permanent_failure() {
+    return tr("activity.lib-activity.29");
+  },
+  get outcome_unknown() {
+    return tr("activity.lib-activity.30");
+  },
+  get reconciliation_required() {
+    return tr("activity.lib-activity.31");
+  },
+  get side_effect_confirmed() {
+    return tr("activity.lib-activity.32");
+  },
+  get needs_review() {
+    return tr("activity.lib-activity.33");
+  },
+  get max_attempts_exhausted() {
+    return tr("activity.lib-activity.34");
+  },
+  get backoff_active() {
+    return tr("activity.lib-activity.35");
+  },
+  get step_state_not_retryable() {
+    return tr("activity.lib-activity.36");
+  },
+  get run_terminal() {
+    return tr("activity.lib-activity.37");
+  },
 };
 
 export function retryReasonLabel(reason: string): string {
@@ -126,10 +202,18 @@ export function isRetrySafe(item: RetryStepView): boolean {
 }
 
 export const ERROR_CATEGORY_LABELS: Readonly<Record<string, string>> = {
-  transient: "暂时性",
-  permanent: "永久性",
-  unknown: "未知",
-  validation: "校验",
+  get transient() {
+    return tr("activity.lib-activity.38");
+  },
+  get permanent() {
+    return tr("activity.lib-activity.39");
+  },
+  get unknown() {
+    return tr("activity.lib-activity.40");
+  },
+  get validation() {
+    return tr("activity.lib-activity.41");
+  },
 };
 
 export function safeErrorText(error: SafeError | null | undefined): string {
@@ -331,7 +415,7 @@ export function formatActivityTimestamp(value: string | null | undefined): strin
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString("zh-CN", {
+  return parsed.toLocaleString(getActiveLocale(), {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -347,7 +431,7 @@ export function formatRunWindow(
   finishedAt: string | null | undefined,
 ): string {
   if (!startedAt && !finishedAt) {
-    return "尚未开始";
+    return tr("activity.lib-activity.42");
   }
   return `${formatActivityTimestamp(startedAt)} → ${formatActivityTimestamp(finishedAt)}`;
 }
@@ -361,7 +445,7 @@ export function formatRunDuration(
     return "—";
   }
   if (!finishedAt) {
-    return "进行中";
+    return tr("activity.lib-activity.43");
   }
   const start = new Date(startedAt).getTime();
   const end = new Date(finishedAt).getTime();
@@ -370,22 +454,22 @@ export function formatRunDuration(
   }
   const seconds = Math.round((end - start) / 1000);
   if (seconds < 60) {
-    return `${seconds} 秒`;
+    return tr("activity.lib-activity.44", { v0: seconds });
   }
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
-  return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分`;
+  return rest ? tr("activity.lib-activity.45", { v0: minutes, v1: rest }) : tr("activity.lib-activity.46", { v0: minutes });
 }
 
 /** 退避等待秒数的人类可读形式。 */
 export function formatRetryDelay(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) {
-    return "无需等待";
+    return tr("activity.lib-activity.47");
   }
   if (seconds < 60) {
-    return `${Math.ceil(seconds)} 秒`;
+    return tr("activity.lib-activity.48", { v0: Math.ceil(seconds) });
   }
-  return `${Math.ceil(seconds / 60)} 分钟`;
+  return tr("activity.lib-activity.49", { v0: Math.ceil(seconds / 60) });
 }
 
 export type ActivityErrorKind =
@@ -416,31 +500,31 @@ export function presentActivityError(
     if (error.status === 401) {
       return {
         kind: "unauthorized",
-        title: "登录已过期",
-        message: "你的登录状态已失效，请重新登录后继续。",
+        title: tr("activity.lib-activity.50"),
+        message: tr("activity.lib-activity.51"),
         action: "sign-in",
       };
     }
     if (error.status === 403) {
       return {
         kind: "forbidden",
-        title: "没有访问权限",
-        message: "当前工作区角色无权查看运行活动，请联系管理员调整权限。",
+        title: tr("activity.lib-activity.52"),
+        message: tr("activity.lib-activity.53"),
         action: "contact-admin",
       };
     }
     if (error.status === 404 && scope === "run") {
       return {
         kind: "not-found",
-        title: "运行不存在或无权访问",
-        message: "该运行可能已被删除，或属于其他工作区。",
+        title: tr("activity.lib-activity.54"),
+        message: tr("activity.lib-activity.55"),
         action: "back",
       };
     }
     return {
       kind: "unknown",
-      title: "请求失败",
-      message: error.message || `服务返回了意外状态（HTTP ${error.status}）。`,
+      title: tr("activity.lib-activity.56"),
+      message: error.message || tr("activity.lib-activity.57", { v0: error.status }),
       action: "retry",
     };
   }
@@ -448,16 +532,16 @@ export function presentActivityError(
   if (error instanceof NetworkError) {
     return {
       kind: "network",
-      title: "无法连接服务",
-      message: "请确认后端服务已经启动，然后重试。",
+      title: tr("activity.lib-activity.58"),
+      message: tr("activity.lib-activity.59"),
       action: "retry",
     };
   }
 
   return {
     kind: "unknown",
-    title: "加载失败",
-    message: "发生了未预期的错误，请稍后重试。",
+    title: tr("activity.lib-activity.60"),
+    message: tr("activity.lib-activity.61"),
     action: "retry",
   };
 }

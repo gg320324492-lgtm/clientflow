@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import {
   ApiError,
   createApiClient,
@@ -67,6 +69,7 @@ export interface ActivityFeedProps {
  * - 401 跳转登录，403 提示权限，网络错误可重试。
  */
 export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const defaultClient = useMemo(() => createApiClient(), []);
@@ -184,13 +187,12 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
     const presentation = presentActivityError(error, "list");
     const action =
       presentation.action === "sign-in" ? (
-        <Link href="/login">重新登录</Link>
+        <Link href="/login">{t("activity.app-workspace-activity-activity-feed.1")}</Link>
       ) : presentation.action === "retry" ? (
         <button type="button" onClick={() => setReloadToken((token) => token + 1)}>
-          重试
-        </button>
+          {t("activity.app-workspace-activity-activity-feed.2")}</button>
       ) : (
-        <span>请联系工作区管理员调整权限后重试。</span>
+        <span>{t("activity.app-workspace-activity-activity-feed.3")}</span>
       );
 
     return (
@@ -219,23 +221,22 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
         onClear={clearFilters}
       />
 
-      {status === "loading" ? <LoadingState label="正在加载运行记录…" /> : null}
+      {status === "loading" ? <LoadingState label={t("activity.app-workspace-activity-activity-feed.4")} /> : null}
 
       {status === "error" ? renderError(current?.error) : null}
 
       {status === "loaded" && runs.length === 0 ? (
         <EmptyState
-          title={filtersActive ? "没有符合条件的运行记录" : "还没有运行记录"}
+          title={filtersActive ? t("activity.app-workspace-activity-activity-feed.5") : t("activity.app-workspace-activity-activity-feed.6")}
           description={
             filtersActive
-              ? "尝试放宽筛选条件，或清除筛选查看全部运行。"
-              : "工作流运行后，历史与时间线会显示在这里。"
+              ? t("activity.app-workspace-activity-activity-feed.7")
+              : t("activity.app-workspace-activity-activity-feed.8")
           }
           action={
             filtersActive ? (
               <button type="button" onClick={clearFilters}>
-                清除筛选
-              </button>
+                {t("activity.app-workspace-activity-activity-feed.9")}</button>
             ) : undefined
           }
         />
@@ -244,8 +245,7 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
       {status === "loaded" && runs.length > 0 ? (
         <>
           <p className="activity-meta" role="status">
-            已加载 {runs.length} 条 · 按创建时间倒序，排序与分页由服务端提供
-          </p>
+            {t("activity.app-workspace-activity-activity-feed.10")}{" "}{runs.length} {t("activity.app-workspace-activity-activity-feed.11")}</p>
 
           <ActivityRunList runs={runs} />
 
@@ -260,10 +260,10 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
                 onClick={() => void loadNextPage()}
                 disabled={currentLoadMore.loading}
               >
-                {currentLoadMore.loading ? "正在加载…" : "加载更多"}
+                {currentLoadMore.loading ? t("activity.app-workspace-activity-activity-feed.12") : t("activity.app-workspace-activity-activity-feed.13")}
               </button>
             ) : (
-              <p className="activity-pager-end">已到最后一页</p>
+              <p className="activity-pager-end">{t("activity.app-workspace-activity-activity-feed.14")}</p>
             )}
           </div>
         </>

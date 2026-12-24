@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
 
 import { ReviewQueue } from "./review-queue";
 
-export const metadata: Metadata = { title: "复核队列" };
+
 
 /**
  * 复核队列（CF-074）。
@@ -14,17 +17,17 @@ export const metadata: Metadata = { title: "复核队列" };
  * 所有数据请求在客户端完成，租户由服务端会话派生。
  */
 export default function ReviewsPage() {
+  const { t } = useI18n();
   return (
     <section className="page page-reviews">
       <header className="page-header">
-        <p className="eyebrow">运营</p>
-        <h1>复核队列</h1>
+        <p className="eyebrow">{t("reviews.app-workspace-reviews-page.2")}</p>
+        <h1>{t("reviews.app-workspace-reviews-page.3")}</h1>
         <p className="page-summary">
-          查看需要人工判断的线索、判定理由与命中规则，并记录复核结论。
-        </p>
+          {t("reviews.app-workspace-reviews-page.4")}</p>
       </header>
 
-      <Suspense fallback={<LoadingState label="正在加载复核队列…" />}>
+      <Suspense fallback={<LoadingState label={t("reviews.app-workspace-reviews-page.5")} />}>
         <ReviewQueue />
       </Suspense>
     </section>

@@ -1,5 +1,8 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import {
   ApiError,
   type ApiClient,
@@ -66,14 +69,14 @@ function describeSubmitError(error: unknown): {
   }
   if (error.status === 409 && error.code === "policy_version_exists") {
     return {
-      title: "策略版本已存在",
-      message: "策略版本不可修改；请使用新的版本号创建新版本。",
+      title: tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.1"),
+      message: tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.2"),
     };
   }
   if (error.status === 409 && error.code === "duplicate_rule_scope") {
     return {
-      title: "规则作用域重复",
-      message: "同一版本内不能出现两条相同管辖区、渠道与消息目的的规则。",
+      title: tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.3"),
+      message: tr("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.4"),
     };
   }
   return null;
@@ -102,6 +105,7 @@ export function FollowUpPolicyCreateForm({
   client: ApiClient;
   onCreated: (policy: FollowUpPolicyResponse) => void;
 }) {
+  const { t } = useI18n();
   const formId = useId();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [pending, setPending] = useState(false);
@@ -114,31 +118,31 @@ export function FollowUpPolicyCreateForm({
 
   function validate(): string | null {
     if (draft.policyVersion.trim().length === 0) {
-      return "请输入策略版本号。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.5");
     }
     if (draft.policyVersion.trim().length > VERSION_MAX_LENGTH) {
-      return `策略版本号不能超过 ${VERSION_MAX_LENGTH} 个字符。`;
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.6", { v0: VERSION_MAX_LENGTH });
     }
     if (draft.description.trim().length === 0) {
-      return "请输入版本描述。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.7");
     }
     if (draft.description.trim().length > DESCRIPTION_MAX_LENGTH) {
-      return `版本描述不能超过 ${DESCRIPTION_MAX_LENGTH} 个字符。`;
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.8", { v0: DESCRIPTION_MAX_LENGTH });
     }
     if (draft.effectiveFrom.trim().length === 0) {
-      return "请选择生效时间。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.9");
     }
     if (toUtcIso(draft.effectiveFrom) === undefined) {
-      return "生效时间无法解析，请重新选择。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.10");
     }
     let rules: unknown;
     try {
       rules = JSON.parse(draft.rulesText);
     } catch {
-      return "规则 JSON 格式不正确，请检查后重试。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.11");
     }
     if (!Array.isArray(rules) || rules.length === 0) {
-      return "至少需要一条规则；空规则会让发送门阻止一切，请用 allowed=false 显式表达。";
+      return t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.12");
     }
     return null;
   }
@@ -161,7 +165,7 @@ export function FollowUpPolicyCreateForm({
     try {
       rules = JSON.parse(draft.rulesText);
     } catch {
-      setValidation("规则 JSON 格式不正确，请检查后重试。");
+      setValidation(t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.13"));
       setPending(false);
       return;
     }
@@ -183,18 +187,15 @@ export function FollowUpPolicyCreateForm({
   }
 
   return (
-    <section className="detail-card" aria-label="创建新版本">
+    <section className="detail-card" aria-label={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.14")}>
       <header className="detail-card-header">
-        <h2>创建新版本</h2>
+        <h2>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.15")}</h2>
       </header>
       <p className="filter-hint">
-        策略版本不可修改：创建后只能通过新版本调整规则。生效时间按浏览器时区解释，
-        提交时转换为 UTC ISO；规则以 JSON 文本域提交，服务端校验为准。
-      </p>
+        {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.16")}</p>
       <form className="integration-credential-form" onSubmit={handleSubmit} noValidate>
         <label className="filter-field" htmlFor={`${formId}-version`}>
-          版本号
-          <input
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.17")}<input
             id={`${formId}-version`}
             value={draft.policyVersion}
             onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -208,12 +209,10 @@ export function FollowUpPolicyCreateForm({
           />
         </label>
         <p id={`${formId}-version-hint`} className="filter-hint">
-          租户内唯一，例如 v2026-12-13；重复提交会被拒绝。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.18")}</p>
 
         <label className="filter-field" htmlFor={`${formId}-description`}>
-          描述
-          <input
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.19")}<input
             id={`${formId}-description`}
             value={draft.description}
             onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -227,8 +226,7 @@ export function FollowUpPolicyCreateForm({
         </label>
 
         <label className="filter-field" htmlFor={`${formId}-effective`}>
-          生效时间
-          <input
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.20")}<input
             id={`${formId}-effective`}
             type="datetime-local"
             value={draft.effectiveFrom}
@@ -241,12 +239,10 @@ export function FollowUpPolicyCreateForm({
           />
         </label>
         <p id={`${formId}-effective-hint`} className="filter-hint">
-          必填；提交时转换为带时区的 UTC ISO 时间。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.21")}</p>
 
         <label className="filter-field" htmlFor={`${formId}-rules`}>
-          规则（JSON）
-          <textarea
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.22")}<textarea
             id={`${formId}-rules`}
             value={draft.rulesText}
             onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
@@ -260,15 +256,13 @@ export function FollowUpPolicyCreateForm({
           />
         </label>
         <p id={`${formId}-rules-hint`} className="filter-hint">
-          至少一条规则；时间窗必须成对出现，basis_note 非空。
-        </p>
+          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.23")}</p>
 
         <div className="filter-actions">
           <button type="button" className="button-ghost" onClick={() => setDraft(EMPTY_DRAFT)} disabled={pending}>
-            使用模板
-          </button>
+            {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.24")}</button>
           <button type="submit" className="button-primary" disabled={pending}>
-            {pending ? "正在创建…" : "创建新版本"}
+            {pending ? t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.25") : t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.26")}
           </button>
         </div>
 
@@ -295,7 +289,7 @@ export function FollowUpPolicyCreateForm({
               <IntegrationErrorNotice
                 error={submitError.error}
                 context="action"
-                subject="跟进策略"
+                subject={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.27")}
               />
             );
           })()}

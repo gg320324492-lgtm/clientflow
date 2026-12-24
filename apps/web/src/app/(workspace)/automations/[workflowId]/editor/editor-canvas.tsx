@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type { NodeSchemaSummary, WorkflowGraph } from "@clientflow/api-client";
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
@@ -80,6 +82,7 @@ export function EditorCanvas({
   onDeleteNode,
   onDeleteEdge,
 }: EditorCanvasProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef(new Map<string, HTMLElement>());
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -188,23 +191,23 @@ export function EditorCanvas({
       }
       onSelect({ kind: "node", id });
       announce(
-        `已选中节点「${labelOf(id)}」。按 C 开始连边，按 Delete 删除。`,
+        t("editor.app-workspace-automations-workflowid-editor-editor-canvas.1", { v0: labelOf(id) }),
       );
       return;
     }
     const [from = "", to = ""] = focusedKey.slice(EDGE_PREFIX.length).split("->");
     onSelect({ kind: "edge", from, to });
-    announce(`已选中连线「${labelOf(from)} → ${labelOf(to)}」。按 Delete 删除。`);
+    announce(t("editor.app-workspace-automations-workflowid-editor-editor-canvas.2", { v0: labelOf(from), v1: labelOf(to) }));
   }
 
   function startConnectFromFocus() {
     if (focusedKey === null || !focusedKey.startsWith(NODE_PREFIX)) {
-      announce("先移动到一个节点上，再按 C 开始连边。");
+      announce(t("editor.app-workspace-automations-workflowid-editor-editor-canvas.3"));
       return;
     }
     const id = focusedKey.slice(NODE_PREFIX.length);
     if (selection?.kind !== "node" || selection.id !== id) {
-      announce("先按 Enter 选中要作为起点的节点，再按 C 开始连边。");
+      announce(t("editor.app-workspace-automations-workflowid-editor-editor-canvas.4"));
       return;
     }
     onStartConnect(id);
@@ -213,7 +216,7 @@ export function EditorCanvas({
 
   function deleteSelection() {
     if (selection === null) {
-      announce("没有选中的节点或连线。");
+      announce(t("editor.app-workspace-automations-workflowid-editor-editor-canvas.5"));
       return;
     }
     const selectedKey =
@@ -224,8 +227,8 @@ export function EditorCanvas({
     pendingFocusRef.current = nextKey === null ? { container: true } : { key: nextKey };
     announce(
       selection.kind === "node"
-        ? `已删除节点「${labelOf(selection.id)}」及其连线。`
-        : `已删除连线「${labelOf(selection.from)} → ${labelOf(selection.to)}」。`,
+        ? t("editor.app-workspace-automations-workflowid-editor-editor-canvas.6", { v0: labelOf(selection.id) })
+        : t("editor.app-workspace-automations-workflowid-editor-editor-canvas.7", { v0: labelOf(selection.from), v1: labelOf(selection.to) }),
     );
     if (selection.kind === "node") {
       onDeleteNode(selection.id);
@@ -265,7 +268,7 @@ export function EditorCanvas({
         if (connectFrom !== null) {
           event.preventDefault();
           onCancelConnect();
-          announce("已取消连边。");
+          announce(t("editor.app-workspace-automations-workflowid-editor-editor-canvas.8"));
         }
         return;
       case "Delete":
@@ -279,30 +282,27 @@ export function EditorCanvas({
 
   return (
     <section className="editor-canvas" aria-labelledby="editor-canvas-heading">
-      <h2 id="editor-canvas-heading">画布</h2>
+      <h2 id="editor-canvas-heading">{t("editor.app-workspace-automations-workflowid-editor-editor-canvas.9")}</h2>
       <p className="editor-region-hint" id="editor-canvas-hint">
-        Tab 进入画布；方向键移动焦点；Enter 或空格选中；选中节点后按 C 再选目标
-        节点完成连边；Delete 删除选中的节点或连线；Esc 取消连边。
-      </p>
+        {t("editor.app-workspace-automations-workflowid-editor-editor-canvas.10")}</p>
       {connectFrom !== null ? (
         <p className="editor-connect-banner" data-testid="editor-connect-banner">
-          连边模式：从「{labelOf(connectFrom)}」出发，移动到目标节点后按 Enter；按 Esc 取消。
-        </p>
+          {t("editor.app-workspace-automations-workflowid-editor-editor-canvas.11")}{labelOf(connectFrom)}{t("editor.app-workspace-automations-workflowid-editor-editor-canvas.12")}</p>
       ) : null}
       <div
         ref={containerRef}
         className="editor-canvas-surface"
         role="group"
-        aria-label="工作流画布"
+        aria-label={t("editor.app-workspace-automations-workflowid-editor-editor-canvas.13")}
         aria-describedby="editor-canvas-hint"
         tabIndex={0}
         onFocus={handleContainerFocus}
         onKeyDown={handleKeyDown}
       >
         {graph.nodes.length === 0 ? (
-          <p className="editor-empty">画布是空的。从左侧调色板添加节点。</p>
+          <p className="editor-empty">{t("editor.app-workspace-automations-workflowid-editor-editor-canvas.14")}</p>
         ) : (
-          <ul className="editor-node-grid" role="listbox" aria-label="节点">
+          <ul className="editor-node-grid" role="listbox" aria-label={t("editor.app-workspace-automations-workflowid-editor-editor-canvas.15")}>
             {placed.map((position) => {
               const node = graph.nodes.find((candidate) => candidate.id === position.id);
               if (!node) {
@@ -343,7 +343,7 @@ export function EditorCanvas({
                   <span className="editor-node-name">{nodeTypeLabel(node.type)}</span>
                   <span className="editor-node-id">{node.id}</span>
                   <span className="editor-node-role">
-                    {entry ? nodeRoleLabel(entry.role) : "注册表中没有这个类型"}
+                    {entry ? nodeRoleLabel(entry.role) : t("editor.app-workspace-automations-workflowid-editor-editor-canvas.16")}
                   </span>
                 </li>
               );
@@ -351,7 +351,7 @@ export function EditorCanvas({
           </ul>
         )}
         {graph.edges.length > 0 ? (
-          <ul className="editor-edge-list" role="listbox" aria-label="连线">
+          <ul className="editor-edge-list" role="listbox" aria-label={t("editor.app-workspace-automations-workflowid-editor-editor-canvas.17")}>
             {graph.edges.map((edge) => {
               const key = edgeKey(edge.from, edge.to);
               const selected =
@@ -391,7 +391,7 @@ export function EditorCanvas({
         {status}
       </p>
       {!canManage ? (
-        <p className="editor-region-hint">当前角色没有编辑权限，画布上的改动不会保存。</p>
+        <p className="editor-region-hint">{t("editor.app-workspace-automations-workflowid-editor-editor-canvas.18")}</p>
       ) : null}
     </section>
   );

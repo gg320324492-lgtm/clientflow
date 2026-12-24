@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type { NodeSchemaSummary } from "@clientflow/api-client";
 
 import {
@@ -23,14 +25,14 @@ export interface NodePaletteProps {
  * Space 走同一条路径，把节点加到画布末尾。
  */
 export function NodePalette({ entries, canManage, onAdd }: NodePaletteProps) {
+  const { t } = useI18n();
   return (
     <aside className="editor-palette" aria-labelledby="editor-palette-heading">
-      <h2 id="editor-palette-heading">节点调色板</h2>
+      <h2 id="editor-palette-heading">{t("editor.app-workspace-automations-workflowid-editor-node-palette.1")}</h2>
       <p className="editor-region-hint">
-        只列出注册表批准的节点类型。点击或按 Enter 把节点加到画布。
-      </p>
+        {t("editor.app-workspace-automations-workflowid-editor-node-palette.2")}</p>
       {entries.length === 0 ? (
-        <p className="editor-empty">注册表里没有可添加的节点类型。</p>
+        <p className="editor-empty">{t("editor.app-workspace-automations-workflowid-editor-node-palette.3")}</p>
       ) : (
         <ul className="editor-palette-list">
           {entries.map((entry) => (

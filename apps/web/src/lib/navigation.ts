@@ -1,5 +1,7 @@
 import type { MembershipRole } from "@clientflow/api-client";
 
+import { tr } from "@/lib/i18n/translate";
+
 /**
  * 导航项只包含 API 已在 ``main`` 上提供的页面。
  *
@@ -19,38 +21,62 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/",
-    label: "总览",
-    description: "事件驱动的运营指标与待关注事项",
+    get label() {
+      return tr("nav.home.label");
+    },
+    get description() {
+      return tr("nav.home.description");
+    },
     permission: "dashboard:read",
   },
   {
     href: "/leads",
-    label: "线索收件箱",
-    description: "检索、筛选与浏览线索",
+    get label() {
+      return tr("nav.leads.label");
+    },
+    get description() {
+      return tr("nav.leads.description");
+    },
     permission: "lead:read",
   },
   {
     href: "/reviews",
-    label: "复核队列",
-    description: "处理需要人工判断的线索",
+    get label() {
+      return tr("nav.reviews.label");
+    },
+    get description() {
+      return tr("nav.reviews.description");
+    },
     permission: "review:read",
   },
   {
     href: "/activity",
-    label: "活动记录",
-    description: "运行历史、步骤时间线与错误",
+    get label() {
+      return tr("nav.activity.label");
+    },
+    get description() {
+      return tr("nav.activity.description");
+    },
     permission: "workflow:read",
   },
   {
     href: "/automations",
-    label: "自动化",
-    description: "预置自动化、状态、最近一次运行与安全设置",
+    get label() {
+      return tr("nav.automations.label");
+    },
+    get description() {
+      return tr("nav.automations.description");
+    },
     permission: "workflow:read",
   },
   {
     href: "/settings",
-    label: "设置",
-    description: "CRM 与邮件连接、发件人身份与字段映射",
+    get label() {
+      return tr("nav.settings.label");
+    },
+    get description() {
+      return tr("nav.settings.description");
+    },
     permission: "integration:read",
   },
 ];
@@ -75,9 +101,17 @@ export function leadDetailHref(leadId: string): string {
 }
 
 /** 角色中文标签，仅用于界面展示；权限判断始终以服务端权限列表为准。 */
-export const ROLE_LABELS: Record<MembershipRole, string> = {
-  owner: "所有者",
-  admin: "管理员",
-  operator: "运营",
-  viewer: "只读",
+export const ROLE_LABELS: Readonly<Record<MembershipRole, string>> = {
+  get owner() {
+    return tr("nav.roles.owner");
+  },
+  get admin() {
+    return tr("nav.roles.admin");
+  },
+  get operator() {
+    return tr("nav.roles.operator");
+  },
+  get viewer() {
+    return tr("nav.roles.viewer");
+  },
 };

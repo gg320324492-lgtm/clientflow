@@ -1,12 +1,15 @@
-import type { Metadata } from "next";
+"use client";
+import { useI18n } from "@/components/i18n-provider";
+import { tr } from "@/lib/i18n/translate";
+
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, use } from "react";
 
 import { LoadingState } from "@/components/async-state";
 
 import { WorkflowEditor } from "./workflow-editor";
 
-export const metadata: Metadata = { title: "工作流编辑器" };
+
 
 interface WorkflowEditorPageProps {
   params: Promise<{ workflowId: string }>;
@@ -18,22 +21,21 @@ interface WorkflowEditorPageProps {
  * 四个区域——左侧节点调色板、中间画布、右侧配置检查器、顶部版本工具栏——
  * 都在客户端渲染：所有数据请求在客户端完成，租户由服务端会话派生。
  */
-export default async function WorkflowEditorPage({ params }: WorkflowEditorPageProps) {
-  const { workflowId } = await params;
+export default function WorkflowEditorPage({ params }: WorkflowEditorPageProps) {
+  const { t } = useI18n();
+  const { workflowId } = use(params);
 
   return (
     <section className="page page-workflow-editor">
       <header className="page-header">
         <p className="eyebrow">
-          <Link href="/automations">自动化</Link> / 工作流编辑器
-        </p>
-        <h1>工作流编辑器</h1>
+          <Link href="/automations">{t("editor.app-workspace-automations-workflowid-editor-page.2")}</Link> {t("editor.app-workspace-automations-workflowid-editor-page.3")}</p>
+        <h1>{t("editor.app-workspace-automations-workflowid-editor-page.4")}</h1>
         <p className="page-summary">
-          只能使用注册表批准的节点类型。草稿可以反复保存，保存不会新增版本；已发布的版本不可修改。
-        </p>
+          {t("editor.app-workspace-automations-workflowid-editor-page.5")}</p>
       </header>
 
-      <Suspense fallback={<LoadingState label="正在加载工作流编辑器…" />}>
+      <Suspense fallback={<LoadingState label={t("editor.app-workspace-automations-workflowid-editor-page.6")} />}>
         <WorkflowEditor workflowId={workflowId} />
       </Suspense>
     </section>

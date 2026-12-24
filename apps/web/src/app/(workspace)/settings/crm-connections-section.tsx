@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import type {
   ApiClient,
   HighLevelConnection,
@@ -37,6 +39,7 @@ export interface CrmConnectionsSectionProps {
  * 瞬间交给请求体，表单状态立即清空，页面任何位置都不再出现凭据。
  */
 export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSectionProps) {
+  const { t } = useI18n();
   const formId = useId();
   const [state, setState] = useState<ListState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
@@ -84,7 +87,7 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
       display_name: displayName.trim(),
       token,
     });
-    upsert(created, "CRM 连接已创建。凭据已加密保存，不会再次显示。");
+    upsert(created, t("settings.app-workspace-settings-crm-connections-section.1"));
     setCreateOpen(false);
     setLocationId("");
     setDisplayName("");
@@ -92,20 +95,20 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
 
   async function handleRotate(connectionId: string, token: string) {
     const rotated = await client.rotateHighLevelConnection(connectionId, { token });
-    upsert(rotated, "令牌已轮换。新令牌已加密保存，不会再次显示。");
+    upsert(rotated, t("settings.app-workspace-settings-crm-connections-section.2"));
   }
 
   async function handleRevoke(connectionId: string) {
     const result = await client.revokeHighLevelConnection(connectionId);
     upsert(
       result.connection,
-      result.already_revoked ? "连接此前已撤销。" : "连接已撤销，已保存的凭据已擦除。",
+      result.already_revoked ? t("settings.app-workspace-settings-crm-connections-section.3") : t("settings.app-workspace-settings-crm-connections-section.4"),
     );
   }
 
   async function handleTest(connectionId: string): Promise<HighLevelConnectionTestResponse> {
     const result = await client.testHighLevelConnection(connectionId);
-    upsert(result.connection, "连接测试已完成。");
+    upsert(result.connection, t("settings.app-workspace-settings-crm-connections-section.5"));
     return result;
   }
 
@@ -113,15 +116,13 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
     <section className="integration-section" aria-labelledby="crm-connections-heading">
       <header className="integration-section-header">
         <div>
-          <h2 id="crm-connections-heading">CRM 连接</h2>
+          <h2 id="crm-connections-heading">{t("settings.app-workspace-settings-crm-connections-section.6")}</h2>
           <p>
-            GoHighLevel 位置连接。连接测试使用后端内置的合成探测，不会调用真实供应商。
-          </p>
+            {t("settings.app-workspace-settings-crm-connections-section.7")}</p>
         </div>
         {canManage && state.status === "loaded" && !createOpen ? (
           <button type="button" className="button-primary" onClick={() => setCreateOpen(true)}>
-            创建 CRM 连接
-          </button>
+            {t("settings.app-workspace-settings-crm-connections-section.8")}</button>
         ) : null}
       </header>
 
@@ -133,18 +134,17 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
 
       {createOpen ? (
         <OneTimeCredentialForm
-          title="创建 CRM 连接"
-          credentialLabel="API 令牌"
-          submitLabel="保存连接"
-          busyLabel="正在保存…"
-          validate={() => (locationId.trim() ? null : "请输入位置 ID。")}
+          title={t("settings.app-workspace-settings-crm-connections-section.9")}
+          credentialLabel={t("settings.app-workspace-settings-crm-connections-section.10")}
+          submitLabel={t("settings.app-workspace-settings-crm-connections-section.11")}
+          busyLabel={t("settings.app-workspace-settings-crm-connections-section.12")}
+          validate={() => (locationId.trim() ? null : t("settings.app-workspace-settings-crm-connections-section.13"))}
           onSubmit={handleCreate}
           onCancel={() => setCreateOpen(false)}
         >
           <div className="review-override-grid">
             <label className="filter-field" htmlFor={`${formId}-location`}>
-              位置 ID
-              <input
+              {t("settings.app-workspace-settings-crm-connections-section.14")}<input
                 id={`${formId}-location`}
                 value={locationId}
                 onChange={(event) => setLocationId(event.target.value)}
@@ -153,8 +153,7 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
               />
             </label>
             <label className="filter-field" htmlFor={`${formId}-display-name`}>
-              显示名称（可选）
-              <input
+              {t("settings.app-workspace-settings-crm-connections-section.15")}<input
                 id={`${formId}-display-name`}
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
@@ -166,12 +165,12 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
         </OneTimeCredentialForm>
       ) : null}
 
-      {state.status === "loading" ? <LoadingState label="正在加载 CRM 连接…" /> : null}
+      {state.status === "loading" ? <LoadingState label={t("settings.app-workspace-settings-crm-connections-section.16")} /> : null}
       {state.status === "error" ? <IntegrationLoadError error={state.error} onRetry={reload} /> : null}
       {state.status === "loaded" && state.items.length === 0 ? (
         <EmptyState
-          title="还没有 CRM 连接"
-          description="创建连接后，这里会显示连接的健康状态与轮换到期时间。"
+          title={t("settings.app-workspace-settings-crm-connections-section.17")}
+          description={t("settings.app-workspace-settings-crm-connections-section.18")}
         />
       ) : null}
       {state.status === "loaded" && state.items.length > 0 ? (

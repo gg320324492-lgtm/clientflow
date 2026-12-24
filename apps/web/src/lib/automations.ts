@@ -1,3 +1,5 @@
+import { tr } from "@/lib/i18n/translate";
+
 import type {
   EmergencyPauseState,
   RunActivitySummary,
@@ -21,10 +23,18 @@ import { formatActivityTimestamp, runDetailHref, runStateLabel } from "@/lib/act
  * ------------------------------------------------------------------------- */
 
 export const AUTOMATION_STATUS_LABELS: Readonly<Record<string, string>> = {
-  draft: "草稿",
-  active: "已启用",
-  paused: "已暂停",
-  deactivated: "已停用",
+  get draft() {
+    return tr("automations.lib-automations.1");
+  },
+  get active() {
+    return tr("automations.lib-automations.2");
+  },
+  get paused() {
+    return tr("automations.lib-automations.3");
+  },
+  get deactivated() {
+    return tr("automations.lib-automations.4");
+  },
 };
 
 export function automationStatusLabel(status: string): string {
@@ -53,13 +63,13 @@ export function activeVersionLabel(
   activeVersionId: string | null,
 ): string {
   if (!activeVersionId) {
-    return "尚未发布";
+    return tr("automations.lib-automations.5");
   }
   const version =
     detail?.versions.find((candidate) => candidate.id === activeVersionId) ??
     detail?.active_version ??
     null;
-  return version ? `v${version.version_number}` : "版本信息不可用";
+  return version ? `v${version.version_number}` : tr("automations.lib-automations.6");
 }
 
 /* ------------------------------------------------------------------------- *
@@ -85,13 +95,13 @@ export function isRunInFlight(state: string): boolean {
  * provider 提交——那是紧急出站暂停的语义。
  */
 export const AUTOMATION_PAUSE_EXPLAINER =
-  "暂停只阻断新触发；进行中的运行按已锁定版本继续，直到自己结束。";
+  tr("automations.lib-automations.7");
 
 /** 自动化处于已暂停状态时的状态提示。 */
-export const AUTOMATION_PAUSED_NOTICE = "已暂停：新触发被阻断，进行中的运行按已锁定版本继续。";
+export const AUTOMATION_PAUSED_NOTICE = tr("automations.lib-automations.8");
 
 /** 自动化处于已启用状态时的状态提示。 */
-export const AUTOMATION_ACTIVE_NOTICE = "已启用：新的触发会被接受。";
+export const AUTOMATION_ACTIVE_NOTICE = tr("automations.lib-automations.9");
 
 export interface LastRunView {
   runId: string;
@@ -141,8 +151,8 @@ export function describeLastRun(
     startedText: formatActivityTimestamp(run.started_at),
     finishedText: formatActivityTimestamp(run.finished_at),
     pinnedVersionLabel: pinned,
-    pinnedText: pinned ? `已锁定版本 ${pinned}` : "已锁定版本（编号不可用）",
-    progressText: inFlight ? "进行中：按已锁定版本继续" : `已结束：${runStateLabel(run.state)}`,
+    pinnedText: pinned ? tr("automations.lib-automations.10", { v0: pinned }) : tr("automations.lib-automations.11"),
+    progressText: inFlight ? tr("automations.lib-automations.12") : tr("automations.lib-automations.13", { v0: runStateLabel(run.state) }),
   };
 }
 
@@ -157,18 +167,18 @@ export function describeLastRun(
  * 不能撤回。不提「触发」——那是自动化暂停的语义。
  */
 export const EMERGENCY_PAUSE_EXPLAINER =
-  "在发送时刻阻断新的 provider 提交；不能撤回已提交给 provider 的请求，也不会取消进行中的运行。";
+  tr("automations.lib-automations.14");
 
 /** 紧急出站暂停生效时的状态提示。 */
 export const EMERGENCY_PAUSED_NOTICE =
-  "紧急出站暂停已生效：新的 provider 提交被阻断；已提交的请求不会被撤回。";
+  tr("automations.lib-automations.15");
 
 /** 紧急出站暂停未生效时的状态提示。 */
-export const EMERGENCY_ACTIVE_NOTICE = "出站提交正常：新的 provider 提交未被阻断。";
+export const EMERGENCY_ACTIVE_NOTICE = tr("automations.lib-automations.16");
 
 /** 无 ``settings:manage`` 时的只读说明。 */
 export const EMERGENCY_READONLY_NOTICE =
-  "当前角色无权查看或操作此控件：紧急出站暂停仅对 Owner / Admin 开放。";
+  tr("automations.lib-automations.17");
 
 export interface EmergencyPauseView {
   paused: boolean;
@@ -184,7 +194,7 @@ export interface EmergencyPauseView {
 export function describeEmergencyPause(state: EmergencyPauseState): EmergencyPauseView {
   return {
     paused: state.paused,
-    title: state.paused ? "紧急出站暂停已生效" : "出站提交正常",
+    title: state.paused ? tr("automations.lib-automations.18") : tr("automations.lib-automations.19"),
     message: state.paused ? EMERGENCY_PAUSED_NOTICE : EMERGENCY_ACTIVE_NOTICE,
     changedText: state.changed_at ? formatActivityTimestamp(state.changed_at) : null,
   };

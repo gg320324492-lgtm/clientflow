@@ -146,6 +146,8 @@ export const messages: Record<string, string> = {
   "settings.app-workspace-settings-page.11": "查看已注册的资格策略版本、字段阈值与自动路由结果。",
   "settings.app-workspace-settings-page.12": "工作区设置",
   "settings.app-workspace-settings-page.13": "查看工作区标识与状态，所有者可修改名称与时区。",
+  "settings.app-workspace-settings-page.14": "集成与连接",
+  "settings.app-workspace-settings-page.15": "管理集成连接、团队与角色、跟进策略、资格规则与工作区设置。",
   "settings.components-connection-status-badge.1": "未验证",
   "settings.components-connection-status-badge.2": "已验证",
   "settings.components-connection-status-badge.3": "已禁用",

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { QualificationSettings } from "./qualification-settings";
 
 export const metadata: Metadata = { title: "资格规则" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "资格规则" };
  */
 export default function QualificationSettingsPage() {
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">设置</p>
         <h1>资格规则</h1>
@@ -26,6 +28,6 @@ export default function QualificationSettingsPage() {
       </header>
 
       <QualificationSettings />
-    </section>
+    </PageContainer>
   );
 }

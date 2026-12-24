@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { PageContainer } from "@/components/page-container";
+
 import { OverviewDashboard } from "./overview-dashboard";
 
 export const metadata: Metadata = { title: "总览" };
@@ -12,7 +14,7 @@ export const metadata: Metadata = { title: "总览" };
  */
 export default function OverviewPage() {
   return (
-    <section className="page page-overview">
+    <PageContainer className="page-overview">
       <header className="page-header">
         <p className="eyebrow">运营</p>
         <h1>总览</h1>
@@ -22,6 +24,6 @@ export default function OverviewPage() {
       </header>
 
       <OverviewDashboard />
-    </section>
+    </PageContainer>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { WorkspaceSettingsContainer } from "./workspace-settings-container";
 
 export const metadata: Metadata = { title: "工作区设置" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "工作区设置" };
  */
 export default function WorkspaceSettingsPage() {
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">设置</p>
         <h1>工作区设置</h1>
@@ -26,6 +28,6 @@ export default function WorkspaceSettingsPage() {
       </header>
 
       <WorkspaceSettingsContainer />
-    </section>
+    </PageContainer>
   );
 }

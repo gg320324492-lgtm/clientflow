@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { FollowUpSettings } from "./follow-up-settings";
 
 export const metadata: Metadata = { title: "跟进策略" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "跟进策略" };
  */
 export default function FollowUpPolicyPage() {
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">设置</p>
         <h1>跟进策略</h1>
@@ -26,6 +28,6 @@ export default function FollowUpPolicyPage() {
       </header>
 
       <FollowUpSettings />
-    </section>
+    </PageContainer>
   );
 }

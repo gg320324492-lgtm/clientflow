@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { LeadsInbox } from "./leads-inbox";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "线索收件箱" };
  */
 export default function LeadsPage() {
   return (
-    <section className="page page-leads">
+    <PageContainer width="wide" className="page-leads">
       <header className="page-header">
         <p className="eyebrow">运营</p>
         <h1>线索收件箱</h1>
@@ -27,6 +28,6 @@ export default function LeadsPage() {
       <Suspense fallback={<LoadingState label="正在加载线索…" />}>
         <LeadsInbox />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { TeamSettings } from "./team-settings";
 
 export const metadata: Metadata = { title: "团队与角色" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "团队与角色" };
  */
 export default function TeamPage() {
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">设置</p>
         <h1>团队与角色</h1>
@@ -26,6 +28,6 @@ export default function TeamPage() {
       </header>
 
       <TeamSettings />
-    </section>
+    </PageContainer>
   );
 }

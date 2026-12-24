@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { IntegrationsSettings } from "./integrations-settings";
 
 export const metadata: Metadata = { title: "集成与设置" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "集成与设置" };
  */
 export default function SettingsPage() {
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">设置</p>
         <h1>集成与设置</h1>
@@ -42,6 +44,6 @@ export default function SettingsPage() {
       </nav>
 
       <IntegrationsSettings />
-    </section>
+    </PageContainer>
   );
 }

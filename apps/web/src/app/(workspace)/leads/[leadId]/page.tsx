@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { LeadDetailView } from "./lead-detail-view";
 
 export const metadata: Metadata = { title: "线索详情" };
@@ -19,7 +21,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = await params;
 
   return (
-    <section className="page page-lead-detail">
+    <PageContainer width="wide" className="page-lead-detail">
       <Link className="back-link" href="/leads">
         ← 返回线索收件箱
       </Link>
@@ -33,6 +35,6 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
       </header>
 
       <LeadDetailView leadId={leadId} />
-    </section>
+    </PageContainer>
   );
 }

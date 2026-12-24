@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { WorkflowEditor } from "./workflow-editor";
 
@@ -22,7 +23,7 @@ export default async function WorkflowEditorPage({ params }: WorkflowEditorPageP
   const { workflowId } = await params;
 
   return (
-    <section className="page page-workflow-editor">
+    <PageContainer width="xl" className="page-workflow-editor">
       <header className="page-header">
         <p className="eyebrow">
           <Link href="/automations">自动化</Link> / 工作流编辑器
@@ -36,6 +37,6 @@ export default async function WorkflowEditorPage({ params }: WorkflowEditorPageP
       <Suspense fallback={<LoadingState label="正在加载工作流编辑器…" />}>
         <WorkflowEditor workflowId={workflowId} />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { RunDetailView } from "./run-detail-view";
 
@@ -22,7 +23,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
   const { runId } = await params;
 
   return (
-    <section className="page page-run-detail">
+    <PageContainer width="wide" className="page-run-detail">
       <header className="page-header">
         <p className="eyebrow">
           <Link href="/activity">活动记录</Link> / 运行详情
@@ -37,6 +38,6 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       <Suspense fallback={<LoadingState label="正在加载运行详情…" />}>
         <RunDetailView runId={runId} />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

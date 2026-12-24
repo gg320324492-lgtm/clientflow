@@ -450,34 +450,36 @@ export function TeamSection({ client }: TeamSectionProps) {
       ) : null}
 
       {status === "loaded" && items.length > 0 ? (
-        <table className="integration-mapping-table team-table">
-          <thead>
-            <tr>
-              <th scope="col">成员</th>
-              <th scope="col">角色</th>
-              <th scope="col">状态</th>
-              <th scope="col">加入时间</th>
-              <th scope="col">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((member) => (
-              <TeamMemberRow
-                key={`${member.membership_id}:${member.role}`}
-                member={member}
-                isSelf={member.membership_id === currentMembershipId}
-                canManage={canManage}
-                isLastActiveOwner={
-                  member.role === "owner" &&
-                  member.status === "active" &&
-                  activeOwnerCount <= 1
-                }
-                pending={pendingId === member.membership_id}
-                onUpdate={handleUpdate}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="integration-mapping-table team-table">
+            <thead>
+              <tr>
+                <th scope="col">成员</th>
+                <th scope="col">角色</th>
+                <th scope="col">状态</th>
+                <th scope="col">加入时间</th>
+                <th scope="col">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((member) => (
+                <TeamMemberRow
+                  key={`${member.membership_id}:${member.role}`}
+                  member={member}
+                  isSelf={member.membership_id === currentMembershipId}
+                  canManage={canManage}
+                  isLastActiveOwner={
+                    member.role === "owner" &&
+                    member.status === "active" &&
+                    activeOwnerCount <= 1
+                  }
+                  pending={pendingId === member.membership_id}
+                  onUpdate={handleUpdate}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {status === "error" && loadError ? (

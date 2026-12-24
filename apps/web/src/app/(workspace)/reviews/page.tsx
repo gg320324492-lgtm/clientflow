@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { ReviewQueue } from "./review-queue";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "复核队列" };
  */
 export default function ReviewsPage() {
   return (
-    <section className="page page-reviews">
+    <PageContainer className="page-reviews">
       <header className="page-header">
         <p className="eyebrow">运营</p>
         <h1>复核队列</h1>
@@ -27,6 +28,6 @@ export default function ReviewsPage() {
       <Suspense fallback={<LoadingState label="正在加载复核队列…" />}>
         <ReviewQueue />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

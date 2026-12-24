@@ -35,28 +35,30 @@ function MappingTable({ title, entries, emptyText }: MappingTableProps) {
       {entries.length === 0 ? (
         <p className="detail-empty">{emptyText}</p>
       ) : (
-        <table className="integration-mapping-table">
-          <thead>
-            <tr>
-              <th scope="col">源字段</th>
-              <th scope="col">CRM 目标字段</th>
-              <th scope="col">类别</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr key={`${entry.source_field}->${entry.target_field}`}>
-                <td>
-                  <code>{entry.source_field}</code>
-                </td>
-                <td>
-                  <code>{entry.target_field}</code>
-                </td>
-                <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+        <div className="table-scroll">
+          <table className="integration-mapping-table">
+            <thead>
+              <tr>
+                <th scope="col">源字段</th>
+                <th scope="col">CRM 目标字段</th>
+                <th scope="col">类别</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={`${entry.source_field}->${entry.target_field}`}>
+                  <td>
+                    <code>{entry.source_field}</code>
+                  </td>
+                  <td>
+                    <code>{entry.target_field}</code>
+                  </td>
+                  <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

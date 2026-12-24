@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { PageContainer } from "@/components/page-container";
+
 import { AutomationsStatus } from "./automations-status";
 
 export const metadata: Metadata = { title: "自动化状态" };
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "自动化状态" };
  */
 export default function AutomationsPage() {
   return (
-    <section className="page page-automations">
+    <PageContainer width="wide" className="page-automations">
       <header className="page-header">
         <p className="eyebrow">自动化</p>
         <h1>自动化状态</h1>
@@ -23,6 +25,6 @@ export default function AutomationsPage() {
       </header>
 
       <AutomationsStatus />
-    </section>
+    </PageContainer>
   );
 }

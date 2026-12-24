@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { ActivityFeed } from "./activity-feed";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "活动记录" };
  */
 export default function ActivityPage() {
   return (
-    <section className="page page-activity">
+    <PageContainer width="wide" className="page-activity">
       <header className="page-header">
         <p className="eyebrow">可观测性</p>
         <h1>活动记录</h1>
@@ -27,6 +28,6 @@ export default function ActivityPage() {
       <Suspense fallback={<LoadingState label="正在加载运行记录…" />}>
         <ActivityFeed />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

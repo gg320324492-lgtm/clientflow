@@ -3,6 +3,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { tr } from "@/lib/i18n/translate";
 
 
+import { PageContainer } from "@/components/page-container";
+
 import { OverviewDashboard } from "./overview-dashboard";
 
 
@@ -16,7 +18,7 @@ import { OverviewDashboard } from "./overview-dashboard";
 export default function OverviewPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-overview">
+    <PageContainer className="page-overview">
       <header className="page-header">
         <p className="eyebrow">{t("overview.app-workspace-page.2")}</p>
         <h1>{t("overview.app-workspace-page.3")}</h1>
@@ -25,6 +27,6 @@ export default function OverviewPage() {
       </header>
 
       <OverviewDashboard />
-    </section>
+    </PageContainer>
   );
 }

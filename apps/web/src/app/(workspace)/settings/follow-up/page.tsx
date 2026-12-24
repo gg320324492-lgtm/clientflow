@@ -4,6 +4,8 @@ import { tr } from "@/lib/i18n/translate";
 
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { FollowUpSettings } from "./follow-up-settings";
 
 
@@ -17,7 +19,7 @@ import { FollowUpSettings } from "./follow-up-settings";
 export default function FollowUpPolicyPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">{t("settingsAdmin.app-workspace-settings-follow-up-page.2")}</p>
         <h1>{t("settingsAdmin.app-workspace-settings-follow-up-page.3")}</h1>
@@ -29,6 +31,6 @@ export default function FollowUpPolicyPage() {
       </header>
 
       <FollowUpSettings />
-    </section>
+    </PageContainer>
   );
 }

@@ -38,28 +38,30 @@ function MappingTable({ title, entries, emptyText }: MappingTableProps) {
       {entries.length === 0 ? (
         <p className="detail-empty">{emptyText}</p>
       ) : (
-        <table className="integration-mapping-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.1")}</th>
-              <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.2")}</th>
-              <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.3")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr key={`${entry.source_field}->${entry.target_field}`}>
-                <td>
-                  <code>{entry.source_field}</code>
-                </td>
-                <td>
-                  <code>{entry.target_field}</code>
-                </td>
-                <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+        <div className="table-scroll">
+          <table className="integration-mapping-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.1")}</th>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.2")}</th>
+                <th scope="col">{t("settings.app-workspace-settings-field-mappings-section.3")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={`${entry.source_field}->${entry.target_field}`}>
+                  <td>
+                    <code>{entry.source_field}</code>
+                  </td>
+                  <td>
+                    <code>{entry.target_field}</code>
+                  </td>
+                  <td>{CRM_MAPPING_KIND_LABELS[entry.kind]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

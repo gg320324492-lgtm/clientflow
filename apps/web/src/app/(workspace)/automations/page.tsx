@@ -3,6 +3,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { tr } from "@/lib/i18n/translate";
 
 
+import { PageContainer } from "@/components/page-container";
+
 import { AutomationsStatus } from "./automations-status";
 
 
@@ -17,7 +19,7 @@ import { AutomationsStatus } from "./automations-status";
 export default function AutomationsPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-automations">
+    <PageContainer width="wide" className="page-automations">
       <header className="page-header">
         <p className="eyebrow">{t("automations.app-workspace-automations-page.2")}</p>
         <h1>{t("automations.app-workspace-automations-page.3")}</h1>
@@ -26,6 +28,6 @@ export default function AutomationsPage() {
       </header>
 
       <AutomationsStatus />
-    </section>
+    </PageContainer>
   );
 }

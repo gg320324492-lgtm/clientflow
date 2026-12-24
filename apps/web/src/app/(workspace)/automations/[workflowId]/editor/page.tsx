@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense, use } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { WorkflowEditor } from "./workflow-editor";
 
@@ -26,7 +27,7 @@ export default function WorkflowEditorPage({ params }: WorkflowEditorPageProps) 
   const { workflowId } = use(params);
 
   return (
-    <section className="page page-workflow-editor">
+    <PageContainer width="xl" className="page-workflow-editor">
       <header className="page-header">
         <p className="eyebrow">
           <Link href="/automations">{t("editor.app-workspace-automations-workflowid-editor-page.2")}</Link> {t("editor.app-workspace-automations-workflowid-editor-page.3")}</p>
@@ -38,6 +39,6 @@ export default function WorkflowEditorPage({ params }: WorkflowEditorPageProps) 
       <Suspense fallback={<LoadingState label={t("editor.app-workspace-automations-workflowid-editor-page.6")} />}>
         <WorkflowEditor workflowId={workflowId} />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

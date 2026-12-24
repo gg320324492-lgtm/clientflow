@@ -5,6 +5,8 @@ import { tr } from "@/lib/i18n/translate";
 import Link from "next/link";
 import { use } from "react";
 
+import { PageContainer } from "@/components/page-container";
+
 import { LeadDetailView } from "./lead-detail-view";
 
 
@@ -24,7 +26,7 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = use(params);
 
   return (
-    <section className="page page-lead-detail">
+    <PageContainer width="wide" className="page-lead-detail">
       <Link className="back-link" href="/leads">
         {t("leads.app-workspace-leads-leadid-page.2")}</Link>
 
@@ -36,6 +38,6 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
       </header>
 
       <LeadDetailView leadId={leadId} />
-    </section>
+    </PageContainer>
   );
 }

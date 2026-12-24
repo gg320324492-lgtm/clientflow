@@ -4,6 +4,8 @@ import { tr } from "@/lib/i18n/translate";
 
 import Link from "next/link";
 
+import { PageContainer } from "@/components/page-container";
+
 import { WorkspaceSettingsContainer } from "./workspace-settings-container";
 
 
@@ -17,7 +19,7 @@ import { WorkspaceSettingsContainer } from "./workspace-settings-container";
 export default function WorkspaceSettingsPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-settings">
+    <PageContainer className="page-settings">
       <header className="page-header">
         <p className="eyebrow">{t("settingsAdmin.app-workspace-settings-workspace-page.2")}</p>
         <h1>{t("settingsAdmin.app-workspace-settings-workspace-page.3")}</h1>
@@ -29,6 +31,6 @@ export default function WorkspaceSettingsPage() {
       </header>
 
       <WorkspaceSettingsContainer />
-    </section>
+    </PageContainer>
   );
 }

@@ -5,6 +5,7 @@ import { tr } from "@/lib/i18n/translate";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { ReviewQueue } from "./review-queue";
 
@@ -19,7 +20,7 @@ import { ReviewQueue } from "./review-queue";
 export default function ReviewsPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-reviews">
+    <PageContainer className="page-reviews">
       <header className="page-header">
         <p className="eyebrow">{t("reviews.app-workspace-reviews-page.2")}</p>
         <h1>{t("reviews.app-workspace-reviews-page.3")}</h1>
@@ -30,6 +31,6 @@ export default function ReviewsPage() {
       <Suspense fallback={<LoadingState label={t("reviews.app-workspace-reviews-page.5")} />}>
         <ReviewQueue />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

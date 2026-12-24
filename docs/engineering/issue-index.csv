@@ -153,4 +153,5 @@ CF-194,488,https://github.com/gg320324492-lgtm/clientflow/issues/488,"清理仓�
 CF-195,490,https://github.com/gg320324492-lgtm/clientflow/issues/490,ci-drafts 历史草稿加注与 CF-189/190/191 审查遗留复核,E10,M9,P2,completed,
 CF-196,493,https://github.com/gg320324492-lgtm/clientflow/issues/493,Document the self-hosted smoke deployment,E10,M9,P2,completed,
 CF-198,497,https://github.com/gg320324492-lgtm/clientflow/issues/497,Web 运营工作台完整中英双语（i18n）,E10,M9,P2,completed,
+CF-199,499,https://github.com/gg320324492-lgtm/clientflow/issues/499,修复 Web 端布局居中与响应式适配,E07,M9,P1,completed,
 CF-201,503,https://github.com/gg320324492-lgtm/clientflow/issues/503,Fix DSR integration test fixture clock,E10,M9,P1,completed,

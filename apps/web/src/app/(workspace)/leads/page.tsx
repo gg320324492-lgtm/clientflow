@@ -5,6 +5,7 @@ import { tr } from "@/lib/i18n/translate";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { LeadsInbox } from "./leads-inbox";
 
@@ -19,7 +20,7 @@ import { LeadsInbox } from "./leads-inbox";
 export default function LeadsPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-leads">
+    <PageContainer width="wide" className="page-leads">
       <header className="page-header">
         <p className="eyebrow">{t("leads.app-workspace-leads-page.2")}</p>
         <h1>{t("leads.app-workspace-leads-page.3")}</h1>
@@ -30,6 +31,6 @@ export default function LeadsPage() {
       <Suspense fallback={<LoadingState label={t("leads.app-workspace-leads-page.5")} />}>
         <LeadsInbox />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

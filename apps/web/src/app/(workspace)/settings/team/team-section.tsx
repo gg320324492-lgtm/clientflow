@@ -463,34 +463,36 @@ export function TeamSection({ client }: TeamSectionProps) {
       ) : null}
 
       {status === "loaded" && items.length > 0 ? (
-        <table className="integration-mapping-table team-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.45")}</th>
-              <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.46")}</th>
-              <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.47")}</th>
-              <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.48")}</th>
-              <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.49")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((member) => (
-              <TeamMemberRow
-                key={`${member.membership_id}:${member.role}`}
-                member={member}
-                isSelf={member.membership_id === currentMembershipId}
-                canManage={canManage}
-                isLastActiveOwner={
-                  member.role === "owner" &&
-                  member.status === "active" &&
-                  activeOwnerCount <= 1
-                }
-                pending={pendingId === member.membership_id}
-                onUpdate={handleUpdate}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="integration-mapping-table team-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.45")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.46")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.47")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.48")}</th>
+                <th scope="col">{t("settingsAdmin.app-workspace-settings-team-team-section.49")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((member) => (
+                <TeamMemberRow
+                  key={`${member.membership_id}:${member.role}`}
+                  member={member}
+                  isSelf={member.membership_id === currentMembershipId}
+                  canManage={canManage}
+                  isLastActiveOwner={
+                    member.role === "owner" &&
+                    member.status === "active" &&
+                    activeOwnerCount <= 1
+                  }
+                  pending={pendingId === member.membership_id}
+                  onUpdate={handleUpdate}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {status === "error" && loadError ? (

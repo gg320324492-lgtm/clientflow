@@ -5,6 +5,7 @@ import { tr } from "@/lib/i18n/translate";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { ActivityFeed } from "./activity-feed";
 
@@ -19,7 +20,7 @@ import { ActivityFeed } from "./activity-feed";
 export default function ActivityPage() {
   const { t } = useI18n();
   return (
-    <section className="page page-activity">
+    <PageContainer width="wide" className="page-activity">
       <header className="page-header">
         <p className="eyebrow">{t("activity.app-workspace-activity-page.2")}</p>
         <h1>{t("activity.app-workspace-activity-page.3")}</h1>
@@ -30,6 +31,6 @@ export default function ActivityPage() {
       <Suspense fallback={<LoadingState label={t("activity.app-workspace-activity-page.5")} />}>
         <ActivityFeed />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

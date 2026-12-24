@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense, use } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PageContainer } from "@/components/page-container";
 
 import { RunDetailView } from "./run-detail-view";
 
@@ -26,7 +27,7 @@ export default function RunDetailPage({ params }: RunDetailPageProps) {
   const { runId } = use(params);
 
   return (
-    <section className="page page-run-detail">
+    <PageContainer width="wide" className="page-run-detail">
       <header className="page-header">
         <p className="eyebrow">
           <Link href="/activity">{t("activity.app-workspace-activity-runs-runid-page.2")}</Link> {t("activity.app-workspace-activity-runs-runid-page.3")}</p>
@@ -38,6 +39,6 @@ export default function RunDetailPage({ params }: RunDetailPageProps) {
       <Suspense fallback={<LoadingState label={t("activity.app-workspace-activity-runs-runid-page.7")} />}>
         <RunDetailView runId={runId} />
       </Suspense>
-    </section>
+    </PageContainer>
   );
 }

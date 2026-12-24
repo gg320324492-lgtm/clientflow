@@ -146,6 +146,8 @@ export const messages: Record<string, string> = {
   "settings.app-workspace-settings-page.11": "View registered qualification policy versions, field thresholds and automatic routing results.",
   "settings.app-workspace-settings-page.12": "Workspace settings",
   "settings.app-workspace-settings-page.13": "View workspace identifier and status; owners can change name and timezone.",
+  "settings.app-workspace-settings-page.14": "Integrations & connections",
+  "settings.app-workspace-settings-page.15": "Manage integrations, team and roles, follow-up policy, qualification rules, and workspace settings.",
   "settings.components-connection-status-badge.1": "Unverified",
   "settings.components-connection-status-badge.2": "Verified",
   "settings.components-connection-status-badge.3": "Disconnected",

@@ -3542,35 +3542,87 @@ code {
   font-size: 0.9rem;
 }
 
-/* ---------- 团队与角色（CF-158） ---------- */
-.settings-links {
+/* ---------- 团队与角色 / 设置标签页（CF-158 / CF-202） ---------- */
+.settings-tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 12px;
-  margin: 0 0 20px;
+  gap: 20px;
+  min-width: 0;
 }
 
-.settings-link-card {
+.settings-tablist {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  background: var(--surface);
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
 }
 
-.settings-link-card:hover,
-.settings-link-card:focus-visible {
-  border-color: var(--accent);
-}
-
-.settings-link-card span {
+.settings-tab {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 3px);
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.84rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow);
+}
+
+.settings-tab-panel {
+  min-width: 0;
+  border-radius: var(--radius);
+}
+
+.settings-tab-panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.settings-tab-description {
+  margin: 0 0 16px;
+  max-width: 62ch;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+}
+
+@media (max-width: 640px) {
+  .settings-tablist {
+    padding: 3px;
+  }
+
+  .settings-tab {
+    padding: 8px 12px;
+    font-size: 0.86rem;
+  }
 }
 
 /* 跟进策略只读页（CF-162） */

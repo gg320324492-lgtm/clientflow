@@ -95,10 +95,13 @@ describe("全局布局 CSS（CF-199）", () => {
 });
 
 describe("工作区页面统一使用 PageContainer（CF-199）", () => {
-  const pageFiles = collectPageFiles(path.join(webSrc, "app", "(workspace)"));
+  // 仅做旧深链重定向的页面不渲染布局，由重定向目标页统一使用 PageContainer。
+  const pageFiles = collectPageFiles(path.join(webSrc, "app", "(workspace)")).filter(
+    (file) => !readFileSync(file, "utf8").includes("redirect("),
+  );
 
   it("至少覆盖总览、线索、复核、活动、自动化与设置页", () => {
-    expect(pageFiles.length).toBeGreaterThanOrEqual(13);
+    expect(pageFiles.length).toBeGreaterThanOrEqual(9);
   });
 
   it.each(pageFiles.map((file) => [path.relative(webSrc, file), file] as const))(

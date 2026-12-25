@@ -1,4 +1,4 @@
-import { getActiveLocale, tr } from "@/lib/i18n/translate";
+import { formatDateTime, tr } from "@/lib/i18n/translate";
 
 import type { LeadInboxQuery, QualificationState } from "@clientflow/api-client";
 
@@ -245,18 +245,7 @@ export function lifecycleLabel(state: string): string {
   return LIFECYCLE_LABELS[state] ?? state;
 }
 
-function createdAtFormatter(): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-/** 创建时间按浏览器本地时区展示；非法时间保留原始字符串而不是伪造日期。 */
+/** 创建时间按浏览器本地时区展示；与全站共用 ``formatDateTime``，非法时间原样保留。 */
 export function formatLeadCreatedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return createdAtFormatter().format(date);
+  return formatDateTime(value);
 }

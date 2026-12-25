@@ -54,6 +54,12 @@ export function ActivityRunList({ runs }: ActivityRunListProps) {
                   </span>
                   {formatActivityTimestamp(run.started_at)}
                 </span>
+                <span className="activity-run-time">
+                  <span className="activity-run-label">
+                    {t("activity.app-workspace-activity-activity-run-list.2")}
+                  </span>
+                  {formatActivityTimestamp(run.finished_at)}
+                </span>
                 <span className="activity-run-duration">
                   <span className="activity-run-label">
                     {t("activity.app-workspace-activity-activity-run-list.3")}
@@ -71,12 +77,6 @@ export function ActivityRunList({ runs }: ActivityRunListProps) {
                 <span className="activity-run-value activity-run-id" title={run.workflow_id}>
                   {shortRunId(run.workflow_id)}
                 </span>
-              </span>
-              <span className="activity-run-meta-item">
-                <span className="activity-run-label">
-                  {t("activity.app-workspace-activity-activity-run-list.2")}
-                </span>
-                <span className="activity-run-value">{formatActivityTimestamp(run.finished_at)}</span>
               </span>
               {run.lead_id ? (
                 <span className="activity-run-meta-item">
@@ -116,7 +116,22 @@ export function ActivityRunList({ runs }: ActivityRunListProps) {
               {t("activity.app-workspace-activity-activity-run-list.8")}
             </span>
           </Link>
-          <CopyButton className="activity-run-copy" value={run.id} label={run.id} />
+          <span className="activity-run-copies">
+            <CopyButton
+              value={run.workflow_id}
+              label={t("activity.app-workspace-activity-activity-run-list.4")}
+            />
+            {run.lead_id ? (
+              <CopyButton
+                value={run.lead_id}
+                label={t("activity.app-workspace-activity-activity-run-list.9")}
+              />
+            ) : null}
+            <CopyButton
+              value={run.id}
+              label={t("activity.app-workspace-activity-activity-run-list.10")}
+            />
+          </span>
         </li>
       ))}
     </ul>

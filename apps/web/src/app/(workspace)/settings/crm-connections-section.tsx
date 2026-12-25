@@ -10,6 +10,7 @@ import type {
 import { useEffect, useId, useState } from "react";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { PlugIcon } from "@/components/empty-state-icons";
 import { IntegrationLoadError } from "@/components/integration-error-notice";
 import { OneTimeCredentialForm } from "@/components/one-time-credential-form";
 
@@ -171,6 +172,7 @@ export function CrmConnectionsSection({ client, canManage }: CrmConnectionsSecti
         <EmptyState
           title={t("settings.app-workspace-settings-crm-connections-section.17")}
           description={t("settings.app-workspace-settings-crm-connections-section.18")}
+          icon={<PlugIcon />}
         />
       ) : null}
       {state.status === "loaded" && state.items.length > 0 ? (

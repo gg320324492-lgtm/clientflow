@@ -91,7 +91,6 @@ describe("活动列表", () => {
     expect(within(list).getByText("永久失败")).toBeInTheDocument();
     expect(within(list).getByText("人工触发")).toBeInTheDocument();
     expect(screen.getByText(/已加载 2 条/)).toBeInTheDocument();
-    expect(screen.getByText("共 2 条")).toBeInTheDocument();
   });
 
   it("UUID 缩略显示，有错误码时在元数据网格中展示", async () => {
@@ -172,7 +171,7 @@ describe("活动列表", () => {
     expect(listActivityRuns).toHaveBeenLastCalledWith(
       expect.objectContaining({ cursor: "cursor-1", limit: 25 }),
     );
-    expect(screen.getByText("已到最后一页")).toBeInTheDocument();
+    expect(screen.getByText("已到末页")).toBeInTheDocument();
   });
 
   it("筛选无结果时提供清除筛选入口", async () => {

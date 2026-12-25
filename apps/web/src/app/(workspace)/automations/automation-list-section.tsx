@@ -11,6 +11,7 @@ import type {
 import { useEffect, useState } from "react";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { BoltIcon } from "@/components/empty-state-icons";
 import { IntegrationLoadError } from "@/components/integration-error-notice";
 import { AUTOMATION_PAUSE_EXPLAINER } from "@/lib/automations";
 
@@ -161,7 +162,7 @@ export function AutomationListSection({ client, canManage }: AutomationListSecti
         <IntegrationLoadError error={state.error} subject={t("automations.app-workspace-automations-automation-list-section.5")} onRetry={reload} />
       ) : null}
       {state.status === "loaded" && state.rows.length === 0 ? (
-        <EmptyState title={t("automations.app-workspace-automations-automation-list-section.6")} description={t("automations.app-workspace-automations-automation-list-section.7")} />
+        <EmptyState icon={<BoltIcon />} title={t("automations.app-workspace-automations-automation-list-section.6")} description={t("automations.app-workspace-automations-automation-list-section.7")} />
       ) : null}
 
       {state.status === "loaded" && state.rows.length > 0 ? (

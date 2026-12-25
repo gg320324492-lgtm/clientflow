@@ -130,7 +130,7 @@ describe("最近一次运行", () => {
       stateLabel: "运行中",
       inFlight: true,
       pinnedVersionLabel: "v1",
-      pinnedText: "已锁定版本 v1",
+      pinnedText: "v1（已锁定）",
       progressText: "进行中：按已锁定版本继续",
     });
     expect(view.finishedText).toBe("—");
@@ -160,7 +160,7 @@ describe("最近一次运行", () => {
 
     expect(view.inFlight).toBe(false);
     expect(view.stateLabel).toBe("已成功");
-    expect(view.progressText).toBe("已结束：已成功");
+    expect(view.progressText).toBe("已结束");
     expect(view.finishedText).not.toBe("—");
   });
 

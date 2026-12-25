@@ -159,7 +159,7 @@ export function describeLastRun(
     finishedText: formatActivityTimestamp(run.finished_at),
     pinnedVersionLabel: pinned,
     pinnedText: pinned ? tr("automations.lib-automations.10", { v0: pinned }) : tr("automations.lib-automations.11"),
-    progressText: inFlight ? tr("automations.lib-automations.12") : tr("automations.lib-automations.13", { v0: runStateLabel(run.state) }),
+    progressText: inFlight ? tr("automations.lib-automations.12") : tr("automations.lib-automations.13"),
     durationText: formatRunDuration(run.started_at, run.finished_at),
   };
 }

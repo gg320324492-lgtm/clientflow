@@ -50,6 +50,7 @@ export const messages: Record<string, string> = {
   "leads.app-workspace-leads-leads-filter-bar.14": "资格状态与生命周期状态是两个独立维度，分别筛选；日期边界按 UTC 零点解释。",
   "leads.app-workspace-leads-leads-filter-bar.15": "应用筛选",
   "leads.app-workspace-leads-leads-filter-bar.16": "清除筛选",
+  "leads.app-workspace-leads-leads-filter-bar.21": "创建时间",
   "leads.app-workspace-leads-leads-inbox.1": "已更新 {v0} 条线索",
   "leads.app-workspace-leads-leads-inbox.2": "重新登录",
   "leads.app-workspace-leads-leads-inbox.3": "重试",

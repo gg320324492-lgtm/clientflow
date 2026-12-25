@@ -219,7 +219,7 @@ describe("自动化状态：预置自动化区块", () => {
     expect(within(card).getByText("v2")).toBeInTheDocument();
     expect(within(card).getByText("运行中")).toBeInTheDocument();
     expect(within(card).getByText("进行中：按已锁定版本继续")).toBeInTheDocument();
-    expect(within(card).getByText("已锁定版本 v1")).toBeInTheDocument();
+    expect(within(card).getByText("v1（已锁定）")).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "查看运行详情" })).toHaveAttribute(
       "href",
       "/activity/runs/run-1",
@@ -279,7 +279,7 @@ describe("自动化状态：预置自动化区块", () => {
     expect(
       within(followupCard()).getByText("进行中：按已锁定版本继续"),
     ).toBeInTheDocument();
-    expect(within(followupCard()).getByText("已锁定版本 v1")).toBeInTheDocument();
+    expect(within(followupCard()).getByText("v1（已锁定）")).toBeInTheDocument();
     expect(within(followupCard()).getByRole("button", { name: "恢复自动化" })).toBeInTheDocument();
     expect(call(client, "resumeWorkflow")).not.toHaveBeenCalled();
   });
@@ -299,10 +299,10 @@ describe("自动化状态：预置自动化区块", () => {
     await user.click(within(automationsRegion()).getByRole("button", { name: "刷新" }));
 
     expect(await within(followupCard()).findByText("已成功")).toBeInTheDocument();
-    expect(within(followupCard()).getByText("已结束：已成功")).toBeInTheDocument();
+    expect(within(followupCard()).getByText("已结束")).toBeInTheDocument();
     expect(within(followupCard()).queryByText("运行中")).not.toBeInTheDocument();
     expect(within(followupCard()).getByText("已暂停")).toBeInTheDocument();
-    expect(within(followupCard()).getByText("已锁定版本 v1")).toBeInTheDocument();
+    expect(within(followupCard()).getByText("v1（已锁定）")).toBeInTheDocument();
   });
 
   it("恢复自动化回到已启用", async () => {

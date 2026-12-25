@@ -113,6 +113,13 @@ describe("总览指标渲染", () => {
 
     // 数量与状态标签分开呈现，便于屏幕阅读器与视觉扫描。
     expect(container.querySelector(".overview-qualification-count")).toBeTruthy();
+    // CF-209：水平堆叠条只画非零状态，零值在图例中淡化但仍展示计数。
+    expect(container.querySelectorAll(".overview-qualification-segment")).toHaveLength(2);
+    const zeroItems = container.querySelectorAll(
+      '.overview-qualification-legend-item[data-zero="true"]',
+    );
+    expect(zeroItems).toHaveLength(4);
+    expect(container.querySelector(".overview-qualification-bar")).toBeTruthy();
   });
 
   it("全零数据仍然展示所有状态，并给出空数据提示", async () => {

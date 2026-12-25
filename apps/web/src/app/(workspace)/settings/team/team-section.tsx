@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { UsersIcon } from "@/components/empty-state-icons";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 import { useSession } from "@/components/session-provider";
 
@@ -186,7 +187,7 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
             ))}
           </select>
         </label>
-        <button type="submit" disabled={pending}>
+        <button type="submit" className="button-primary" disabled={pending}>
           {pending ? t("settingsAdmin.app-workspace-settings-team-team-section.21") : t("settingsAdmin.app-workspace-settings-team-team-section.22")}
         </button>
       </div>
@@ -459,6 +460,7 @@ export function TeamSection({ client }: TeamSectionProps) {
         <EmptyState
           title={t("settingsAdmin.app-workspace-settings-team-team-section.43")}
           description={t("settingsAdmin.app-workspace-settings-team-team-section.44")}
+          icon={<UsersIcon />}
         />
       ) : null}
 

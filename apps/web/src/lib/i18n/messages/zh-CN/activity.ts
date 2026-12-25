@@ -12,7 +12,7 @@ export const messages: Record<string, string> = {
   "activity.app-workspace-activity-activity-feed.11": "条 · 按创建时间倒序，排序与分页由服务端提供",
   "activity.app-workspace-activity-activity-feed.12": "正在加载…",
   "activity.app-workspace-activity-activity-feed.13": "加载更多",
-  "activity.app-workspace-activity-activity-feed.14": "已到最后一页",
+  "activity.app-workspace-activity-activity-feed.14": "已到末页",
   "activity.app-workspace-activity-activity-feed.15": "共 {v0} 条",
   "activity.app-workspace-activity-activity-filters.1": "运行状态",
   "activity.app-workspace-activity-activity-filters.2": "全部状态",

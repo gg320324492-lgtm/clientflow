@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
+import { ClipboardIcon } from "@/components/empty-state-icons";
 import { useSession } from "@/components/session-provider";
 import { presentApiError } from "@/lib/api-errors";
 import { leadDetailHref } from "@/lib/navigation";
@@ -279,6 +280,7 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
 
       {status === "loaded" && items.length === 0 ? (
         <EmptyState
+          icon={<ClipboardIcon />}
           title={filtersActive ? t("reviews.app-workspace-reviews-review-queue.11") : t("reviews.app-workspace-reviews-review-queue.12")}
           description={
             filtersActive

@@ -19,6 +19,7 @@ import { useEffect, useId, useState, type ChangeEvent, type FormEvent, type Togg
 import Link from "next/link";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { LinkIcon } from "@/components/empty-state-icons";
 import { CopyButton } from "@/components/copy-button";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 import { leadDetailHref } from "@/lib/navigation";
@@ -229,6 +230,7 @@ export function WebhookEndpointsSection({ client, canManage }: WebhookEndpointsS
         <EmptyState
           title={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.18")}
           description={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.19")}
+          icon={<LinkIcon />}
         />
       ) : null}
 

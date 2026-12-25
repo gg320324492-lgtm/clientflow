@@ -1,4 +1,4 @@
-import { getActiveLocale, tr } from "@/lib/i18n/translate";
+import { formatDateTime, getActiveLocale, tr } from "@/lib/i18n/translate";
 
 import type {
   OverviewSummary,
@@ -97,14 +97,7 @@ export function formatGeneratedAt(value: string): string {
   if (Number.isNaN(timestamp)) {
     return value;
   }
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(timestamp);
+  return formatDateTime(timestamp);
 }
 
 /** 统计窗口文案；窗口由接口返回，前端不写死 24。 */

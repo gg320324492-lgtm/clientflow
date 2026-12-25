@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
+import { ActivityIcon } from "@/components/empty-state-icons";
 import {
   ACTIVITY_PAGE_SIZE,
   activityFiltersToQuery,
@@ -227,6 +228,7 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
 
       {status === "loaded" && runs.length === 0 ? (
         <EmptyState
+          icon={<ActivityIcon />}
           title={filtersActive ? t("activity.app-workspace-activity-activity-feed.5") : t("activity.app-workspace-activity-activity-feed.6")}
           description={
             filtersActive
@@ -254,9 +256,6 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
           ) : null}
 
           <div className="activity-pager">
-            <p className="activity-pager-count">
-              {t("activity.app-workspace-activity-activity-feed.15", { v0: runs.length })}
-            </p>
             {current?.nextCursor ? (
               <button
                 type="button"

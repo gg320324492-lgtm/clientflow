@@ -98,6 +98,10 @@ describe("线索收件箱列表", () => {
     expect(screen.getByText("website")).toBeInTheDocument();
     expect(screen.getByText("#form-42")).toBeInTheDocument();
     expect(screen.getByText(/已加载 1 条/)).toBeInTheDocument();
+    // CF-209：日期边界收成一组，视觉成对。
+    const dateRange = screen.getByRole("group", { name: "创建时间" });
+    expect(within(dateRange).getByLabelText("创建于之后")).toBeInTheDocument();
+    expect(within(dateRange).getByLabelText("创建于之前")).toBeInTheDocument();
     expect(client.listLeads).toHaveBeenCalledWith({ limit: 25 });
   });
 

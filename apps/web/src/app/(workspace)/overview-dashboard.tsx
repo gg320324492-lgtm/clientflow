@@ -284,23 +284,40 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
         <p className="overview-section-note">
           {OVERVIEW_METRIC_DEFINITIONS.qualification_counts}
         </p>
-        <ul className="overview-qualification-grid" aria-label={t("overview.app-workspace-overview-dashboard.19")}>
-          {qualificationRows.map((row) => (
-            <li
-              key={row.state}
-              className={`overview-qualification-card overview-qualification-card-${row.state}`}
-            >
-              <span className="overview-qualification-label">
-                <span className={`badge badge-qualification-${row.state}`}>
-                  {row.label}
+        <div
+          className="overview-qualification-chart"
+          aria-label={t("overview.app-workspace-overview-dashboard.19")}
+        >
+          <div className="overview-qualification-bar" aria-hidden="true">
+            {qualificationRows.map((row) =>
+              row.count > 0 ? (
+                <span
+                  key={row.state}
+                  className={`overview-qualification-segment overview-qualification-segment-${row.state}`}
+                  style={{ flexGrow: row.count }}
+                />
+              ) : null,
+            )}
+          </div>
+          <ul
+            className="overview-qualification-legend"
+            aria-label={t("overview.app-workspace-overview-dashboard.19")}
+          >
+            {qualificationRows.map((row) => (
+              <li
+                key={row.state}
+                className={`overview-qualification-legend-item overview-qualification-card-${row.state}`}
+                data-zero={row.count === 0 ? "true" : undefined}
+              >
+                <span className="overview-qualification-swatch" aria-hidden="true" />
+                <span className="overview-qualification-label">{row.label}</span>
+                <span className="overview-qualification-count">
+                  {formatCount(row.count)}
                 </span>
-              </span>
-              <span className="overview-qualification-count">
-                {formatCount(row.count)}
-              </span>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       {isEmptySummary(summary) ? (

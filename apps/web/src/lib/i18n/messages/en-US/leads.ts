@@ -50,6 +50,7 @@ export const messages: Record<string, string> = {
   "leads.app-workspace-leads-leads-filter-bar.14": "Qualification state and lifecycle state are independent dimensions and filtered separately; date boundaries are interpreted as UTC midnight.",
   "leads.app-workspace-leads-leads-filter-bar.15": "Apply filters",
   "leads.app-workspace-leads-leads-filter-bar.16": "Clear filters",
+  "leads.app-workspace-leads-leads-filter-bar.21": "Created",
   "leads.app-workspace-leads-leads-inbox.1": "Updated {v0} leads",
   "leads.app-workspace-leads-leads-inbox.2": "Sign in again",
   "leads.app-workspace-leads-leads-inbox.3": "Retry",

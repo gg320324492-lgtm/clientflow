@@ -185,8 +185,8 @@ export function SettingsTabs() {
       </div>
 
       {activeConfig ? (
+        // CF-206：不按标签 id 重挂载面板容器，切换时复用同一 DOM 节点，避免焦点丢失与滚动位置跳动。
         <div
-          key={activeConfig.id}
           id={panelIdFor(activeConfig.id)}
           role="tabpanel"
           aria-labelledby={tabIdFor(activeConfig.id)}

@@ -59,6 +59,46 @@
   --page-max-width-default: 1080px;
   --page-max-width-wide: 1280px;
   --page-max-width-xl: 1440px;
+
+  /* 排版令牌（CF-206）：统一字号阶梯、行高与字重，页面不再各自拼凑数值。 */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-base: 0.9375rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.75rem;
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.6;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* 间距令牌（CF-206）：4px 基准阶梯，页面区块与卡片内边距统一引用。 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* 控件与卡片令牌（CF-206）：按钮、输入框、卡片统一高度与圆角。 */
+  --control-height: 36px;
+  --control-height-sm: 30px;
+  --control-radius: 8px;
+  --radius-sm: 6px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 5%);
+  --transition-fast: 120ms ease;
+
+  /* 布局稳定性令牌（CF-206）：设置面板保底高度、顶栏动态文案控件稳定宽度。 */
+  --settings-panel-min-height: 420px;
+  --theme-toggle-width: 108px;
+  --locale-button-width: 62px;
+  --logout-button-width: 84px;
 }
 
 /* 暗色令牌：由 ThemeProvider / 首屏内联脚本写入 data-theme 与 class="dark"。 */
@@ -159,13 +199,31 @@ body {
   min-height: 100%;
 }
 
+/*
+ * 布局稳定性（CF-206）：始终为文档竖向滚动条预留槽位。
+ * 不同页面/标签内容高度不同，滚动条出现或消失会改变可用视口宽度，
+ * 使 margin-inline: auto 的居中容器左右平移；预留槽位后中心位置保持不变。
+ * 不支持 scrollbar-gutter 的旧浏览器退化为常驻竖向滚动轨道，效果等价。
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html {
+    overflow-y: scroll;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: var(--font-size-base);
+  line-height: var(--leading-normal);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;
 }
 
 a {
@@ -212,8 +270,8 @@ code {
 .app-header {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 12px 24px;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
@@ -227,9 +285,10 @@ code {
 }
 
 .app-brand-name {
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-size: 1.1rem;
   letter-spacing: 0.01em;
+  line-height: 1.2;
 }
 
 .env-badge {
@@ -262,7 +321,7 @@ code {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   color: var(--text-muted);
   font-size: 0.9rem;
@@ -270,6 +329,7 @@ code {
 
 .account-email {
   min-width: 0;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -277,39 +337,58 @@ code {
 
 .logout {
   flex: none;
+  min-width: var(--logout-button-width);
+  text-align: center;
 }
 
 .app-account button {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height-sm);
   padding: 6px 12px;
   white-space: nowrap;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.app-account button:hover {
+.app-account button:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-/* 主题切换按钮（CF-200）：三态循环，图标 + 当前状态文字。 */
+/* 主题切换按钮（CF-200/CF-206）：三态循环，图标 + 当前状态文字。
+ * 固定最小宽度，避免「亮色 / 跟随系统」↔「Light / System」切换时顶栏抖动。 */
 .theme-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: var(--theme-toggle-width);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 6px 12px;
   font-size: 0.85rem;
   line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .theme-toggle:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.theme-toggle svg {
+  flex: none;
 }
 
 .login-brand .theme-toggle {
@@ -342,11 +421,18 @@ code {
 }
 
 .app-nav-link {
+  position: relative;
   display: block;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid transparent;
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .app-nav-link:hover {
@@ -356,8 +442,9 @@ code {
 
 .app-nav-link.is-active {
   background: var(--accent-surface);
+  border-color: var(--accent-border);
   color: var(--accent-strong);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .app-main {
@@ -387,25 +474,38 @@ code {
   max-width: var(--page-max-width-xl);
 }
 
+.page-header {
+  margin-bottom: var(--space-5);
+}
+
 .page-header h1 {
-  margin: 4px 0 8px;
-  font-size: 1.7rem;
-  line-height: 1.25;
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .eyebrow {
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .page-summary {
-  margin: 0 0 24px;
+  margin: 0 0 var(--space-6);
   color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: var(--leading-normal);
   max-width: 62ch;
+}
+
+.page-header .page-summary {
+  margin-bottom: 0;
 }
 
 /* ---------- 线索收件箱（CF-072） ---------- */
@@ -444,14 +544,28 @@ code {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 9px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 7px 10px;
   min-width: 0;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .filter-field input:hover,
 .filter-field select:hover {
   border-color: var(--accent);
+}
+
+.filter-field input:focus-visible,
+.filter-field select:focus-visible,
+.team-invite-fields input:focus-visible,
+.team-invite-fields select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .filter-hint {
@@ -466,30 +580,59 @@ code {
   margin-top: 12px;
 }
 
+.button-primary,
+.button-ghost,
+.button-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-height);
+  border-radius: var(--control-radius);
+  padding: 7px 16px;
+  font-size: 0.9rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
 .button-primary {
   border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-  border-radius: 8px;
-  padding: 7px 16px;
-  font-weight: 600;
 }
 
 .button-primary:hover:not(:disabled) {
   background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  text-decoration: none;
 }
 
 .button-ghost {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 8px;
-  padding: 7px 14px;
 }
 
-.button-ghost:hover {
+.button-ghost:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
+  text-decoration: none;
+}
+
+.button-primary:focus-visible,
+.button-ghost:focus-visible,
+.button-danger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 .leads-meta {
@@ -657,12 +800,16 @@ code {
 }
 
 .badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   border-radius: 999px;
-  padding: 2px 9px;
+  border: 1px solid transparent;
+  padding: 2px 10px;
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: 1.5;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   width: fit-content;
 }
@@ -717,15 +864,17 @@ code {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  padding: 32px 24px;
+  padding: var(--space-8) var(--space-6);
   text-align: center;
   color: var(--text-muted);
+  line-height: var(--leading-normal);
 }
 
 .state h3 {
   margin: 0 0 6px;
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
 }
 
 .state p {
@@ -829,17 +978,20 @@ code {
   width: min(100%, 460px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 32px;
+  padding: var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .login-card h1 {
   margin: 0;
   font-size: 1.5rem;
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.01em;
 }
 
 .login-lead {
@@ -876,9 +1028,9 @@ code {
   border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-  border-radius: 9px;
-  padding: 10px 16px;
-  font-weight: 600;
+  border-radius: var(--control-radius);
+  padding: 9px 16px;
+  font-weight: var(--weight-semibold);
 }
 
 .button-primary:hover:not(:disabled) {
@@ -972,6 +1124,13 @@ code {
   .app-account {
     width: 100%;
     margin-left: 0;
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .account-email {
+    flex: 1 1 140px;
+    max-width: 100%;
   }
 
   .app-main {
@@ -1035,7 +1194,7 @@ code {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 18px;
+  padding: var(--space-5);
 }
 
 .detail-card-header {
@@ -1043,13 +1202,15 @@ code {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
 }
 
 .detail-card-header h2 {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
 }
 
 .detail-source {
@@ -1797,18 +1958,21 @@ code {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 18px 20px;
+  padding: var(--space-5);
   box-shadow: var(--shadow);
 }
 
 .run-section h2 {
-  margin: 0 0 12px;
-  font-size: 1.1rem;
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
 }
 
 .run-section h3 {
-  margin: 18px 0 8px;
+  margin: 18px 0 var(--space-2);
   font-size: 0.95rem;
+  font-weight: var(--weight-semibold);
 }
 
 .run-definition-grid,
@@ -2778,6 +2942,7 @@ code {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius);
 }
 
 .integration-mapping-table {
@@ -2793,13 +2958,25 @@ code {
 .integration-mapping-table th,
 .integration-mapping-table td {
   text-align: left;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border);
+  vertical-align: middle;
 }
 
 .integration-mapping-table th {
   color: var(--text-muted);
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+  background: var(--surface-muted);
+  white-space: nowrap;
+}
+
+.integration-mapping-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.integration-mapping-table tbody tr:hover {
   background: var(--surface-muted);
 }
 
@@ -2927,8 +3104,8 @@ code {
   border: 1px solid var(--danger-solid);
   background: var(--danger-solid);
   color: var(--on-danger);
-  border-radius: 8px;
-  padding: 8px 14px;
+  border-radius: var(--control-radius);
+  padding: 7px 16px;
 }
 
 .button-danger:hover:not(:disabled) {
@@ -3545,7 +3722,7 @@ code {
 /* ---------- 团队与角色 / 设置标签页（CF-158 / CF-202） ---------- */
 .settings-tabs {
   display: grid;
-  gap: 20px;
+  gap: var(--space-5);
   min-width: 0;
 }
 
@@ -3557,11 +3734,14 @@ code {
   padding: 4px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scroll-padding-inline: 4px;
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
+/* 标签选中态只改颜色/背景/阴影，不改字重与边框宽度，保证盒模型尺寸不变。 */
 .settings-tab {
   flex: 0 0 auto;
   padding: 8px 14px;
@@ -3571,16 +3751,18 @@ code {
   color: var(--text-muted);
   font: inherit;
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
-.settings-tab:hover {
+.settings-tab:hover:not([aria-selected="true"]) {
   color: var(--text);
   background: var(--surface);
 }
@@ -3597,9 +3779,12 @@ code {
   box-shadow: var(--shadow);
 }
 
+/* 面板保底高度：短内容标签不会让页面骤然变矮，切换时滚动条与居中位置保持稳定。 */
 .settings-tab-panel {
   min-width: 0;
+  min-height: var(--settings-panel-min-height);
   border-radius: var(--radius);
+  scroll-margin-top: var(--space-6);
 }
 
 .settings-tab-panel:focus-visible {
@@ -3615,8 +3800,13 @@ code {
 }
 
 @media (max-width: 640px) {
+  :root {
+    --settings-panel-min-height: 280px;
+  }
+
   .settings-tablist {
     padding: 3px;
+    -webkit-overflow-scrolling: touch;
   }
 
   .settings-tab {
@@ -3878,15 +4068,26 @@ html.i18n-loading body {
   color: var(--text-muted);
   font: inherit;
   font-size: 12px;
+  font-weight: var(--weight-semibold);
   line-height: 1;
-  padding: 5px 9px;
+  min-width: var(--locale-button-width);
+  padding: 6px 9px;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.locale-switcher-button:hover:not(.is-active) {
+  color: var(--text);
+  background: var(--surface-muted);
 }
 
 .locale-switcher-button.is-active {
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
 }
 
 .locale-switcher-button:focus-visible {
@@ -3902,4 +4103,110 @@ html.i18n-loading body {
 
 .login-page {
   position: relative;
+}
+
+/* ---------- 全站视觉深化（CF-206） ---------- */
+
+/* 标题层级统一：页面内区块标题保持一致的字号与字重。 */
+h1,
+h2,
+h3 {
+  line-height: var(--leading-snug);
+  letter-spacing: -0.005em;
+}
+
+h2 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-semibold);
+}
+
+h3 {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* 数字、编号与时间列使用等宽数字，避免数值变化时列宽跳动。 */
+.detail-row dd,
+.overview-metric-value,
+.activity-run-times,
+.activity-run-meta,
+.follow-up-rules td,
+.qualification-rules td,
+.team-table td,
+.leads-meta,
+.activity-meta,
+.lead-created {
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-run-id,
+.run-detail-id,
+code {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只读表格统一行高与悬停反馈。 */
+.follow-up-rules th,
+.follow-up-rules td,
+.qualification-rules th,
+.qualification-rules td {
+  padding: 10px 12px;
+}
+
+.follow-up-rules tbody tr,
+.qualification-rules tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.follow-up-rules tbody tr:hover,
+.qualification-rules tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+.follow-up-rules th,
+.qualification-rules th {
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.02em;
+  background: var(--surface-muted);
+}
+
+/* 文本选中色与滚动条跟随主题，避免亮/暗切换时出现刺眼的默认样式。 */
+::selection {
+  background: var(--accent-surface);
+  color: var(--text);
+}
+
+* {
+  scrollbar-color: var(--border) transparent;
+}
+
+/* 键盘焦点在深色背景下同样清晰可辨。 */
+.state-action button:focus-visible,
+.api-error button:focus-visible,
+.theme-toggle:focus-visible,
+.app-account button:focus-visible,
+.settings-tablist:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+/* 移动端点击目标至少 32px 高，保持可触达。 */
+@media (max-width: 640px) {
+  .locale-switcher-button,
+  .app-account button {
+    min-height: 34px;
+  }
+}
+
+/* 遵循系统的减少动效偏好：关闭过渡与动画。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }

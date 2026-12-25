@@ -161,3 +161,4 @@ CF-202,505,https://github.com/gg320324492-lgtm/clientflow/issues/505,"设置页�
 CF-203,509,https://github.com/gg320324492-lgtm/clientflow/issues/509,容器/OS 镜像扫描接入 CI（Trivy）,E10,M9,P1,completed,
 CF-204,507,https://github.com/gg320324492-lgtm/clientflow/issues/507,在线模型红队运行能力（资格抽取与助手提示注入）,E10,M9,P1,completed,
 CF-205,511,https://github.com/gg320324492-lgtm/clientflow/issues/511,多副本共享限流器（PostgreSQL 固定窗口）,E10,M9,P1,completed,
+CF-206,513,https://github.com/gg320324492-lgtm/clientflow/issues/513,修复 Web 布局抖动（scrollbar-gutter）与全站视觉排版深化,E07,M9,P1,completed,

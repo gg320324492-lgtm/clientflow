@@ -89,6 +89,17 @@ describe("SettingsPage 标签页", () => {
     });
   });
 
+  it("切换标签时复用同一面板节点，避免重挂载引起的滚动位置跳动", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+
+    const initialPanel = screen.getByRole("tabpanel");
+    await user.click(screen.getByRole("tab", { name: "团队与角色" }));
+
+    expect(screen.getByRole("tabpanel")).toBe(initialPanel);
+    expect(initialPanel).toHaveTextContent("team-panel");
+  });
+
   it("通过查询参数直接激活对应标签，并保留其他查询参数", () => {
     mocks.search = "tab=qualification&source=bookmark";
     render(<SettingsPage />);

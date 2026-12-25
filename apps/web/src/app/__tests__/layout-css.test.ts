@@ -114,3 +114,91 @@ describe("工作区页面统一使用 PageContainer（CF-199）", () => {
     },
   );
 });
+
+describe("布局稳定性与视觉令牌（CF-206）", () => {
+  it("文档根节点预留滚动条槽位，并提供旧浏览器回退", () => {
+    expect(ruleBody(/\nhtml\s*\{/)).toMatch(/scrollbar-gutter:\s*stable/);
+    expect(css).toMatch(/@supports not \(scrollbar-gutter:\s*stable\)/);
+    expect(css.slice(css.indexOf("@supports not (scrollbar-gutter"))).toMatch(
+      /html\s*\{\s*overflow-y:\s*scroll;/,
+    );
+  });
+
+  it("设置标签选中态不改变盒模型尺寸", () => {
+    const tab = ruleBody(/\.settings-tab\s*\{/);
+    expect(tab).toMatch(/border:\s*1px solid transparent/);
+    expect(tab).toMatch(/font-weight:\s*var\(--weight-semibold\)/);
+
+    const selected = ruleBody(/\.settings-tab\[aria-selected="true"\]\s*\{/);
+    expect(selected).not.toMatch(/font-weight:/);
+    expect(selected).not.toMatch(/padding:/);
+    expect(selected).not.toMatch(/border-width:/);
+  });
+
+  it("设置标签栏可横向滚动而不撑宽页面", () => {
+    const tablist = ruleBody(/\.settings-tablist\s*\{/);
+    expect(tablist).toMatch(/max-width:\s*100%/);
+    expect(tablist).toMatch(/overflow-x:\s*auto/);
+    expect(tablist).toMatch(/overscroll-behavior-inline:\s*contain/);
+    expect(ruleBody(/\.settings-tabs\s*\{/)).toMatch(/min-width:\s*0/);
+  });
+
+  it("设置面板有保底高度，短内容标签不让页面高度骤降", () => {
+    expect(css).toMatch(/--settings-panel-min-height:\s*\d+px/);
+    const panel = ruleBody(/\.settings-tab-panel\s*\{/);
+    expect(panel).toMatch(/min-height:\s*var\(--settings-panel-min-height\)/);
+  });
+
+  it("顶栏动态文案控件使用稳定宽度，切换语言/主题不推动布局", () => {
+    expect(css).toMatch(/--theme-toggle-width:\s*\d+px/);
+    expect(css).toMatch(/--locale-button-width:\s*\d+px/);
+    expect(ruleBody(/\.theme-toggle\s*\{/)).toMatch(/min-width:\s*var\(--theme-toggle-width\)/);
+    expect(ruleBody(/\.locale-switcher-button\s*\{/)).toMatch(
+      /min-width:\s*var\(--locale-button-width\)/,
+    );
+    expect(ruleBody(/\.theme-toggle\s*\{/)).toMatch(/white-space:\s*nowrap/);
+    expect(ruleBody(/\.locale-switcher-button\s*\{/)).toMatch(/font-weight:\s*var\(--weight-semibold\)/);
+  });
+
+  it("定义统一的排版、间距与控件令牌", () => {
+    for (const token of [
+      "--font-size-xs",
+      "--font-size-sm",
+      "--font-size-base",
+      "--font-size-md",
+      "--font-size-lg",
+      "--font-size-xl",
+      "--font-size-2xl",
+      "--leading-tight",
+      "--leading-snug",
+      "--leading-normal",
+      "--space-1",
+      "--space-2",
+      "--space-3",
+      "--space-4",
+      "--space-5",
+      "--space-6",
+      "--space-8",
+      "--control-height",
+      "--control-radius",
+    ]) {
+      expect(css).toContain(`${token}:`);
+    }
+  });
+
+  it("主/次/危险按钮共享统一的最小高度、圆角与焦点样式", () => {
+    const group = ruleBody(/\.button-primary,\s*\.button-ghost,\s*\.button-danger\s*\{/);
+    expect(group).toMatch(/min-height:\s*var\(--control-height\)/);
+    expect(group).toMatch(/border-radius:\s*var\(--control-radius\)/);
+    expect(css).toMatch(/\.button-primary:focus-visible,\s*\.button-ghost:focus-visible,\s*\.button-danger:focus-visible/);
+  });
+
+  it("数字列使用等宽数字，表格行有悬停反馈", () => {
+    expect(css).toMatch(/\.overview-metric-value[\s\S]*?font-variant-numeric:\s*tabular-nums/);
+    expect(css).toMatch(/\.integration-mapping-table tbody tr:hover\s*\{\s*background:\s*var\(--surface-muted\)/);
+  });
+
+  it("遵循减少动效偏好", () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?transition-duration:\s*0\.01ms/);
+  });
+});

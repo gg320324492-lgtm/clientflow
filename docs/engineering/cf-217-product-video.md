@@ -2,6 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#535](https://github.com/gg320324492-lgtm/clientflow/issues/535)
+- **PR:** [#536](https://github.com/gg320324492-lgtm/clientflow/pull/536)
 - **Video source:** [`apps/video/`](../../apps/video/)（独立 Remotion 项目）
 - **成片：** `deliverables/cf-217-clientflow-product-video/ClientFlow-product-intro-cf217.mp4`（本地交付目录，已被 `.gitignore` 忽略）
 - **字幕：** [apps/video/subtitles/clientflow-cf217.zh.srt](../../apps/video/subtitles/clientflow-cf217.zh.srt)

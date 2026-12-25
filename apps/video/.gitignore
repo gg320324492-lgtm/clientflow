@@ -1,0 +1,5 @@
+# 本地缓存与渲染产物（可复现生成）
+.cache/
+out/
+node_modules/
+public/audio/lines/

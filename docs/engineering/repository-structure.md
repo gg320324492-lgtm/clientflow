@@ -27,7 +27,7 @@
 |---|---|---|---|
 | **L0** | Repository root | The fixed L1 allowlist (§3) plus root files | Any ad-hoc folder |
 | **L1** | Direct child of the root | A **domain of concern**: `apps/`, `backend/`, `packages/`, `evals/`, `tests/`, `infra/`, `docs/`, `.github/`, plus ignored `deliverables/`, `_local/` | A feature, a single tool, a scratch folder, a second docs folder |
-| **L2** | Direct child of an L1 folder | For `backend/`: one **bounded module** (`identity`, `leads`, `workflows`, `integrations`, `communication`, `agent`, `audit`, `observability`, `shared`). For `docs/`: one **document category** (`specs`, `plans`, `reviews`, `adr`, `decisions`, `engineering`, `handoff`, `runbooks`, `archive`). For `apps/`: one **process** (`api`, `worker`, `scheduler`, `web`) | `utils/`, `common/`, `misc/`, `temp/`, a feature that belongs inside a module |
+| **L2** | Direct child of an L1 folder | For `backend/`: one **bounded module** (`identity`, `leads`, `workflows`, `integrations`, `communication`, `agent`, `audit`, `observability`, `shared`). For `docs/`: one **document category** (`specs`, `plans`, `reviews`, `adr`, `decisions`, `engineering`, `handoff`, `runbooks`, `archive`). For `apps/`: one **process** (`api`, `worker`, `scheduler`, `web`, `video` — the Remotion product-video renderer from CF-217, independent of the pnpm workspace) | `utils/`, `common/`, `misc/`, `temp/`, a feature that belongs inside a module |
 | **L3** | Direct child of an L2 folder | For modules: a **sub-capability** (`leads/intake`, `workflows/runtime`) or an infrastructure concern (`shared/database`). For docs: a **version** (`specs/v0.2.1`) or a **document group** (`handoff/templates`) | A single loose file's private folder; a second level of "common" |
 | **L4** | Direct child of an L3 folder | **Tests**, **migrations**, **fixtures**, **adapter internals**, **assets** for that L3 capability | New business domains; cross-module dumping |
 | **L5** | Direct child of an L4 folder | Only when justified: deep test assets, generated-client internals, versioned dataset subfolders | Anything hand-written that could live at L3/L4 |
@@ -68,6 +68,7 @@ clientflow/                                   # L0
 │   │   └── tests/                            # L3
 │   ├── worker/                               # L2  [M2/M4]
 │   ├── scheduler/                            # L2  [M4]
+│   ├── video/                                # L2  [CF-217] Remotion 产品视频（独立包）
 │   └── web/                                  # L2  [M7]
 │       ├── app/                              # L3  Next.js routes
 │       ├── components/                       # L3  shared UI

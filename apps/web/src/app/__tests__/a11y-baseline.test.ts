@@ -101,6 +101,10 @@ describe("可访问性基线：键盘、焦点与 ARIA（CF-208）", () => {
   });
 
   it("复制按钮的可读名称包含上下文 label", () => {
+    // CF-212：活动记录复制按钮点击区至少 24×24。
+    const copyRule = /\.activity-run-copy-button\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(copyRule).toMatch(/min-width:\s*2[4-9]px|min-width:\s*[3-9]\dpx/);
+    expect(copyRule).toMatch(/min-height:\s*2[4-9]px|min-height:\s*[3-9]\dpx/);
     const copy = source("components/copy-button.tsx");
     expect(copy).toMatch(/aria-label=\{label \? `\$\{t\("common\.copy"\)\} \$\{label\}`/);
   });

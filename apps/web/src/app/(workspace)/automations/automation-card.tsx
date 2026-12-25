@@ -133,7 +133,10 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
                   >
                     {runView.stateLabel}
                   </span>
-                  <span className="automation-last-run-progress">{runView.progressText}</span>
+                  {/* CF-212：已结束的运行只保留结果徽标与时间，避免「已成功 已结束」重复。 */}
+                  {runView.inFlight ? (
+                    <span className="automation-last-run-progress">{runView.progressText}</span>
+                  ) : null}
                 </div>
                 <dl className="automation-last-run-grid">
                   <div>

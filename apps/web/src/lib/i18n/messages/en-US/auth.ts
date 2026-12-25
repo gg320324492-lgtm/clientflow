@@ -6,7 +6,7 @@ export const messages: Record<string, string> = {
   "auth.login.devBannerTitle": "Development-mode sign-in (mock)",
   "auth.login.devBannerBody":
     "Authentication is currently provided by the backend mock provider and is for local development and testing only. The backend refuses to start with the mock provider in staging / production; this page never handles real credentials.",
-  "auth.login.targetPrefix": "You will be returned to:",
+  "auth.login.targetPrefix": "You will be returned to: ",
   "auth.login.redirecting": "Redirecting…",
   "auth.login.submit": "Sign in with development mode",
   "auth.login.footnote":

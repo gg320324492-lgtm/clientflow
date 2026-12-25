@@ -302,7 +302,8 @@ describe("自动化状态：预置自动化区块", () => {
     await user.click(within(automationsRegion()).getByRole("button", { name: "刷新" }));
 
     expect(await within(followupCard()).findByText("已成功")).toBeInTheDocument();
-    expect(within(followupCard()).getByText("已结束")).toBeInTheDocument();
+    // CF-212：已结束只展示结果徽标，不再重复出现「已结束」阶段文字。
+    expect(within(followupCard()).queryByText("已结束")).not.toBeInTheDocument();
     expect(within(followupCard()).queryByText("运行中")).not.toBeInTheDocument();
     expect(within(followupCard()).getByText("已暂停")).toBeInTheDocument();
     expect(within(followupCard()).getByText("v1（已锁定）")).toBeInTheDocument();

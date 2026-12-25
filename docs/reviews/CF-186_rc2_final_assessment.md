@@ -77,8 +77,8 @@ RC2 的增量风险主要不在产品代码，而在“最后一公里”的部�
 | K-4 | 运行时节点执行器缺失 | **按设计收敛** | 已实现 7/9 节点；`CRMUpsert`/`SendEmail` 故意不实现并 fail-closed。启用真实外发前必须补齐 |
 | K-5 | 未做真实 staging 冒烟 | **仍开放（外部）** | 无主机、无 DNS/TLS、无真实 IdP 会话 |
 | K-6 | 无容器/OS 镜像扫描 | **已接入（CF-203，informational）** | `image-scan` job（Trivy）已加入 `ci-app.yml`，见 `docs/engineering/container-image-scanning.md` |
-| K-7 | 租户隔离矩阵使用合成 widget 模块 | **仍开放（低）** | 路由级授权测试已增强，但非全量产品路由枚举 |
-| K-8 | Prompt-injection 红队为脚本化 | **仍开放（低）** | 22 个 `redteam` 测试为确定性用例，未做在线模型红队 |
+| K-7 | 租户隔离矩阵使用合成 widget 模块 | **已关闭（CF-208）** | `tests/test_tenant_isolation_real_routes.py` 用真实 `create_app` + PostgreSQL 覆盖 54 条带参数产品路由，另 5 条公开/平台级路由登记豁免，见 [`cf-208-tenant-isolation-real-routes.md`](../engineering/cf-208-tenant-isolation-real-routes.md) |
+| K-8 | Prompt-injection 红队为脚本化 | **已提供在线运行器（CF-204，非 CI 默认）** | 已提供在线红队运行器与合成对抗用例（CF-204）；需显式配置模型凭据（`CLIENTFLOW_REDTEAM_MODEL_BASE_URL` / `_API_KEY` / `_MODEL_ID`）才会运行，未在 CI 默认执行 |
 
 ---
 
@@ -188,8 +188,8 @@ PR #471 上九项检查全部通过：
 | 进程内限流 | 多副本时每个副本独立计数 | 单实例 pilot 可接受；多副本前引入共享存储 |
 | 单 provider → 单租户 webhook | 共享部署无法按租户分别接收 | 构造期校验并记录限制；多租户化前需重构 resolver |
 | 无容器/OS 镜像扫描（K-6） | 基础镜像漏洞不可见 | 后续接入 Trivy/Grype |
-| 合成租户矩阵（K-7） | 非全量路由枚举 | 已有真实路由授权测试补充 |
-| 脚本化红队（K-8） | 未覆盖在线模型行为 | 上线 AI provider 前补在线红队 |
+| 合成租户矩阵（K-7） | 已关闭（CF-208） | 真实产品路由跨租户矩阵 + 路由覆盖台账，见 [`cf-208-tenant-isolation-real-routes.md`](../engineering/cf-208-tenant-isolation-real-routes.md) |
+| 脚本化红队（K-8） | 已提供在线红队运行器（CF-204），需显式配置凭据且不在 CI 默认执行 | 上线 AI provider 前后按需配置凭据运行在线红队 |
 | 真实外发未启用 | `SendEmail`/`CRMUpsert` 无执行器 | 设计如此；CF-104 依赖 staging + OD-03 |
 
 ---
@@ -212,11 +212,12 @@ PR #471 上九项检查全部通过：
 - 已向真实收件人发送邮件；
 - 已与真实 CRM（HighLevel）完成写入同步；
 - 已在真实 staging/生产环境完成备份恢复或故障切换；
-- 已通过在线模型红队或容器镜像安全扫描。
+- 已以在线模型红队作为默认门禁，或容器镜像扫描已作为必需检查阻断合并（两者现状：在线红队运行器需显式配置模型凭据才会运行、未在 CI 默认执行；Trivy 镜像扫描为 informational、非必需）。
 
 可以如实宣称：
 
-- 九项 CI 在最新 RC2 上通过；
+- 九项必需 CI 在最新 RC2 上通过（另有 Trivy 镜像扫描 informational job）；
+- 已提供在线模型红队运行器与合成对抗用例，但需显式配置模型凭据运行；
 - 五容器本机组合拓扑、迁移门禁、备份恢复与故障注入均有可复现演练；
 - 发送门、CSRF、邮箱验证、webhook 验签、DSR 与 suppression 哈希均有代码与测试证据。
 

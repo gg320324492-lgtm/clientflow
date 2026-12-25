@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -58,6 +59,20 @@ export function ToastProvider({ children }: ToastProviderProps) {
     },
     [dismiss],
   );
+
+  // 键盘可达：按 Escape 关闭当前所有提示。
+  useEffect(() => {
+    if (toasts.length === 0) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setToasts([]);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toasts.length]);
 
   const value = useMemo(() => ({ notify }), [notify]);
 

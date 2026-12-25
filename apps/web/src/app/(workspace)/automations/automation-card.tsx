@@ -3,7 +3,7 @@
 import { useI18n } from "@/components/i18n-provider";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 import { useToast } from "@/components/toast-provider";
@@ -46,6 +46,15 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+
+  // 内联确认打开时把焦点移入确认区，保证键盘用户不失去上下文。
+  useEffect(() => {
+    if (confirming) {
+      confirmRef.current?.focus();
+    }
+  }, [confirming]);
 
   const { definition, detail, lastRun } = row;
   const action = automationPauseAction(definition.status);
@@ -76,6 +85,12 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
       return;
     }
     void handleAction();
+  }
+
+  /** 取消内联确认并把焦点还给触发按钮（Esc 与「取消」共用）。 */
+  function cancelConfirm() {
+    setConfirming(false);
+    window.setTimeout(() => triggerRef.current?.focus(), 0);
   }
 
   return (
@@ -166,10 +181,18 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
       {canManage && action ? (
         confirming ? (
           <div
+            ref={confirmRef}
             className="confirm-strip"
             role="group"
+            tabIndex={-1}
             aria-label={t("automations.app-workspace-automations-automation-card.13")}
             aria-describedby={confirmHintId}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancelConfirm();
+              }
+            }}
           >
             <p id={confirmHintId} className="confirm-strip-hint">
               {t("automations.app-workspace-automations-automation-card.14")}
@@ -193,7 +216,7 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
               <button
                 type="button"
                 className="button-ghost"
-                onClick={() => setConfirming(false)}
+                onClick={cancelConfirm}
                 disabled={pending}
               >
                 {t("common.cancel")}
@@ -203,6 +226,7 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
         ) : (
           <div className="integration-card-actions">
             <button
+              ref={triggerRef}
               type="button"
               className={action === "pause" ? "button-secondary" : "button-primary"}
               onClick={handlePrimaryClick}

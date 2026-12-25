@@ -35,4 +35,5 @@ export const messages: Record<string, string> = {
   "common.confirm": "确认",
   "common.closeToast": "关闭提示",
   "common.accountMenu": "账号",
+  "common.skipToContent": "跳到主要内容",
 };

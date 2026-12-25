@@ -175,13 +175,13 @@ export function FollowUpPolicy({
             <table className="follow-up-rules">
               <thead>
                 <tr>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.18")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.19")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.20")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.21")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.22")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.23")}</th>
-                  <th>{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.24")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.18")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.19")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.20")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.21")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.22")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.23")}</th>
+                  <th scope="col">{t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.24")}</th>
                 </tr>
               </thead>
               <tbody>

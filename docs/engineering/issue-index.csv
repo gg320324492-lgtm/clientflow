@@ -163,3 +163,4 @@ CF-204,507,https://github.com/gg320324492-lgtm/clientflow/issues/507,在线模�
 CF-205,511,https://github.com/gg320324492-lgtm/clientflow/issues/511,多副本共享限流器（PostgreSQL 固定窗口）,E10,M9,P1,completed,
 CF-206,513,https://github.com/gg320324492-lgtm/clientflow/issues/513,修复 Web 布局抖动（scrollbar-gutter）与全站视觉排版深化,E07,M9,P1,completed,
 CF-207,515,https://github.com/gg320324492-lgtm/clientflow/issues/515,"第二轮全站 UI 正式化与交互体验升级（外壳、筛选、数据展示与反馈）",E07,M9,P1,completed,
+CF-208,517,https://github.com/gg320324492-lgtm/clientflow/issues/517,"项目收尾一体化：真实路由租户隔离矩阵、文档口径刷新与前端可访问性基线",E10,M9,P1,completed,

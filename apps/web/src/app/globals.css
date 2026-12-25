@@ -250,6 +250,27 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* 跳到主要内容（CF-208）：默认视觉隐藏，仅在键盘聚焦时显示。 */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 1000;
+  padding: 8px 12px;
+  border-radius: 0 0 8px 0;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 0;
+  position: fixed;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 code {
   font-family: var(--font-mono);
   font-size: 0.9em;

@@ -76,7 +76,7 @@ export function CopyButton({ value, label, className }: CopyButtonProps) {
       type="button"
       className={["copy-button", className].filter(Boolean).join(" ")}
       onClick={handleClick}
-      aria-label={t("common.copy")}
+      aria-label={label ? `${t("common.copy")} ${label}` : t("common.copy")}
       title={label ? `${t("common.copy")} · ${label}` : t("common.copy")}
       data-copied={copied ? "true" : undefined}
     >

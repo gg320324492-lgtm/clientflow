@@ -164,8 +164,8 @@ export function QualificationSettings({
               <table className="qualification-rules">
                 <thead>
                   <tr>
-                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.19")}</th>
-                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.20")}</th>
+                    <th scope="col">{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.19")}</th>
+                    <th scope="col">{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.20")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -184,8 +184,8 @@ export function QualificationSettings({
               <table className="qualification-rules">
                 <thead>
                   <tr>
-                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.22")}</th>
-                    <th>{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.23")}</th>
+                    <th scope="col">{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.22")}</th>
+                    <th scope="col">{t("settingsAdmin.app-workspace-settings-qualification-qualification-settings.23")}</th>
                   </tr>
                 </thead>
                 <tbody>

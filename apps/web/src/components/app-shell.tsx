@@ -32,6 +32,9 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <ToastProvider>
       <div className="app-shell">
+        <a className="skip-link" href="#main">
+          {t("common.skipToContent")}
+        </a>
         <header className="app-header">
           <div className="app-brand">
             <span className="app-brand-mark" aria-hidden="true">

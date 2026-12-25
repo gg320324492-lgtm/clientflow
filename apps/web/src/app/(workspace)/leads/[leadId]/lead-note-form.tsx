@@ -114,10 +114,18 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
             }}
             disabled={submitting}
             required
+            aria-invalid={fieldError || submitError ? true : undefined}
+            aria-describedby={
+              fieldError
+                ? "lead-note-field-error"
+                : submitError
+                  ? "lead-note-submit-error"
+                  : "lead-note-hint"
+            }
           />
         </label>
         <div className="lead-note-actions">
-          <span className="lead-note-count">
+          <span id="lead-note-hint" className="lead-note-count">
             {trimmed.length}/{NOTE_MAX_LENGTH}
           </span>
           <button type="submit" className="button-primary" disabled={submitting}>
@@ -125,12 +133,12 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
           </button>
         </div>
         {fieldError ? (
-          <p className="field-error" role="alert">
+          <p id="lead-note-field-error" className="field-error" role="alert">
             {fieldError}
           </p>
         ) : null}
         {submitError ? (
-          <p className="field-error" role="alert">
+          <p id="lead-note-submit-error" className="field-error" role="alert">
             {submitError}
           </p>
         ) : null}

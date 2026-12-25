@@ -3,7 +3,7 @@
 import { useI18n } from "@/components/i18n-provider";
 
 import type { ApiClient, EmergencyPauseState } from "@clientflow/api-client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { LoadingState } from "@/components/async-state";
 import { useToast } from "@/components/toast-provider";
@@ -50,6 +50,8 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
   const { notify } = useToast();
   const headingId = useId();
   const reasonId = useId();
+  const validationId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<SectionState>(INITIAL_STATE);
   const [reloadToken, setReloadToken] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -173,7 +175,17 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       )}
 
       {canManage && view ? (
-        <div className="emergency-pause-controls">
+        <div
+          className="emergency-pause-controls"
+          onKeyDown={(event) => {
+            if (confirming && event.key === "Escape") {
+              event.preventDefault();
+              setConfirming(false);
+              setValidation(null);
+              window.setTimeout(() => triggerRef.current?.focus(), 0);
+            }
+          }}
+        >
           <label className="filter-field emergency-pause-reason-field" htmlFor={reasonId}>
             {view.paused ? t("automations.app-workspace-automations-emergency-pause-section.9") : t("automations.app-workspace-automations-emergency-pause-section.10")}
             <input
@@ -181,11 +193,13 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
               type="text"
               maxLength={500}
               value={reason}
+              aria-invalid={validation ? true : undefined}
+              aria-describedby={validation ? validationId : undefined}
               onChange={(event) => setReason(event.target.value)}
             />
           </label>
           {validation ? (
-            <p className="emergency-pause-validation" role="alert">
+            <p id={validationId} className="emergency-pause-validation" role="alert">
               {validation}
             </p>
           ) : null}
@@ -215,6 +229,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
                 onClick={() => {
                   setConfirming(false);
                   setValidation(null);
+                  window.setTimeout(() => triggerRef.current?.focus(), 0);
                 }}
                 disabled={pending}
               >
@@ -222,6 +237,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
             </>
           ) : (
             <button
+              ref={triggerRef}
               type="button"
               className="button-danger"
               onClick={() => setConfirming(true)}

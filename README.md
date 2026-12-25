@@ -4,7 +4,7 @@
 
 > **项目定位：** ClientFlow 不替代 CRM，而是补上 CRM 通常缺失的一层——线索入站 → 资格判定 → 路由 → 评审 → 跟进 → 通信许可 → 保留/擦除的完整闭环。所有外部副作用都经过去重、账本与发送门约束；AI 输出始终被视为不可信输入。
 
-> **状态：** M0–M8 已完成，M9 的仓库内工程项已收尾（含 CF-114、CF-179、CF-181–CF-185）。真实 staging 主机与生产外发仍未部署，阻塞项见[项目状态与已知限制](#项目状态与已知限制)。
+> **状态：** M0–M8 已完成，M9 的仓库内工程项已收尾（覆盖到 CF-207：CF-186…207；重点含 CF-198 中英双语、CF-199 列表布局、CF-200 亮暗主题、CF-202 设置标签页、CF-203 容器镜像扫描、CF-204 在线红队运行器、CF-205 共享限流器、CF-206/207 全站 UI 正式化）。真实 staging 主机与生产外发仍未部署，阻塞项见[项目状态与已知限制](#项目状态与已知限制)。
 
 ## 目录
 
@@ -128,6 +128,12 @@ flowchart LR
 
 ### AI 助手（M8）
 - 只读助手、动作提案与确认审计；动作必须经显式确认，提示注入红队覆盖。
+- 在线模型红队运行器（CF-204）：需显式配置 `CLIENTFLOW_REDTEAM_MODEL_BASE_URL`、`CLIENTFLOW_REDTEAM_MODEL_API_KEY`、`CLIENTFLOW_REDTEAM_MODEL_ID` 才会运行；未配置时自动跳过，不在 CI 默认执行。
+
+### 界面与体验
+- 中英双语（`zh-CN` / `en-US`）界面切换（CF-198）。
+- 亮色 / 暗色 / 跟随系统主题（CF-200）；设置页标签页导航（CF-202）。
+- 全站统一布局、可访问性基线与交互反馈（CF-199、CF-206、CF-207）。
 
 ## 快速开始
 
@@ -257,7 +263,7 @@ pnpm test
 pnpm build
 ```
 
-### CI：每次 PR 九项检查
+### CI：每次 PR 十项检查（九项必需 + 一项 informational）
 
 | 工作流 | 检查 | 内容 |
 |---|---|---|
@@ -270,8 +276,9 @@ pnpm build
 | | Web | ESLint、typecheck、Vitest、Next.js build |
 | | Dependencies — Python | `pip-audit`（基于 `uv.lock`） |
 | | Dependencies — Web | `pnpm audit`（基于 `pnpm-lock.yaml`） |
+| | image-scan（informational，非必需） | Trivy 扫描 backend/web 容器镜像的 HIGH/CRITICAL 可修复漏洞（CF-203） |
 
-> 九项都会在 PR 上运行，且 `main-protection` ruleset（id `28853352`，2026-12-14 更新）已把九项全部设为必需检查：两项依赖审计于 2026-12-14 晋升为必需，[CF-186 RC2 评估](https://github.com/gg320324492-lgtm/clientflow/pull/473) 的条件 C2 随之关闭。历史决策见 [`DECISION-20261208-02`](docs/decisions/DECISION-20261208-02-required-checks.md)，晋升记录见 [`DECISION-20261214-01`](docs/decisions/DECISION-20261214-01-required-checks-promotion.md)。
+> `ci-app.yml` 现有 10 个 job：上述 9 项必需检查，加上 `image-scan`（Trivy，informational，不阻断合并，见 [`container-image-scanning.md`](docs/engineering/container-image-scanning.md)）。`main-protection` ruleset（id `28853352`，2026-12-14 更新）的必需检查仍是 9 项：两项依赖审计于 2026-12-14 晋升为必需，[CF-186 RC2 评估](https://github.com/gg320324492-lgtm/clientflow/pull/473) 的条件 C2 随之关闭。历史决策见 [`DECISION-20261208-02`](docs/decisions/DECISION-20261208-02-required-checks.md)，晋升记录见 [`DECISION-20261214-01`](docs/decisions/DECISION-20261214-01-required-checks-promotion.md)。
 
 ## 安全姿态
 
@@ -280,7 +287,7 @@ pnpm build
 | CSRF | 所有使用会话 Cookie 的 `POST/PUT/PATCH/DELETE` 强制校验 `X-CSRF-Token`；公开入口显式豁免并由路由表回归测试锁定（CF-175） |
 | 会话 Cookie | 安全环境自动使用 `__Host-` 前缀；`__Host-` 与 `Secure=false` 的矛盾配置启动即失败（CF-179） |
 | 安全响应头 | nosniff、`X-Frame-Options: DENY`、CSP `frame-ancestors 'none'`、`Referrer-Policy: no-referrer`；HSTS 仅在安全环境启用 |
-| 认证限流 | 登录/回调按 IP/会话固定窗口限流，失败与冲突写审计事件 |
+| 认证限流 | 登录/回调按 IP/会话固定窗口限流，失败与冲突写审计事件；默认 memory 存储，`RATE_LIMIT_STORE=postgres` 启用共享 PostgreSQL 固定窗口（CF-205） |
 | 入站 webhook | 端点签名密钥、时间戳容忍、重放缓存、请求体上限、IP 限流；验签前完成长度检查（CF-021） |
 | Provider webhook | provider 白名单、固定处理顺序、限流、64 KiB 上限、双密钥轮换、恒定时间比较（CF-183） |
 | 发送门 | 唯一外发入口护栏；固定检查顺序与聚合判定；并发窗口由数据库约束关闭（CF-064、CF-184） |
@@ -353,7 +360,7 @@ pnpm build
 - **CF-115** 仍 blocked（等待 P2 批准）；**CF-116** 仍 blocked（等待 CF-065 与 CRM webhook 验证）。二者属 CRM webhook/写回方向。
 - 就绪页面会如实报告：邮件发送与 AI 资格在真实凭据/决策到位前不可用，因此工作区无法达到 `production_ready`（CF-126）。
 - HighLevel 适配器是 **read-first**：写回与 CRM webhook 延后。
-- 无 Redis，队列与租约完全基于 PostgreSQL；限流为进程内实现，多副本时按副本生效。
+- 无 Redis，队列与租约完全基于 PostgreSQL。限流默认使用进程内 memory 存储（多副本按副本生效）；设置 `RATE_LIMIT_STORE=postgres` 可使用 PostgreSQL 共享固定窗口（CF-205），`RATE_LIMIT_FAIL_OPEN` 默认 `true`，见 [`cf-205-shared-rate-limiter.md`](docs/engineering/cf-205-shared-rate-limiter.md)。
 - provider 投递 webhook 当前是 **一个 provider 名称映射一个租户（每进程）**；多租户共享部署需按租户拆分进程/库或使用不同 provider 名称。
 - 本项目是作品集项目：所有演示数据均为合成数据，不购买或部署真实服务器；本机 Docker Compose 是验证基线。
 

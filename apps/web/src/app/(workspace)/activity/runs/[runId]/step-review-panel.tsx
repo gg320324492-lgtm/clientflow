@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
+import { PendingButton } from "@/components/pending-button";
 import { stepStateLabel } from "@/lib/activity";
 import { presentApiError } from "@/lib/api-errors";
 
@@ -404,24 +405,26 @@ function StepReviewForm({
       {submitError ? renderSubmitError(submitError) : null}
 
       <div className="run-review-actions">
-        <button
-          type="button"
-          className="button-primary"
+        <PendingButton
+          variant="primary"
           onClick={() => void submit("continue")}
           disabled={continueDisabled}
+          pending={submitting === "continue"}
+          pendingLabel={t("activity.app-workspace-activity-runs-runid-step-review-panel.28")}
           aria-describedby={!canResolve ? deniedId : undefined}
         >
-          {submitting === "continue" ? t("activity.app-workspace-activity-runs-runid-step-review-panel.28") : t("activity.app-workspace-activity-runs-runid-step-review-panel.29")}
-        </button>
-        <button
-          type="button"
-          className="button-danger"
+          {t("activity.app-workspace-activity-runs-runid-step-review-panel.29")}
+        </PendingButton>
+        <PendingButton
+          variant="danger"
           onClick={() => void submit("terminate")}
           disabled={disabled}
+          pending={submitting === "terminate"}
+          pendingLabel={t("activity.app-workspace-activity-runs-runid-step-review-panel.30")}
           aria-describedby={!canResolve ? deniedId : undefined}
         >
-          {submitting === "terminate" ? t("activity.app-workspace-activity-runs-runid-step-review-panel.30") : t("activity.app-workspace-activity-runs-runid-step-review-panel.31")}
-        </button>
+          {t("activity.app-workspace-activity-runs-runid-step-review-panel.31")}
+        </PendingButton>
         <span className="run-review-hint">{t("activity.app-workspace-activity-runs-runid-step-review-panel.32")}</span>
       </div>
     </form>

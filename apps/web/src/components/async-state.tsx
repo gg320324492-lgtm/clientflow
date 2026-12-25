@@ -4,6 +4,22 @@ import type { ReactNode } from "react";
 
 import { useI18n } from "@/components/i18n-provider";
 
+/** 可复用旋转指示器（CF-210）。 */
+export function Spinner({ className }: { className?: string }) {
+  return <span className={["spinner", className].filter(Boolean).join(" ")} aria-hidden="true" />;
+}
+
+/** 可复用骨架行（CF-210）。 */
+export function SkeletonLines({ lines = 3 }: { lines?: number }) {
+  return (
+    <span className="state-skeleton" aria-hidden="true">
+      {Array.from({ length: Math.max(1, lines) }, (_, index) => (
+        <span className="skeleton-line" key={index} />
+      ))}
+    </span>
+  );
+}
+
 export interface LoadingStateProps {
   label?: string;
   /** 骨架屏行数；默认 3 行。 */
@@ -15,13 +31,9 @@ export function LoadingState({ label, lines = 3 }: LoadingStateProps) {
   const { t } = useI18n();
   return (
     <div className="state state-loading" role="status" aria-live="polite">
-      <span className="state-skeleton" aria-hidden="true">
-        {Array.from({ length: Math.max(1, lines) }, (_, index) => (
-          <span className="skeleton-line" key={index} />
-        ))}
-      </span>
+      <SkeletonLines lines={lines} />
       <span className="state-loading-label">
-        <span className="spinner" aria-hidden="true" />
+        <Spinner />
         <span>{label ?? t("common.loading")}</span>
       </span>
     </div>

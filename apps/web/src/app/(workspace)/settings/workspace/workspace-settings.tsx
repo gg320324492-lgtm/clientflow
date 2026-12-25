@@ -13,6 +13,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { LoadingState } from "@/components/async-state";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 
 import { formatIntegrationDateTime } from "../integration-format";
@@ -351,9 +352,13 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
           </fieldset>
 
           <div className="filter-actions">
-            <button type="submit" className="button-primary" disabled={pending}>
-              {pending ? t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.34") : t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.35")}
-            </button>
+            <PendingButton
+              type="submit"
+              pending={pending}
+              pendingLabel={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.34")}
+            >
+              {t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.35")}
+            </PendingButton>
             <button
               type="button"
               className="button-ghost"

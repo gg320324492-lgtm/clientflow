@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
 import { ActivityIcon } from "@/components/empty-state-icons";
+import { PendingButton } from "@/components/pending-button";
 import {
   ACTIVITY_PAGE_SIZE,
   activityFiltersToQuery,
@@ -205,13 +206,29 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
     );
   }
 
-  // 请求键变化时立即视为加载态，无需在 effect 里同步重置状态。
+  // 请求键变化时旧结果视为过期；CF-210：已有数据时保留旧列表并显示轻量刷新态。
   const current = feed.key === requestKey ? feed : null;
-  const status = current?.status ?? "loading";
-  const runs = current?.runs ?? [];
+  const previous = feed.status === "loaded" && feed.key !== requestKey ? feed : null;
+  const refreshing = current === null && previous !== null;
+  const status = current?.status ?? (previous ? "loaded" : "loading");
+  const runs = current?.runs ?? previous?.runs ?? [];
   const currentLoadMore =
     loadMore.key === requestKey ? loadMore : INITIAL_LOAD_MORE;
   const moreError = currentLoadMore.error;
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const previousFiltersKey = useRef(filtersKey);
+  useEffect(() => {
+    if (previousFiltersKey.current === filtersKey) {
+      return;
+    }
+    previousFiltersKey.current = filtersKey;
+    const node = listRef.current;
+    if (node) {
+      node.scrollIntoView?.({ block: "start" });
+      node.focus?.({ preventScroll: true });
+    }
+  }, [filtersKey]);
 
   return (
     <div className="activity-feed">
@@ -222,54 +239,71 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
         onClear={clearFilters}
       />
 
-      {status === "loading" ? <LoadingState label={t("activity.app-workspace-activity-activity-feed.4")} /> : null}
+      <div
+        className="activity-list-region"
+        ref={listRef}
+        tabIndex={-1}
+        aria-busy={refreshing || undefined}
+      >
+        {refreshing ? (
+          <>
+            <div className="refresh-bar" aria-hidden="true" />
+            <span className="sr-only" role="status">
+              {t("common.refreshing")}
+            </span>
+          </>
+        ) : null}
 
-      {status === "error" ? renderError(current?.error) : null}
+        {status === "loading" ? <LoadingState label={t("activity.app-workspace-activity-activity-feed.4")} /> : null}
 
-      {status === "loaded" && runs.length === 0 ? (
-        <EmptyState
-          icon={<ActivityIcon />}
-          title={filtersActive ? t("activity.app-workspace-activity-activity-feed.5") : t("activity.app-workspace-activity-activity-feed.6")}
-          description={
-            filtersActive
-              ? t("activity.app-workspace-activity-activity-feed.7")
-              : t("activity.app-workspace-activity-activity-feed.8")
-          }
-          action={
-            filtersActive ? (
-              <button type="button" onClick={clearFilters}>
-                {t("activity.app-workspace-activity-activity-feed.9")}</button>
-            ) : undefined
-          }
-        />
-      ) : null}
+        {status === "error" ? renderError(current?.error) : null}
 
-      {status === "loaded" && runs.length > 0 ? (
-        <>
-          <p className="activity-meta" role="status">
-            {t("activity.app-workspace-activity-activity-feed.10")}{" "}{runs.length} {t("activity.app-workspace-activity-activity-feed.11")}</p>
+        {status === "loaded" && runs.length === 0 ? (
+          <EmptyState
+            icon={<ActivityIcon />}
+            title={filtersActive ? t("activity.app-workspace-activity-activity-feed.5") : t("activity.app-workspace-activity-activity-feed.6")}
+            description={
+              filtersActive
+                ? t("activity.app-workspace-activity-activity-feed.7")
+                : t("activity.app-workspace-activity-activity-feed.8")
+            }
+            action={
+              filtersActive ? (
+                <button type="button" onClick={clearFilters}>
+                  {t("activity.app-workspace-activity-activity-feed.9")}</button>
+              ) : undefined
+            }
+          />
+        ) : null}
 
-          <ActivityRunList runs={runs} />
+        {status === "loaded" && runs.length > 0 ? (
+          <div className={refreshing ? "is-refreshing" : "data-fade-in"}>
+            <p className="activity-meta" role="status">
+              {t("activity.app-workspace-activity-activity-feed.10")}{" "}{runs.length} {t("activity.app-workspace-activity-activity-feed.11")}</p>
 
-          {moreError ? (
-            <ApiErrorNotice error={moreError} onRetry={() => void loadNextPage()} />
-          ) : null}
+            <ActivityRunList runs={runs} />
 
-          <div className="activity-pager">
-            {current?.nextCursor ? (
-              <button
-                type="button"
-                onClick={() => void loadNextPage()}
-                disabled={currentLoadMore.loading}
-              >
-                {currentLoadMore.loading ? t("activity.app-workspace-activity-activity-feed.12") : t("activity.app-workspace-activity-activity-feed.13")}
-              </button>
-            ) : (
-              <p className="activity-pager-end">{t("activity.app-workspace-activity-activity-feed.14")}</p>
-            )}
+            {moreError ? (
+              <ApiErrorNotice error={moreError} onRetry={() => void loadNextPage()} />
+            ) : null}
+
+            <div className="activity-pager">
+              {refreshing ? null : current?.nextCursor ? (
+                <PendingButton
+                  variant="secondary"
+                  onClick={() => void loadNextPage()}
+                  pending={currentLoadMore.loading}
+                  pendingLabel={t("activity.app-workspace-activity-activity-feed.12")}
+                >
+                  {t("activity.app-workspace-activity-activity-feed.13")}
+                </PendingButton>
+              ) : (
+                <p className="activity-pager-end">{t("activity.app-workspace-activity-activity-feed.14")}</p>
+              )}
+            </div>
           </div>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

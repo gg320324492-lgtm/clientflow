@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useI18n } from "@/components/i18n-provider";
 import { safeNextPath, rememberLoginTarget } from "@/lib/login-redirect";
+import { PendingButton } from "@/components/pending-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
@@ -53,9 +54,14 @@ export function LoginPanel() {
         </p>
       ) : null}
 
-      <button type="button" className="button-primary" onClick={startLogin} disabled={pending}>
-        {pending ? t("auth.login.redirecting") : t("auth.login.submit")}
-      </button>
+      <PendingButton
+        variant="primary"
+        onClick={startLogin}
+        pending={pending}
+        pendingLabel={t("auth.login.redirecting")}
+      >
+        {t("auth.login.submit")}
+      </PendingButton>
 
       <p className="login-footnote">{t("auth.login.footnote")}</p>
     </section>

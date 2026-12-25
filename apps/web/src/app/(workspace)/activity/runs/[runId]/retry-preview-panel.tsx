@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorState, LoadingState } from "@/components/async-state";
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 import {
   formatActivityTimestamp,
@@ -103,13 +104,14 @@ export function RetryPreviewPanel({ runId, client: injectedClient }: RetryPrevie
             {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.2")}</p>
         </div>
         {canPreview ? (
-          <button
-            type="button"
+          <PendingButton
+            variant="secondary"
             onClick={load}
-            disabled={state.status === "loading"}
+            pending={state.status === "loading"}
+            pendingLabel={t("activity.app-workspace-activity-runs-runid-retry-preview-panel.3")}
           >
-            {state.status === "loading" ? t("activity.app-workspace-activity-runs-runid-retry-preview-panel.3") : t("activity.app-workspace-activity-runs-runid-retry-preview-panel.4")}
-          </button>
+            {t("activity.app-workspace-activity-runs-runid-retry-preview-panel.4")}
+          </PendingButton>
         ) : null}
       </div>
 

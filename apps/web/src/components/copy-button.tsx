@@ -81,6 +81,7 @@ export function CopyButton({ value, label, className }: CopyButtonProps) {
       data-copied={copied ? "true" : undefined}
     >
       <svg
+        className="copy-button-icon"
         viewBox="0 0 24 24"
         width="14"
         height="14"

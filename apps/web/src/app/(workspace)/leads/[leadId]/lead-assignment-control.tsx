@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 
 export interface LeadAssignmentControlProps {
@@ -145,16 +146,17 @@ export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssi
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="button-primary"
+          <PendingButton
+            variant="primary"
             onClick={() => {
               void handleSave();
             }}
-            disabled={pending || membersStatus === "loading"}
+            pending={pending}
+            pendingLabel={t("leads.app-workspace-leads-leadid-lead-assignment-control.13")}
+            disabled={membersStatus === "loading"}
           >
-            {pending ? t("leads.app-workspace-leads-leadid-lead-assignment-control.13") : t("leads.app-workspace-leads-leadid-lead-assignment-control.14")}
-          </button>
+            {t("leads.app-workspace-leads-leadid-lead-assignment-control.14")}
+          </PendingButton>
         </div>
       ) : (
         <p className="lead-assignment-readonly">

@@ -9,8 +9,9 @@ import {
   type ApiClient,
   type LeadNoteResponse,
 } from "@clientflow/api-client";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 
 export const NOTE_MAX_LENGTH = 500;
@@ -61,6 +62,7 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   if (!canWrite) {
     return null;
@@ -73,6 +75,8 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
     setSucceeded(false);
     if (!trimmed) {
       setFieldError(t("leads.app-workspace-leads-leadid-lead-note-form.7"));
+      // 校验失败时把焦点移到第一个错误字段。
+      inputRef.current?.focus();
       return;
     }
     setFieldError(null);
@@ -100,6 +104,7 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
         <label className="lead-note-field" htmlFor="lead-note-input">
           <span>{t("leads.app-workspace-leads-leadid-lead-note-form.10")}</span>
           <textarea
+            ref={inputRef}
             id="lead-note-input"
             name="note"
             value={note}
@@ -128,9 +133,13 @@ export function LeadNoteForm({ leadId, client: injectedClient, onAdded }: LeadNo
           <span id="lead-note-hint" className="lead-note-count">
             {trimmed.length}/{NOTE_MAX_LENGTH}
           </span>
-          <button type="submit" className="button-primary" disabled={submitting}>
-            {submitting ? t("leads.app-workspace-leads-leadid-lead-note-form.12") : t("leads.app-workspace-leads-leadid-lead-note-form.13")}
-          </button>
+          <PendingButton
+            type="submit"
+            pending={submitting}
+            pendingLabel={t("leads.app-workspace-leads-leadid-lead-note-form.12")}
+          >
+            {t("leads.app-workspace-leads-leadid-lead-note-form.13")}
+          </PendingButton>
         </div>
         {fieldError ? (
           <p id="lead-note-field-error" className="field-error" role="alert">

@@ -12,6 +12,7 @@ import {
 import { useId, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 
 /** 与后端 ``policy_version``/``description`` 长度上限一致（backend/communication/models.py）。 */
 const VERSION_MAX_LENGTH = 64;
@@ -267,9 +268,13 @@ export function FollowUpPolicyCreateForm({
         <div className="filter-actions">
           <button type="button" className="button-ghost" onClick={() => setDraft(EMPTY_DRAFT)} disabled={pending}>
             {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.24")}</button>
-          <button type="submit" className="button-primary" disabled={pending}>
-            {pending ? t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.25") : t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.26")}
-          </button>
+          <PendingButton
+            type="submit"
+            pending={pending}
+            pendingLabel={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.25")}
+          >
+            {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.26")}
+          </PendingButton>
         </div>
 
         {validation ? (

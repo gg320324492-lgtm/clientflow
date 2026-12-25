@@ -9,8 +9,9 @@ import {
   type ReviewResolutionRecord,
 } from "@clientflow/api-client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
+import { PendingButton } from "@/components/pending-button";
 import { presentApiError } from "@/lib/api-errors";
 import {
   buildReviewOverrideRequest,
@@ -43,6 +44,8 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
   const [errors, setErrors] = useState<ReviewOverrideValidation>(EMPTY_ERRORS);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const outcomeRef = useRef<HTMLSelectElement>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
 
   const fieldId = `review-${item.routing_decision_id}`;
 
@@ -56,6 +59,12 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
     const nextErrors = validateReviewOverride(draft);
     setErrors(nextErrors);
     if (nextErrors.outcome || nextErrors.reason) {
+      // 校验失败时把焦点移到第一个错误字段。
+      if (nextErrors.outcome) {
+        outcomeRef.current?.focus();
+      } else {
+        reasonRef.current?.focus();
+      }
       return;
     }
 
@@ -116,6 +125,7 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
       <div className="review-override-grid">
         <label className="filter-field" htmlFor={`${fieldId}-outcome`}>
           {t("reviews.app-workspace-reviews-review-override-form.8")}<select
+            ref={outcomeRef}
             id={`${fieldId}-outcome`}
             name="outcome"
             value={draft.outcome}
@@ -139,6 +149,7 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
 
         <label className="filter-field filter-field-wide" htmlFor={`${fieldId}-reason`}>
           {t("reviews.app-workspace-reviews-review-override-form.10")}{REVIEW_REASON_MAX_LENGTH} {t("reviews.app-workspace-reviews-review-override-form.11")}<textarea
+            ref={reasonRef}
             id={`${fieldId}-reason`}
             name="reason"
             rows={3}
@@ -162,9 +173,13 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
       {submitError ? renderSubmitError(submitError) : null}
 
       <div className="filter-actions">
-        <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? t("reviews.app-workspace-reviews-review-override-form.12") : t("reviews.app-workspace-reviews-review-override-form.13")}
-        </button>
+        <PendingButton
+          type="submit"
+          pending={submitting}
+          pendingLabel={t("reviews.app-workspace-reviews-review-override-form.12")}
+        >
+          {t("reviews.app-workspace-reviews-review-override-form.13")}
+        </PendingButton>
         <span className="filter-hint">{t("reviews.app-workspace-reviews-review-override-form.14")}</span>
       </div>
     </form>

@@ -92,7 +92,24 @@
   --radius-sm: 6px;
   --radius-lg: 14px;
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 5%);
-  --transition-fast: 120ms ease;
+
+  /* 动效令牌（CF-210）：全站时长、缓动与层级统一入口。 */
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 180ms;
+  --motion-duration-slow: 260ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --transition-fast: var(--motion-duration-fast) var(--motion-ease-standard);
+  --transition-base: var(--motion-duration-base) var(--motion-ease-standard);
+
+  /* 抬升阴影与层级令牌（CF-210）：卡片悬停与浮层统一引用。 */
+  --elevation-1: 0 1px 2px rgb(16 24 40 / 8%);
+  --elevation-2: 0 2px 6px rgb(16 24 40 / 10%), 0 8px 20px rgb(16 24 40 / 8%);
+  --elevation-3: 0 8px 18px rgb(16 24 40 / 14%), 0 20px 40px rgb(16 24 40 / 12%);
+  --z-header: 30;
+  --z-toast: 60;
+  --z-skip-link: 1000;
 
   /* 布局稳定性令牌（CF-206）：设置面板保底高度、顶栏动态文案控件稳定宽度。 */
   --settings-panel-min-height: 420px;
@@ -601,61 +618,6 @@ code {
   margin-top: 12px;
 }
 
-.button-primary,
-.button-ghost,
-.button-danger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: var(--control-height);
-  border-radius: var(--control-radius);
-  padding: 7px 16px;
-  font-size: 0.9rem;
-  font-weight: var(--weight-semibold);
-  line-height: 1.2;
-  text-align: center;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.button-primary {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.button-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  text-decoration: none;
-}
-
-.button-ghost {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.button-ghost:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.button-primary:focus-visible,
-.button-ghost:focus-visible,
-.button-danger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--focus-ring);
-}
-
 .leads-meta {
   margin: 0 0 10px;
   color: var(--text-muted);
@@ -950,12 +912,6 @@ code {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-}
-
 /* ---------- API 错误提示 ---------- */
 
 .api-error {
@@ -1045,18 +1001,9 @@ code {
   overflow-wrap: anywhere;
 }
 
-.button-primary {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: var(--control-radius);
+/* 登录页主按钮沿用既有紧凑视觉，仅提高特异性覆盖统一按钮令牌。 */
+.login-page .button-primary {
   padding: 9px 16px;
-  font-weight: var(--weight-semibold);
-}
-
-.button-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
 }
 
 .login-footnote {
@@ -3121,19 +3068,6 @@ code {
   color: var(--danger);
 }
 
-.button-danger {
-  border: 1px solid var(--danger-solid);
-  background: var(--danger-solid);
-  color: var(--on-danger);
-  border-radius: var(--control-radius);
-  padding: 7px 16px;
-}
-
-.button-danger:hover:not(:disabled) {
-  background: var(--danger-solid-hover);
-  border-color: var(--danger-solid-hover);
-}
-
 .automation-editor-link {
   margin: 0 0 12px;
   font-size: 0.9rem;
@@ -4220,18 +4154,6 @@ code {
   }
 }
 
-/* 遵循系统的减少动效偏好：关闭过渡与动画。 */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 /* ==========================================================================
  * CF-207 第二轮全站 UI 正式化与交互体验升级
  * 仅追加覆盖：不改动 CF-206 的滚动条槽位、设置标签盒模型与既有断点。
@@ -4707,12 +4629,6 @@ a.button-secondary {
   gap: 8px;
   font-size: var(--font-size-sm);
   color: var(--text-muted);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-line {
-    animation: none;
-  }
 }
 
 /* ---------- 复制按钮与 Toast ---------- */
@@ -5816,4 +5732,412 @@ a.button-secondary {
     grid-template-columns: 1fr;
     gap: 2px;
   }
+}
+
+/* ==========================================================================
+ * CF-210 全站交互、反馈与动效基础层
+ * 统一引用动效令牌；不改变既有布局尺寸、滚动条槽位与标签盒模型。
+ * ========================================================================== */
+
+/* ---------- 主题切换平滑过渡 ---------- */
+.theme-transitioning,
+.theme-transitioning *,
+.theme-transitioning *::before,
+.theme-transitioning *::after {
+  transition:
+    background-color var(--motion-duration-base) var(--motion-ease-standard),
+    border-color var(--motion-duration-base) var(--motion-ease-standard),
+    color var(--motion-duration-base) var(--motion-ease-standard),
+    fill var(--motion-duration-base) var(--motion-ease-standard) !important;
+}
+
+/* ---------- 按钮：按压、焦点与 pending ---------- */
+.button-primary,
+.button-secondary,
+.button-ghost,
+.button-danger {
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.button-primary:active:not(:disabled),
+.button-secondary:active:not(:disabled),
+.button-ghost:active:not(:disabled),
+.button-danger:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button-primary:focus-visible,
+.button-secondary:focus-visible,
+.button-ghost:focus-visible,
+.button-danger:focus-visible {
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+/* pending 形态：spinner + 文案，宽度稳定不抖动。 */
+.button-pending,
+[aria-busy="true"].button-primary,
+[aria-busy="true"].button-secondary,
+[aria-busy="true"].button-ghost,
+[aria-busy="true"].button-danger {
+  cursor: progress;
+}
+
+.button-spinner {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  opacity: 0.85;
+  animation: spin 0.8s linear infinite;
+}
+
+.button-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------- 卡片、表格行与链接反馈 ---------- */
+.overview-metric,
+.review-item,
+.integration-card,
+.automation-card {
+  transition:
+    transform var(--transition-base),
+    box-shadow var(--transition-base),
+    border-color var(--transition-base),
+    background-color var(--transition-base);
+}
+
+.overview-metric:hover,
+.review-item:hover,
+.automation-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--elevation-2);
+}
+
+.integration-card:hover {
+  box-shadow: var(--elevation-1);
+}
+
+.activity-run-row,
+.lead-row,
+.team-table tbody tr,
+.integration-mapping-table tbody tr {
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.activity-run-row:hover,
+.team-table tbody tr:hover,
+.integration-mapping-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+a:not(.button-primary):not(.button-secondary):not(.button-ghost):not(.button-danger) {
+  transition: color var(--transition-fast);
+}
+
+a:not(.button-primary):not(.button-secondary):not(.button-ghost):not(.button-danger):hover {
+  color: var(--accent-strong);
+}
+
+.app-nav-link {
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.app-nav-link::before {
+  transition:
+    opacity var(--transition-base),
+    transform var(--transition-base);
+}
+
+.app-nav-link:hover::before {
+  opacity: 0.5;
+}
+
+.copy-button {
+  transition:
+    color var(--transition-base),
+    border-color var(--transition-base),
+    background-color var(--transition-base),
+    transform var(--transition-fast);
+}
+
+.copy-button:active {
+  transform: translateY(1px);
+}
+
+/* ---------- Toast：进出场、进度与悬停暂停 ---------- */
+.toast {
+  position: relative;
+  overflow: hidden;
+  animation: toast-in var(--motion-duration-base) var(--motion-ease-enter) both;
+  transition:
+    opacity var(--motion-duration-base) var(--motion-ease-exit),
+    transform var(--motion-duration-base) var(--motion-ease-exit);
+}
+
+.toast-leaving {
+  opacity: 0;
+  transform: translateX(12px);
+  pointer-events: none;
+}
+
+.toast-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.3;
+  transform-origin: left center;
+  animation: toast-progress linear forwards;
+}
+
+.toast:hover .toast-progress {
+  animation-play-state: paused;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- 列表刷新不闪屏 ---------- */
+.refresh-bar {
+  position: relative;
+  height: 2px;
+  margin: 0 0 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+
+.refresh-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: refresh-slide 1s var(--motion-ease-standard) infinite;
+}
+
+.is-refreshing {
+  opacity: 0.62;
+  transition: opacity var(--transition-fast);
+  pointer-events: none;
+}
+
+.data-fade-in {
+  animation: data-fade-in var(--motion-duration-base) var(--motion-ease-enter) both;
+}
+
+@keyframes refresh-slide {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes data-fade-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- 路由加载与页面切换 ---------- */
+.route-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--space-2) 0;
+}
+
+.route-skeleton {
+  height: 14px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.route-skeleton-title {
+  height: 26px;
+  width: 36%;
+}
+
+.route-skeleton-short {
+  width: 62%;
+}
+
+.route-skeleton-card {
+  height: 72px;
+  border-radius: var(--radius);
+}
+
+.page-enter {
+  animation: page-enter var(--motion-duration-base) var(--motion-ease-enter) both;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- 微交互：展开/收起、校验错误、复制成功 ---------- */
+.inline-confirm,
+.automation-inline-confirm,
+.review-item-detail,
+.webhook-deliveries-body {
+  animation: reveal-down var(--motion-duration-base) var(--motion-ease-enter) both;
+}
+
+.field-error {
+  animation: error-in var(--motion-duration-fast) var(--motion-ease-enter) both;
+}
+
+@keyframes reveal-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.copy-button[data-copied="true"] .copy-button-icon {
+  animation: copy-pop var(--motion-duration-base) var(--motion-ease-enter) both;
+}
+
+@keyframes copy-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 焦点环统一引用令牌。 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 统一的减少动效规则（CF-210 收敛为唯一入口） ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spinner,
+  .button-spinner,
+  .skeleton-line,
+  .route-skeleton,
+  .refresh-bar::after,
+  .toast,
+  .toast-progress,
+  .page-enter,
+  .data-fade-in,
+  .inline-confirm,
+  .review-item-detail,
+  .webhook-deliveries-body,
+  .field-error {
+    animation: none !important;
+  }
+
+  .theme-transitioning,
+  .theme-transitioning *,
+  .theme-transitioning *::before,
+  .theme-transitioning *::after {
+    transition: none !important;
+  }
+
+  .overview-metric:hover,
+  .review-item:hover,
+  .automation-card:hover {
+    transform: none;
+  }
+}
+
+/* CF-210：屏幕阅读器专用文本。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* CF-210：离场态关闭入场动画填充，确保过渡透明/位移生效。 */
+.toast-leaving {
+  animation: none;
 }

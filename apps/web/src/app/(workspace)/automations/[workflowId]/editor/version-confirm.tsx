@@ -6,6 +6,8 @@ import { tr } from "@/lib/i18n/translate";
 import type { WorkflowVersionDetail } from "@clientflow/api-client";
 import { useId } from "react";
 
+import { PendingButton } from "@/components/pending-button";
+
 import {
   diffGraphs,
   formatDiffValue,
@@ -220,8 +222,9 @@ export function PublishConfirm({
           {t("editor.app-workspace-automations-workflowid-editor-version-confirm.33")}</p>
       </div>
       <div className="editor-confirm-actions">
-        <button type="button" className="button-primary" onClick={onConfirm} disabled={busy}>
-          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.34")}</button>
+        <PendingButton variant="primary" onClick={onConfirm} pending={busy}>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.34")}
+        </PendingButton>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>
           {t("editor.app-workspace-automations-workflowid-editor-version-confirm.35")}</button>
       </div>
@@ -269,8 +272,9 @@ export function RollbackConfirm({
       <p className="editor-confirm-heading">{t("editor.app-workspace-automations-workflowid-editor-version-confirm.43")}</p>
       <InFlightNotice inFlight={inFlight} />
       <div className="editor-confirm-actions">
-        <button type="button" className="button-primary" onClick={onConfirm} disabled={busy}>
-          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.44")}</button>
+        <PendingButton variant="primary" onClick={onConfirm} pending={busy}>
+          {t("editor.app-workspace-automations-workflowid-editor-version-confirm.44")}
+        </PendingButton>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={busy}>
           {t("editor.app-workspace-automations-workflowid-editor-version-confirm.45")}</button>
       </div>

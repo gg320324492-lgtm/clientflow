@@ -22,6 +22,7 @@ import { EmptyState, LoadingState } from "@/components/async-state";
 import { LinkIcon } from "@/components/empty-state-icons";
 import { CopyButton } from "@/components/copy-button";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 import { leadDetailHref } from "@/lib/navigation";
 
 import {
@@ -477,9 +478,13 @@ export function CreateEndpointForm({
       {submitError ? <IntegrationErrorNotice error={submitError} context="action" /> : null}
 
       <div className="filter-actions">
-        <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.35") : t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.36")}
-        </button>
+        <PendingButton
+          type="submit"
+          pending={submitting}
+          pendingLabel={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.35")}
+        >
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.36")}
+        </PendingButton>
         <button type="button" className="button-ghost" onClick={onCancel} disabled={submitting}>
           {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.37")}</button>
       </div>

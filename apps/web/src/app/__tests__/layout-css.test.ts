@@ -240,11 +240,13 @@ describe("布局稳定性与视觉令牌（CF-206）", () => {
     }
   });
 
-  it("主/次/危险按钮共享统一的最小高度、圆角与焦点样式", () => {
-    const group = ruleBody(/\.button-primary,\s*\.button-ghost,\s*\.button-danger\s*\{/);
+  it("主/次/幽灵/危险按钮共享统一的最小高度、圆角与焦点样式（CF-210 单一来源）", () => {
+    const group = ruleBody(/\.button-primary,\s*\.button-secondary,\s*\.button-ghost,\s*\.button-danger\s*\{/);
     expect(group).toMatch(/min-height:\s*var\(--control-height\)/);
     expect(group).toMatch(/border-radius:\s*var\(--control-radius\)/);
-    expect(css).toMatch(/\.button-primary:focus-visible,\s*\.button-ghost:focus-visible,\s*\.button-danger:focus-visible/);
+    expect(css).toMatch(
+      /\.button-primary:focus-visible,\s*\.button-secondary:focus-visible,\s*\.button-ghost:focus-visible,\s*\.button-danger:focus-visible/,
+    );
   });
 
   it("数字列使用等宽数字，表格行有悬停反馈", () => {

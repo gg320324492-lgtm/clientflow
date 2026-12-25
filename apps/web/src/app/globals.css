@@ -5463,3 +5463,357 @@ a.button-secondary {
   font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
+
+/* ==========================================================================
+ * CF-209 第三轮 UI 精修：一致性 + 布局密度 + 信息表达
+ * 仅追加覆盖，保留 CF-206/CF-207/CF-208 的既有令牌与断点。
+ * ========================================================================== */
+
+/* ---------- 1. 线索筛选：固定 4 列两行，日期区间成对 ---------- */
+.filter-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.filter-field-daterange {
+  grid-column: span 2;
+}
+
+.filter-daterange-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.filter-daterange-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* ---------- 4. 键值对标签列：固定窄列，值占满剩余宽度 ---------- */
+.detail-row {
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+}
+
+/* ---------- 6. 跟进策略「创建新版本」：版本号 + 生效时间两列 ---------- */
+.follow-up-create-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.follow-up-create-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.follow-up-create-description,
+.follow-up-create-rules {
+  grid-column: 1 / -1;
+}
+
+.follow-up-create-rules textarea {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  min-height: 180px;
+  max-height: 360px;
+  resize: vertical;
+  tab-size: 2;
+}
+
+/* ---------- 7. 设置页标签栏：滚动时吸附在顶栏下方 ---------- */
+.settings-tablist {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-tab-panel {
+  scroll-margin-top: 56px;
+}
+
+/* ---------- 8. 空态：压缩纵向留白约 30%，图标略淡化 ---------- */
+.state-empty {
+  padding: 28px var(--space-6);
+}
+
+.state-empty .state-icon {
+  opacity: 0.72;
+}
+
+/* ---------- 9. 顶栏环境徽标：降低存在感，保持 AA 对比度 ---------- */
+.env-badge {
+  background: transparent;
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- 10. 侧栏底部版本号 ---------- */
+.app-nav-version {
+  margin: var(--space-6) 0 0;
+  padding: 10px 12px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 12. 活动卡片：ID 复制组与单行时间摘要 ---------- */
+.activity-run-copies {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.activity-run-copies .copy-button {
+  padding: 0 7px;
+}
+
+.activity-run-copies .copy-button-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.activity-run-copy {
+  position: static;
+}
+
+/* ---------- 13. 总览资格状态：水平堆叠条 + 图例 ---------- */
+.overview-qualification-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview-qualification-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.overview-qualification-segment {
+  flex: 1 1 0;
+  min-width: 4px;
+}
+
+.overview-qualification-segment-not_started {
+  background: var(--text-muted);
+}
+
+.overview-qualification-segment-processing {
+  background: var(--accent);
+}
+
+.overview-qualification-segment-qualified {
+  background: var(--success);
+}
+
+.overview-qualification-segment-needs_review {
+  background: var(--warning-border);
+}
+
+.overview-qualification-segment-unqualified {
+  background: var(--neutral-text);
+}
+
+.overview-qualification-segment-error {
+  background: var(--danger);
+}
+
+.overview-qualification-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+}
+
+.overview-qualification-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-sm);
+  color: var(--text);
+}
+
+.overview-qualification-legend-item[data-zero="true"] {
+  opacity: 0.5;
+}
+
+.overview-qualification-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--text-muted);
+}
+
+.overview-qualification-card-not_started .overview-qualification-swatch {
+  background: var(--text-muted);
+}
+
+.overview-qualification-card-processing .overview-qualification-swatch {
+  background: var(--accent);
+}
+
+.overview-qualification-card-qualified .overview-qualification-swatch {
+  background: var(--success);
+}
+
+.overview-qualification-card-needs_review .overview-qualification-swatch {
+  background: var(--warning-border);
+}
+
+.overview-qualification-card-unqualified .overview-qualification-swatch {
+  background: var(--neutral-text);
+}
+
+.overview-qualification-card-error .overview-qualification-swatch {
+  background: var(--danger);
+}
+
+.overview-qualification-legend .overview-qualification-count {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- 14. 列表与表格统一视觉语言 ---------- */
+.lead-list-head {
+  margin: 0;
+  padding: 9px 16px;
+  align-items: center;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.lead-list {
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.lead-list:first-child {
+  border-radius: var(--radius);
+}
+
+.lead-list-head + .lead-list {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.lead-row {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
+  transition: background-color var(--transition-fast);
+}
+
+.lead-row:first-child {
+  border-top: 0;
+}
+
+.lead-row:hover {
+  background: var(--surface-muted);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.lead-select-cell input,
+.lead-list-head .lead-select-cell input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.integration-mapping-table thead tr {
+  background: var(--surface-muted);
+}
+
+.table-scroll {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.table-scroll .integration-mapping-table {
+  border: 0;
+  border-radius: 0;
+}
+
+/* ---------- 窄屏回落 ---------- */
+@media (max-width: 1080px) {
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lead-list-head {
+    display: none;
+  }
+
+  .lead-list {
+    border-top-left-radius: var(--radius);
+    border-top-right-radius: var(--radius);
+  }
+}
+
+@media (max-width: 800px) {
+  .follow-up-create-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-field-daterange,
+  .filter-field-wide {
+    grid-column: span 1;
+  }
+
+  .app-nav-version {
+    display: none;
+  }
+
+  .activity-run-copies {
+    position: static;
+    align-self: flex-end;
+  }
+
+  .detail-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

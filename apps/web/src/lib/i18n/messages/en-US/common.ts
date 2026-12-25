@@ -36,4 +36,5 @@ export const messages: Record<string, string> = {
   "common.closeToast": "Dismiss notification",
   "common.accountMenu": "Account",
   "common.skipToContent": "Skip to main content",
+  "common.version": "Version {v0}",
 };

@@ -293,4 +293,6 @@ export const messages: Record<string, string> = {
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.38": "Business hours",
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.39": "Business hours not configured.",
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.40": "Current role can only view workspace settings; changes require Owner permission.",
+  "settingsAdmin.locale.en": "English (en)",
+  "settingsAdmin.locale.zh-CN": "Simplified Chinese (zh-CN)",
 };

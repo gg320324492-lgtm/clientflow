@@ -293,4 +293,6 @@ export const messages: Record<string, string> = {
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.38": "营业时间",
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.39": "未配置营业时间。",
   "settingsAdmin.app-workspace-settings-workspace-workspace-settings.40": "当前角色只能查看工作区设置；修改需要 Owner 权限。",
+  "settingsAdmin.locale.en": "英语 (en)",
+  "settingsAdmin.locale.zh-CN": "简体中文 (zh-CN)",
 };

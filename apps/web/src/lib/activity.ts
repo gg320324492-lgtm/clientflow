@@ -1,4 +1,4 @@
-import { getActiveLocale, tr } from "@/lib/i18n/translate";
+import { formatDateTime, tr } from "@/lib/i18n/translate";
 
 import {
   ApiError,
@@ -406,23 +406,12 @@ export function leadHref(leadId: string): string {
   return `/leads/${encodeURIComponent(leadId)}`;
 }
 
-/** 绝对时间；无效时间原样返回，避免把错误藏起来。 */
+/** 绝对时间；与全站共用 ``formatDateTime``，无效时间原样返回，避免把错误藏起来。 */
 export function formatActivityTimestamp(value: string | null | undefined): string {
   if (!value) {
     return "—";
   }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleString(getActiveLocale(), {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return formatDateTime(value);
 }
 
 /** 开始 / 结束时间区间。 */

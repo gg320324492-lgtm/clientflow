@@ -87,6 +87,9 @@ const GROUP_LABEL_KEYS: Record<NavGroupId, string> = {
   system: "nav.groups.system",
 };
 
+/** 与 apps/web/package.json 的 version 保持一致；侧栏底部低调展示（CF-209）。 */
+const APP_VERSION = "0.1.0";
+
 /**
  * 主导航。按服务端返回的权限过滤；
  * 没有权限的页面不会以灰色入口或占位页的形式出现在界面上。
@@ -124,6 +127,7 @@ export function AppNav({ permissions, pathname }: AppNavProps) {
           </ul>
         </div>
       ))}
+      <p className="app-nav-version">{t("common.version", { v0: APP_VERSION })}</p>
     </nav>
   );
 }

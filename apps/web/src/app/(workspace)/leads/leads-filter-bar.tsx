@@ -259,25 +259,35 @@ export function LeadsFilterBar({ filters, onApply, onClear, client }: LeadsFilte
           )}
         </label>
 
-        <label className="filter-field">
-          <span>{t("leads.app-workspace-leads-leads-filter-bar.12")}</span>
-          <input
-            type="date"
-            name="created_after"
-            value={values.created_after}
-            onChange={(event) => update("created_after", event.target.value)}
-          />
-        </label>
-
-        <label className="filter-field">
-          <span>{t("leads.app-workspace-leads-leads-filter-bar.13")}</span>
-          <input
-            type="date"
-            name="created_before"
-            value={values.created_before}
-            onChange={(event) => update("created_before", event.target.value)}
-          />
-        </label>
+        <div
+          className="filter-field filter-field-daterange"
+          role="group"
+          aria-label={t("leads.app-workspace-leads-leads-filter-bar.21")}
+        >
+          <span className="filter-daterange-label">
+            {t("leads.app-workspace-leads-leads-filter-bar.21")}
+          </span>
+          <div className="filter-daterange-inputs">
+            <label>
+              <span>{t("leads.app-workspace-leads-leads-filter-bar.12")}</span>
+              <input
+                type="date"
+                name="created_after"
+                value={values.created_after}
+                onChange={(event) => update("created_after", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>{t("leads.app-workspace-leads-leads-filter-bar.13")}</span>
+              <input
+                type="date"
+                name="created_before"
+                value={values.created_before}
+                onChange={(event) => update("created_before", event.target.value)}
+              />
+            </label>
+          </div>
+        </div>
       </div>
 
       <p className="filter-hint">

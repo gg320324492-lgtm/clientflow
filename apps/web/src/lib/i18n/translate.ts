@@ -58,7 +58,34 @@ export function formatNumber(
   return new Intl.NumberFormat(locale, options).format(value);
 }
 
-/** 按语言格式化日期时间；默认带年份、月日与时分。 */
+/**
+ * 全站统一的绝对日期时间默认格式（CF-209）。
+ *
+ * - zh-CN：``2026年12月24日 16:25``；
+ * - en-US：``Dec 24, 2026, 16:25``（24 小时制）。
+ *
+ * 全站时间戳（总览、线索、活动、设置、自动化）都走这里，不再各自拼 `Intl`
+ * 选项；秒默认不展示，只有调用方显式传 ``options`` 才会出现。
+ */
+const DEFAULT_DATE_TIME_OPTIONS: Record<Locale, Intl.DateTimeFormatOptions> = {
+  "zh-CN": {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  },
+  "en-US": {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  },
+};
+
+/** 按语言格式化日期时间；默认格式全站一致（见 ``DEFAULT_DATE_TIME_OPTIONS``）。 */
 export function formatDateTime(
   value: Date | string | number,
   locale: Locale = activeLocale,
@@ -70,13 +97,7 @@ export function formatDateTime(
   }
   return new Intl.DateTimeFormat(
     locale,
-    options ?? {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    },
+    options ?? DEFAULT_DATE_TIME_OPTIONS[locale],
   ).format(date);
 }
 

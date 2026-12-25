@@ -80,7 +80,7 @@ describe("formatGeneratedAt", () => {
     const formatted = formatGeneratedAt("2026-12-07T12:00:00Z");
 
     expect(formatted).toContain("2026");
-    expect(formatted).toMatch(/\d{2}:\d{2}:\d{2}/);
+    expect(formatted).toMatch(/\d{2}:\d{2}$/);
   });
 
   it("无法解析时原样返回", () => {

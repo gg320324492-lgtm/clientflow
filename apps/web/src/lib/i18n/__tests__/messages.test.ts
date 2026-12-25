@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { LOCALES } from "@/lib/i18n/locales";
 import { enUSMessages } from "@/lib/i18n/messages/en-US";
 import { zhCNMessages } from "@/lib/i18n/messages/zh-CN";
-import { interpolate, translate } from "@/lib/i18n/translate";
+import { formatDateTime, interpolate, translate } from "@/lib/i18n/translate";
 
 const DICTIONARIES = {
   "zh-CN": zhCNMessages,
@@ -49,6 +49,17 @@ describe("i18n 字典完整性", () => {
     expect(interpolate("HTTP {status}", { status: 500 })).toBe("HTTP 500");
     expect(interpolate("HTTP {status}")).toBe("HTTP {status}");
     expect(translate("en-US", "missing.key")).toBe("missing.key");
+  });
+
+  it("全站日期时间默认格式统一且不显示秒（CF-209）", () => {
+    const sample = "2026-12-24T10:25:00Z";
+    const zh = formatDateTime(sample, "zh-CN");
+    const en = formatDateTime(sample, "en-US");
+    expect(zh).toMatch(/^2026年1?2月2?4日 \d{2}:\d{2}$/);
+    expect(en).toMatch(/^Dec 2?4, 2026, \d{2}:\d{2}$/);
+    expect(zh).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+    expect(en).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+    expect(formatDateTime("not-a-date", "zh-CN")).toBe("not-a-date");
   });
 });
 

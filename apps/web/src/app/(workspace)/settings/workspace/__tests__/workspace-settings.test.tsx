@@ -82,6 +82,8 @@ describe("WorkspaceSettingsView", () => {
     expect(screen.getByLabelText("时区")).toHaveValue("UTC");
     expect(screen.getByText("pilot-workspace")).toBeInTheDocument();
     expect(screen.getByText("活跃")).toBeInTheDocument();
+    // CF-209：语言代码显示为本地化可读标签。
+    expect(screen.getByText("英语 (en)")).toBeInTheDocument();
 
     await user.clear(nameInput);
     await user.type(nameInput, "Renamed Workspace");

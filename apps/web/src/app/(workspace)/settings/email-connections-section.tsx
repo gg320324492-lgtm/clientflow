@@ -13,6 +13,7 @@ import type {
 import { useEffect, useId, useState } from "react";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { EnvelopeIcon } from "@/components/empty-state-icons";
 import { IntegrationLoadError } from "@/components/integration-error-notice";
 import { OneTimeCredentialForm } from "@/components/one-time-credential-form";
 
@@ -181,6 +182,7 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
         <EmptyState
           title={t("settings.app-workspace-settings-email-connections-section.19")}
           description={t("settings.app-workspace-settings-email-connections-section.20")}
+          icon={<EnvelopeIcon />}
         />
       ) : null}
       {state.status === "loaded" && state.items.length > 0 ? (

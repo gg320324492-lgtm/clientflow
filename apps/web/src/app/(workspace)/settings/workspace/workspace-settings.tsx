@@ -37,6 +37,19 @@ const STATUS_LABELS: Record<WorkspaceSettings["status"], string> = {
   },
 };
 
+/** 工作区语言的可读标签（CF-209）：按当前界面语言本地化，未知代码原样展示。 */
+function localeDisplayLabel(locale: string): string {
+  switch (locale) {
+    case "zh-CN":
+      return tr("settingsAdmin.locale.zh-CN");
+    case "en":
+    case "en-US":
+      return tr("settingsAdmin.locale.en");
+    default:
+      return locale;
+  }
+}
+
 const DEFAULT_OPEN = "09:00";
 const DEFAULT_CLOSE = "18:00";
 
@@ -248,7 +261,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
           </div>
           <div className="detail-row">
             <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.19")}</dt>
-            <dd>{data.locale}</dd>
+            <dd>{localeDisplayLabel(data.locale)}</dd>
           </div>
           <div className="detail-row">
             <dt>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.20")}</dt>

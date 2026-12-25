@@ -1,4 +1,4 @@
-import { getActiveLocale, tr } from "@/lib/i18n/translate";
+import { formatDateTime, tr } from "@/lib/i18n/translate";
 
 import type {
   CrmMappingKind,
@@ -108,10 +108,7 @@ export function formatIntegrationDateTime(value: string | null): string {
   if (Number.isNaN(timestamp)) {
     return value;
   }
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(timestamp);
+  return formatDateTime(timestamp);
 }
 
 /** 把列表里的单条记录替换成新读模型；不存在时追加到末尾。 */

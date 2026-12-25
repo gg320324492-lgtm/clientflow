@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
+import { InboxIcon } from "@/components/empty-state-icons";
 import { useSession } from "@/components/session-provider";
 import { presentApiError } from "@/lib/api-errors";
 import {
@@ -264,6 +265,7 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
 
       {status === "loaded" && leads.length === 0 ? (
         <EmptyState
+          icon={<InboxIcon />}
           title={filtersActive ? t("leads.app-workspace-leads-leads-inbox.6") : t("leads.app-workspace-leads-leads-inbox.7")}
           description={
             filtersActive

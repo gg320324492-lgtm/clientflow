@@ -193,25 +193,47 @@ export function FollowUpPolicyCreateForm({
       </header>
       <p className="filter-hint">
         {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.16")}</p>
-      <form className="integration-credential-form" onSubmit={handleSubmit} noValidate>
-        <label className="filter-field" htmlFor={`${formId}-version`}>
-          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.17")}<input
-            id={`${formId}-version`}
-            value={draft.policyVersion}
-            onChange={(event: ChangeEvent<HTMLInputElement>) =>
-              update("policyVersion", event.target.value)
-            }
-            maxLength={VERSION_MAX_LENGTH}
-            autoComplete="off"
-            aria-invalid={validation ? true : undefined}
-            aria-describedby={validation ? `${formId}-error` : `${formId}-version-hint`}
-            disabled={pending}
-          />
-        </label>
-        <p id={`${formId}-version-hint`} className="filter-hint">
-          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.18")}</p>
+      <form className="integration-credential-form follow-up-create-form" onSubmit={handleSubmit} noValidate>
+        <div className="follow-up-create-row">
+          <div className="follow-up-create-field">
+            <label className="filter-field" htmlFor={`${formId}-version`}>
+              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.17")}<input
+                id={`${formId}-version`}
+                value={draft.policyVersion}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  update("policyVersion", event.target.value)
+                }
+                maxLength={VERSION_MAX_LENGTH}
+                autoComplete="off"
+                aria-invalid={validation ? true : undefined}
+                aria-describedby={validation ? `${formId}-error` : `${formId}-version-hint`}
+                disabled={pending}
+              />
+            </label>
+            <p id={`${formId}-version-hint`} className="filter-hint">
+              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.18")}</p>
+          </div>
 
-        <label className="filter-field" htmlFor={`${formId}-description`}>
+          <div className="follow-up-create-field">
+            <label className="filter-field" htmlFor={`${formId}-effective`}>
+              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.20")}<input
+                id={`${formId}-effective`}
+                type="datetime-local"
+                value={draft.effectiveFrom}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  update("effectiveFrom", event.target.value)
+                }
+                aria-invalid={validation ? true : undefined}
+                aria-describedby={validation ? `${formId}-error` : `${formId}-effective-hint`}
+                disabled={pending}
+              />
+            </label>
+            <p id={`${formId}-effective-hint`} className="filter-hint">
+              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.21")}</p>
+          </div>
+        </div>
+
+        <label className="filter-field follow-up-create-description" htmlFor={`${formId}-description`}>
           {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.19")}<input
             id={`${formId}-description`}
             value={draft.description}
@@ -225,23 +247,7 @@ export function FollowUpPolicyCreateForm({
           />
         </label>
 
-        <label className="filter-field" htmlFor={`${formId}-effective`}>
-          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.20")}<input
-            id={`${formId}-effective`}
-            type="datetime-local"
-            value={draft.effectiveFrom}
-            onChange={(event: ChangeEvent<HTMLInputElement>) =>
-              update("effectiveFrom", event.target.value)
-            }
-            aria-invalid={validation ? true : undefined}
-            aria-describedby={validation ? `${formId}-error` : `${formId}-effective-hint`}
-            disabled={pending}
-          />
-        </label>
-        <p id={`${formId}-effective-hint`} className="filter-hint">
-          {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.21")}</p>
-
-        <label className="filter-field" htmlFor={`${formId}-rules`}>
+        <label className="filter-field follow-up-create-rules" htmlFor={`${formId}-rules`}>
           {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.22")}<textarea
             id={`${formId}-rules`}
             value={draft.rulesText}

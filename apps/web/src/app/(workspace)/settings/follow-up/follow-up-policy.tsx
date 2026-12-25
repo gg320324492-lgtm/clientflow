@@ -7,6 +7,7 @@ import type { ApiClient, FollowUpPolicyResponse } from "@clientflow/api-client";
 import { useEffect, useState } from "react";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { ClockIcon } from "@/components/empty-state-icons";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 
 import { FollowUpPolicyCreateForm } from "./follow-up-policy-create";
@@ -132,6 +133,7 @@ export function FollowUpPolicy({
         <EmptyState
           title={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.7")}
           description={t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy.8")}
+          icon={<ClockIcon />}
         />
       ) : null}
       {hasActivePolicy && policy ? (

@@ -1,5 +1,6 @@
 "use client";
 import { useI18n } from "@/components/i18n-provider";
+import { Checkbox } from "@/components/ui/checkbox";
 
 import type { LeadInboxItem } from "@clientflow/api-client";
 import Link from "next/link";
@@ -37,8 +38,7 @@ export function LeadInboxRow({
     <li className="lead-row">
       {onToggle ? (
         <span className="lead-select-cell">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={t("leads.app-workspace-leads-lead-inbox-list.6", { v0: lead.contact.display_name })}
             checked={selected ?? false}
             onChange={() => onToggle(lead.id)}
@@ -105,15 +105,10 @@ export function LeadInboxList({ leads, selection }: LeadInboxListProps) {
       <div className="lead-list-head">
         {selection ? (
           <span className="lead-select-cell">
-            <input
-              type="checkbox"
+            <Checkbox
               aria-label={t("leads.app-workspace-leads-lead-inbox-list.12")}
               checked={allSelected}
-              ref={(input) => {
-                if (input) {
-                  input.indeterminate = someSelected && !allSelected;
-                }
-              }}
+              indeterminate={someSelected && !allSelected}
               onChange={(event) => selection.onToggleAll(event.target.checked)}
             />
           </span>

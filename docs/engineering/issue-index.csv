@@ -168,3 +168,4 @@ CF-209,519,https://github.com/gg320324492-lgtm/clientflow/issues/519,"第三轮 
 CF-210,521,https://github.com/gg320324492-lgtm/clientflow/issues/521,"全站交互、反馈与动效深度升级（底层全面）",E07,M9,P1,completed,
 CF-211,523,https://github.com/gg320324492-lgtm/clientflow/issues/523,"界面细节第四轮：i18n 残留、CSRF 模板、布局一致性与观感项（全部 12 项）",E07,M9,P1,completed,
 CF-212,525,https://github.com/gg320324492-lgtm/clientflow/issues/525,"CF-212 复查修复：线索概览布局回退、英文冒号标签间距与细节小项",E07,M9,P1,completed,
+CF-213,527,https://github.com/gg320324492-lgtm/clientflow/issues/527,"视觉升级 1/3：shadcn 中性主题（方案 B）设计系统 + 控件原语 + 新应用外壳 / 登录页 / 总览",E07,M9,P1,completed,

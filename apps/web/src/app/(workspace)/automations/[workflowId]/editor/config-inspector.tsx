@@ -1,6 +1,8 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select } from "@/components/ui/select";
 
 import type { NodeSchemaSummary, WorkflowGraph } from "@clientflow/api-client";
 import { useId, useState } from "react";
@@ -213,9 +215,8 @@ export function ConfigInspector({
             if (field.kind === "boolean") {
               return (
                 <div key={field.name} className="editor-field editor-field-boolean">
-                  <input
+                  <Checkbox
                     id={inputId}
-                    type="checkbox"
                     checked={value === true}
                     disabled={disabled}
                     onChange={(event) =>
@@ -240,25 +241,21 @@ export function ConfigInspector({
                     {field.name}
                     {requiredMark}
                   </label>
-                  <select
+                  <Select
                     id={inputId}
                     value={typeof value === "string" ? value : ""}
                     disabled={disabled}
-                    onChange={(event) =>
-                      onChangeConfig(
-                        node.id,
-                        field.name,
-                        coerceFieldValue(field, event.target.value),
-                      )
+                    onChange={(next) =>
+                      onChangeConfig(node.id, field.name, coerceFieldValue(field, next))
                     }
-                  >
-                    <option value="">{t("editor.app-workspace-automations-workflowid-editor-config-inspector.25")}</option>
-                    {field.options.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      {
+                        value: "",
+                        label: t("editor.app-workspace-automations-workflowid-editor-config-inspector.25"),
+                      },
+                      ...field.options.map((option) => ({ value: option, label: option })),
+                    ]}
+                  />
                 </div>
               );
             }
@@ -272,9 +269,8 @@ export function ConfigInspector({
                   </legend>
                   {field.options.map((option) => (
                     <div key={option} className="editor-field-boolean">
-                      <input
+                      <Checkbox
                         id={`${inputId}-${option}`}
-                        type="checkbox"
                         checked={current.includes(option)}
                         disabled={disabled}
                         onChange={(event) =>

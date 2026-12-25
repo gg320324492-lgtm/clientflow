@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 
 import type {
   ApiClient,
@@ -153,24 +154,26 @@ export function EmailConnectionsSection({ client, canManage }: EmailConnectionsS
         >
           <div className="review-override-grid">
             <label className="filter-field" htmlFor={`${formId}-provider`}>
-              {t("settings.app-workspace-settings-email-connections-section.14")}<select
+              {t("settings.app-workspace-settings-email-connections-section.14")}<Select
                 id={`${formId}-provider`}
                 value={provider}
-                onChange={(event) => setProvider(event.target.value as EmailProvider)}
-              >
-                <option value="sparkpost">SparkPost</option>
-                <option value="mailgun">Mailgun</option>
-              </select>
+                onChange={(value) => setProvider(value as EmailProvider)}
+                options={[
+                  { value: "sparkpost", label: "SparkPost" },
+                  { value: "mailgun", label: "Mailgun" },
+                ]}
+              />
             </label>
             <label className="filter-field" htmlFor={`${formId}-region`}>
-              {t("settings.app-workspace-settings-email-connections-section.15")}<select
+              {t("settings.app-workspace-settings-email-connections-section.15")}<Select
                 id={`${formId}-region`}
                 value={region}
-                onChange={(event) => setRegion(event.target.value as EmailRegion)}
-              >
-                <option value="eu">{t("settings.app-workspace-settings-email-connections-section.16")}</option>
-                <option value="us">{t("settings.app-workspace-settings-email-connections-section.17")}</option>
-              </select>
+                onChange={(value) => setRegion(value as EmailRegion)}
+                options={[
+                  { value: "eu", label: t("settings.app-workspace-settings-email-connections-section.16") },
+                  { value: "us", label: t("settings.app-workspace-settings-email-connections-section.17") },
+                ]}
+              />
             </label>
           </div>
         </OneTimeCredentialForm>

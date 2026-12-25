@@ -20,6 +20,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { TeamSection } from "../team-section";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 function makeMember(overrides: Partial<TeamMember> = {}): TeamMember {
   return {
@@ -135,8 +136,9 @@ describe("团队与角色区块", () => {
     await renderSection(client);
 
     const row = rowOf("op@example.test");
-    await user.selectOptions(
-      within(row).getByLabelText("角色：op@example.test"),
+    await chooseOption(
+      user,
+      within(row).getByRole("combobox", { name: "角色：op@example.test" }),
       "admin",
     );
     await user.click(within(row).getByRole("button", { name: "保存角色" }));
@@ -273,7 +275,7 @@ describe("邀请成员（CF-159）", () => {
 
     await user.type(screen.getByLabelText("邮箱"), "new.person@example.test");
     await user.type(screen.getByLabelText("显示名称（可选）"), "新成员");
-    await user.selectOptions(screen.getByLabelText("角色"), "viewer");
+    await chooseOption(user, screen.getByRole("combobox", { name: "角色" }), "viewer");
     await user.click(screen.getByRole("button", { name: "发送邀请" }));
 
     await waitFor(() =>

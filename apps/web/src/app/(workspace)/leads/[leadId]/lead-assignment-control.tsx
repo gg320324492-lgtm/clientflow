@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 import { tr } from "@/lib/i18n/translate";
 
 import {
@@ -131,20 +132,19 @@ export function LeadAssignmentControl({ lead, client: injectedClient }: LeadAssi
       {canAssign ? (
         <div className="lead-assignment-controls">
           <label className="filter-field" htmlFor={`lead-assignee-${lead.id}`}>
-            {t("leads.app-workspace-leads-leadid-lead-assignment-control.10")}<select
+            {t("leads.app-workspace-leads-leadid-lead-assignment-control.10")}<Select
               id={`lead-assignee-${lead.id}`}
               value={selected}
-              onChange={(event) => setSelected(event.target.value)}
+              onChange={(value) => setSelected(value)}
               disabled={pending || membersStatus === "loading"}
-            >
-              <option value="">{t("leads.app-workspace-leads-leadid-lead-assignment-control.11")}</option>
-              {options.map((member) => (
-                <option key={member.membership_id} value={member.membership_id}>
-                  {memberLabel(member)}
-                  {member.status !== "active" ? t("leads.app-workspace-leads-leadid-lead-assignment-control.12") : ""}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("leads.app-workspace-leads-leadid-lead-assignment-control.11") },
+                ...options.map((member) => ({
+                  value: member.membership_id,
+                  label: `${memberLabel(member)}${member.status !== "active" ? t("leads.app-workspace-leads-leadid-lead-assignment-control.12") : ""}`,
+                })),
+              ]}
+            />
           </label>
           <PendingButton
             variant="primary"

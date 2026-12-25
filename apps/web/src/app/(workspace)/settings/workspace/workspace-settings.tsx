@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Checkbox } from "@/components/ui/checkbox";
 import { tr } from "@/lib/i18n/translate";
 
 import type {
@@ -320,8 +321,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
                 <div className="business-hours-row" key={key}>
                   <span className="business-hours-day">{label}</span>
                   <label className="business-hours-closed">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.27", { v0: label })}
                       checked={draft.closed}
                       onChange={(event) =>

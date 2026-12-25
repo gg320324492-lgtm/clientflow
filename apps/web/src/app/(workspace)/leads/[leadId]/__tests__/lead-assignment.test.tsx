@@ -22,6 +22,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { LeadAssignmentControl } from "../lead-assignment-control";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 const LEAD: LeadDetailLead = {
   id: "lead-1",
@@ -99,7 +100,7 @@ describe("LeadAssignmentControl", () => {
     render(<LeadAssignmentControl lead={LEAD} client={client} />);
 
     const select = await screen.findByRole("combobox");
-    await user.selectOptions(select, "m-2");
+    await chooseOption(user, select, "m-2");
     await user.click(screen.getByRole("button", { name: "保存负责人" }));
 
     await waitFor(() =>
@@ -117,7 +118,7 @@ describe("LeadAssignmentControl", () => {
     render(<LeadAssignmentControl lead={LEAD} client={client} />);
 
     const select = await screen.findByRole("combobox");
-    await user.selectOptions(select, "");
+    await chooseOption(user, select, "");
     await user.click(screen.getByRole("button", { name: "保存负责人" }));
 
     await waitFor(() =>
@@ -146,7 +147,7 @@ describe("LeadAssignmentControl", () => {
     render(<LeadAssignmentControl lead={LEAD} client={client} />);
 
     const select = await screen.findByRole("combobox");
-    await user.selectOptions(select, "m-2");
+    await chooseOption(user, select, "m-2");
     await user.click(screen.getByRole("button", { name: "保存负责人" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("只能指派活跃成员。");

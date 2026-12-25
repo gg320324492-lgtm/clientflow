@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 import { tr } from "@/lib/i18n/translate";
 
 import {
@@ -132,18 +133,18 @@ export function LeadBulkAssignmentBar({
       ) : (
         <label className="bulk-assignment-field">
           <span>{t("leads.app-workspace-leads-lead-bulk-assignment-bar.14")}</span>
-          <select
+          <Select
             value={assignee}
             disabled={pending || membersStatus !== "loaded"}
-            onChange={(event) => setAssignee(event.target.value)}
-          >
-            <option value="">{t("leads.app-workspace-leads-lead-bulk-assignment-bar.15")}</option>
-            {assignableMembers.map((member) => (
-              <option key={member.membership_id} value={member.membership_id}>
-                {memberLabel(member)}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setAssignee(value)}
+            options={[
+              { value: "", label: t("leads.app-workspace-leads-lead-bulk-assignment-bar.15") },
+              ...assignableMembers.map((member) => ({
+                value: member.membership_id,
+                label: memberLabel(member),
+              })),
+            ]}
+          />
         </label>
       )}
 

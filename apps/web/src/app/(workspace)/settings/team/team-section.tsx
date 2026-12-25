@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 import { tr } from "@/lib/i18n/translate";
 
 import {
@@ -174,19 +175,15 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
           />
         </label>
         <label>
-          {t("settingsAdmin.app-workspace-settings-team-team-section.20")}<select
+          {t("settingsAdmin.app-workspace-settings-team-team-section.20")}<Select
             value={role}
             disabled={pending}
-            onChange={(event) =>
-              setRole(event.target.value as Exclude<TeamMemberRole, "owner">)
-            }
-          >
-            {ASSIGNABLE_ROLES.map((assignable) => (
-              <option key={assignable} value={assignable}>
-                {ROLE_LABELS[assignable]}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setRole(value as Exclude<TeamMemberRole, "owner">)}
+            options={ASSIGNABLE_ROLES.map((assignable) => ({
+              value: assignable,
+              label: ROLE_LABELS[assignable],
+            }))}
+          />
         </label>
         <PendingButton
           type="submit"
@@ -261,20 +258,16 @@ function TeamMemberRow({
       <td>
         {editable && !isOwner ? (
           <span className="team-role-editor">
-            <select
+            <Select
               aria-label={t("settingsAdmin.app-workspace-settings-team-team-section.30", { v0: member.email })}
               value={roleDraft}
               disabled={pending}
-              onChange={(event) =>
-                setRoleDraft(event.target.value as Exclude<TeamMemberRole, "owner">)
-              }
-            >
-              {ASSIGNABLE_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {ROLE_LABELS[role]}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setRoleDraft(value as Exclude<TeamMemberRole, "owner">)}
+              options={ASSIGNABLE_ROLES.map((role) => ({
+                value: role,
+                label: ROLE_LABELS[role],
+              }))}
+            />
             <button
               type="button"
               disabled={pending || roleDraft === member.role}

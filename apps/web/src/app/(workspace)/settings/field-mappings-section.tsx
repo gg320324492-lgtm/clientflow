@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 
 import type { ApiClient, FieldMappingEntry, FieldMappingProfile } from "@clientflow/api-client";
 import { useEffect, useId, useState } from "react";
@@ -141,18 +142,16 @@ export function FieldMappingsSection({ client }: FieldMappingsSectionProps) {
 
           {profile.available_versions.length > 1 ? (
             <label className="filter-field integration-version-select" htmlFor={selectId}>
-              {t("settings.app-workspace-settings-field-mappings-section.9")}<select
+              {t("settings.app-workspace-settings-field-mappings-section.9")}<Select
                 id={selectId}
                 value={profile.version}
-                onChange={(event) => void selectVersion(event.target.value)}
+                onChange={(value) => void selectVersion(value)}
                 disabled={versionLoading}
-              >
-                {profile.available_versions.map((version) => (
-                  <option key={version} value={version}>
-                    {version}
-                  </option>
-                ))}
-              </select>
+                options={profile.available_versions.map((version) => ({
+                  value: version,
+                  label: version,
+                }))}
+              />
             </label>
           ) : null}
 

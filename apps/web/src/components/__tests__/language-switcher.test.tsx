@@ -37,7 +37,6 @@ describe("语言切换", () => {
     const user = userEvent.setup();
     render(
       <I18nProvider>
-        <LanguageSwitcher />
         <LoginPanel />
       </I18nProvider>,
     );

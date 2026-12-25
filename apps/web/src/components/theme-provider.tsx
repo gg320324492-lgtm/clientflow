@@ -90,6 +90,9 @@ export interface ThemeProviderProps {
   children: ReactNode;
 }
 
+/** 主题切换过渡类的定时器（模块级，避免重复切换叠加多个定时器）。 */
+let themeTransitionTimer: number | null = null;
+
 /**
  * 主题上下文（CF-200）。
  *
@@ -111,6 +114,22 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const resolved = resolveTheme(preference, systemTheme);
 
   const setPreference = useCallback((next: ThemePreference) => {
+    // CF-210：切换瞬间给根元素挂短暂过渡类，让背景/文字色平滑过渡后移除。
+    const root = typeof document !== "undefined" ? document.documentElement : null;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (root && !reduceMotion) {
+      root.classList.add("theme-transitioning");
+      if (themeTransitionTimer !== null) {
+        window.clearTimeout(themeTransitionTimer);
+      }
+      themeTransitionTimer = window.setTimeout(() => {
+        root.classList.remove("theme-transitioning");
+        themeTransitionTimer = null;
+      }, 180);
+    }
     storeTheme(next);
     emitPreferenceChange();
   }, []);
@@ -123,6 +142,18 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   useEffect(() => {
     applyThemeToDocument(preference, document, systemTheme);
   }, [preference, systemTheme]);
+
+  // 卸载时清理可能残留的过渡类与定时器。
+  useEffect(
+    () => () => {
+      if (themeTransitionTimer !== null) {
+        window.clearTimeout(themeTransitionTimer);
+        themeTransitionTimer = null;
+      }
+      document.documentElement.classList.remove("theme-transitioning");
+    },
+    [],
+  );
 
   const value = useMemo<ThemeContextValue>(
     () => ({ preference, resolved, setPreference, cyclePreference }),

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 import { useToast } from "@/components/toast-provider";
 import { isFailedRunState } from "@/lib/activity";
 import {
@@ -198,21 +199,14 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
               {t("automations.app-workspace-automations-automation-card.14")}
             </p>
             <div className="confirm-strip-actions">
-              <button
-                type="button"
-                className="button-danger"
+              <PendingButton
+                variant="danger"
                 onClick={() => void handleAction()}
-                disabled={pending}
+                pending={pending}
+                pendingLabel={t("automations.app-workspace-automations-automation-card.10")}
               >
-                {pending ? (
-                  <span className="button-pending">
-                    <span className="spinner spinner-sm" aria-hidden="true" />
-                    {t("automations.app-workspace-automations-automation-card.10")}
-                  </span>
-                ) : (
-                  t("automations.app-workspace-automations-automation-card.13")
-                )}
-              </button>
+                {t("automations.app-workspace-automations-automation-card.13")}
+              </PendingButton>
               <button
                 type="button"
                 className="button-ghost"
@@ -225,24 +219,17 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
           </div>
         ) : (
           <div className="integration-card-actions">
-            <button
+            <PendingButton
               ref={triggerRef}
-              type="button"
-              className={action === "pause" ? "button-secondary" : "button-primary"}
+              variant={action === "pause" ? "secondary" : "primary"}
               onClick={handlePrimaryClick}
-              disabled={pending}
+              pending={pending}
+              pendingLabel={t("automations.app-workspace-automations-automation-card.10")}
             >
-              {pending ? (
-                <span className="button-pending">
-                  <span className="spinner spinner-sm" aria-hidden="true" />
-                  {t("automations.app-workspace-automations-automation-card.10")}
-                </span>
-              ) : action === "pause" ? (
-                t("automations.app-workspace-automations-automation-card.11")
-              ) : (
-                t("automations.app-workspace-automations-automation-card.12")
-              )}
-            </button>
+              {action === "pause"
+                ? t("automations.app-workspace-automations-automation-card.11")
+                : t("automations.app-workspace-automations-automation-card.12")}
+            </PendingButton>
           </div>
         )
       ) : null}

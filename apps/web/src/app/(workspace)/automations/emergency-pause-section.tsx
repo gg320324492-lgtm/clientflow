@@ -6,6 +6,7 @@ import type { ApiClient, EmergencyPauseState } from "@clientflow/api-client";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { PendingButton } from "@/components/pending-button";
 import { useToast } from "@/components/toast-provider";
 import {
   IntegrationErrorNotice,
@@ -205,24 +206,24 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
           ) : null}
 
           {view.paused ? (
-            <button
-              type="button"
-              className="button-primary"
+            <PendingButton
+              variant="primary"
               onClick={handleResume}
-              disabled={pending}
+              pending={pending}
             >
-              {t("automations.app-workspace-automations-emergency-pause-section.11")}</button>
+              {t("automations.app-workspace-automations-emergency-pause-section.11")}
+            </PendingButton>
           ) : confirming ? (
             <>
               <p className="emergency-pause-confirm">
                 {t("automations.app-workspace-automations-emergency-pause-section.12")}</p>
-              <button
-                type="button"
-                className="button-danger"
+              <PendingButton
+                variant="danger"
                 onClick={handlePause}
-                disabled={pending}
+                pending={pending}
               >
-                {t("automations.app-workspace-automations-emergency-pause-section.13")}</button>
+                {t("automations.app-workspace-automations-emergency-pause-section.13")}
+              </PendingButton>
               <button
                 type="button"
                 className="button-ghost"

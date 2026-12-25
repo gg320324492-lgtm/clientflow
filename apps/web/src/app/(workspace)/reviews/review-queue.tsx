@@ -142,11 +142,28 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
     };
   }, [client, filters, requestKey]);
 
-  // 结果只在与其请求键匹配时展示；筛选或翻页后旧结果立即失效。
+  // 结果只在与其请求键匹配时展示；筛选或翻页后旧结果标记为过期。
+  // CF-210：已有数据时保留旧列表并显示轻量刷新态，首次加载才用骨架。
   const current = state.key === requestKey ? state : null;
-  const status: QueueStatus = current?.status ?? "loading";
-  const items = current?.items ?? [];
-  const total = current?.total ?? 0;
+  const previous = state.status === "loaded" && state.key !== requestKey ? state : null;
+  const refreshing = current === null && previous !== null;
+  const status: QueueStatus = current?.status ?? (previous ? "loaded" : "loading");
+  const items = current?.items ?? previous?.items ?? [];
+  const total = current?.total ?? previous?.total ?? 0;
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const previousFiltersKey = useRef(filtersKey);
+  useEffect(() => {
+    if (previousFiltersKey.current === filtersKey) {
+      return;
+    }
+    previousFiltersKey.current = filtersKey;
+    const node = listRef.current;
+    if (node) {
+      node.scrollIntoView?.({ block: "start" });
+      node.focus?.({ preventScroll: true });
+    }
+  }, [filtersKey]);
 
   function navigate(next: ReviewQueueFilters) {
     setNotice(null);
@@ -274,67 +291,83 @@ export function ReviewQueue({ client: injectedClient }: ReviewQueueProps) {
         </div>
       ) : null}
 
-      {status === "loading" ? <LoadingState label={t("reviews.app-workspace-reviews-review-queue.10")} /> : null}
+      <div
+        className="review-list-region"
+        ref={listRef}
+        tabIndex={-1}
+        aria-busy={refreshing || undefined}
+      >
+        {refreshing ? (
+          <>
+            <div className="refresh-bar" aria-hidden="true" />
+            <span className="sr-only" role="status">
+              {t("common.refreshing")}
+            </span>
+          </>
+        ) : null}
 
-      {status === "error" ? renderError(current?.error) : null}
+        {status === "loading" ? <LoadingState label={t("reviews.app-workspace-reviews-review-queue.10")} /> : null}
 
-      {status === "loaded" && items.length === 0 ? (
-        <EmptyState
-          icon={<ClipboardIcon />}
-          title={filtersActive ? t("reviews.app-workspace-reviews-review-queue.11") : t("reviews.app-workspace-reviews-review-queue.12")}
-          description={
-            filtersActive
-              ? t("reviews.app-workspace-reviews-review-queue.13")
-              : t("reviews.app-workspace-reviews-review-queue.14")
-          }
-          action={
-            filtersActive ? (
-              <button type="button" onClick={clearFilters}>
-                {t("reviews.app-workspace-reviews-review-queue.15")}</button>
-            ) : undefined
-          }
-        />
-      ) : null}
+        {status === "error" ? renderError(current?.error) : null}
 
-      {status === "loaded" && items.length > 0 ? (
-        <>
-          <p className="leads-meta" role="status">
-            {t("reviews.app-workspace-reviews-review-queue.16")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.17")}{" "}{shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.18")}</p>
+        {status === "loaded" && items.length === 0 ? (
+          <EmptyState
+            icon={<ClipboardIcon />}
+            title={filtersActive ? t("reviews.app-workspace-reviews-review-queue.11") : t("reviews.app-workspace-reviews-review-queue.12")}
+            description={
+              filtersActive
+                ? t("reviews.app-workspace-reviews-review-queue.13")
+                : t("reviews.app-workspace-reviews-review-queue.14")
+            }
+            action={
+              filtersActive ? (
+                <button type="button" onClick={clearFilters}>
+                  {t("reviews.app-workspace-reviews-review-queue.15")}</button>
+              ) : undefined
+            }
+          />
+        ) : null}
 
-          <div className="review-list">
-            {items.map((item) => (
-              <ReviewQueueItemCard
-                key={item.routing_decision_id}
-                item={item}
-                expanded={expandedIds.has(item.routing_decision_id)}
-                canResolve={canResolve}
-                client={client}
-                onToggle={toggleExpanded}
-                onResolved={handleResolved}
-              />
-            ))}
+        {status === "loaded" && items.length > 0 ? (
+          <div className={refreshing ? "is-refreshing" : "data-fade-in"}>
+            <p className="leads-meta" role="status">
+              {t("reviews.app-workspace-reviews-review-queue.16")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.17")}{" "}{shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.18")}</p>
+
+            <div className="review-list">
+              {items.map((item) => (
+                <ReviewQueueItemCard
+                  key={item.routing_decision_id}
+                  item={item}
+                  expanded={expandedIds.has(item.routing_decision_id)}
+                  canResolve={canResolve}
+                  client={client}
+                  onToggle={toggleExpanded}
+                  onResolved={handleResolved}
+                />
+              ))}
+            </div>
+
+            <div className="leads-pager review-pager">
+              <button
+                type="button"
+                className="button-ghost"
+                onClick={() => goToOffset(filters.offset - REVIEW_QUEUE_PAGE_SIZE)}
+                disabled={!hasPrevious || refreshing}
+              >
+                {t("reviews.app-workspace-reviews-review-queue.19")}</button>
+              <span className="leads-meta">
+                {shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.20")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.21")}</span>
+              <button
+                type="button"
+                className="button-ghost"
+                onClick={() => goToOffset(filters.offset + REVIEW_QUEUE_PAGE_SIZE)}
+                disabled={!hasNext || refreshing}
+              >
+                {t("reviews.app-workspace-reviews-review-queue.22")}</button>
+            </div>
           </div>
-
-          <div className="leads-pager review-pager">
-            <button
-              type="button"
-              className="button-ghost"
-              onClick={() => goToOffset(filters.offset - REVIEW_QUEUE_PAGE_SIZE)}
-              disabled={!hasPrevious}
-            >
-              {t("reviews.app-workspace-reviews-review-queue.19")}</button>
-            <span className="leads-meta">
-              {shownFrom}–{shownTo} {t("reviews.app-workspace-reviews-review-queue.20")}{" "}{total} {t("reviews.app-workspace-reviews-review-queue.21")}</span>
-            <button
-              type="button"
-              className="button-ghost"
-              onClick={() => goToOffset(filters.offset + REVIEW_QUEUE_PAGE_SIZE)}
-              disabled={!hasNext}
-            >
-              {t("reviews.app-workspace-reviews-review-queue.22")}</button>
-          </div>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

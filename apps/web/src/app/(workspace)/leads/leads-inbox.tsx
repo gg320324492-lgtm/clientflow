@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/async-state";
 import { InboxIcon } from "@/components/empty-state-icons";
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 import { presentApiError } from "@/lib/api-errors";
 import {
@@ -137,11 +138,30 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
     };
   }, [client, filters, requestKey]);
 
-  // 结果只在与其请求键匹配时展示；筛选一变，旧结果（含错误）立即失效。
+  // 结果只在与其请求键匹配时展示；筛选一变，旧结果（含错误）标记为过期。
+  // CF-210：已有可展示数据时，切换筛选/翻页期间保留旧列表并显示轻量刷新态，
+  // 只有首次加载（尚无任何结果）才退回骨架屏。
   const current = state.key === requestKey ? state : null;
-  const status: InboxStatus = current?.status ?? "loading";
-  const leads = current?.leads ?? [];
+  const previous = state.status === "loaded" && state.key !== requestKey ? state : null;
+  const refreshing = current === null && previous !== null;
+  const status: InboxStatus = current?.status ?? (previous ? "loaded" : "loading");
+  const leads = current?.leads ?? previous?.leads ?? [];
   const loadingMore = loadingMoreKey === requestKey;
+
+  // 筛选/翻页切换后回到列表顶部并把焦点移回列表容器（不改变 URL 同步行为）。
+  const listRef = useRef<HTMLDivElement>(null);
+  const previousFiltersKey = useRef(filtersKey);
+  useEffect(() => {
+    if (previousFiltersKey.current === filtersKey) {
+      return;
+    }
+    previousFiltersKey.current = filtersKey;
+    const node = listRef.current;
+    if (node) {
+      node.scrollIntoView?.({ block: "start" });
+      node.focus?.({ preventScroll: true });
+    }
+  }, [filtersKey]);
 
   // 选中集合按当前列表派生：筛选、刷新或翻页后，已不在列表中的 id
   // 自然不会出现在 selectedLeadIds 里，无需额外的清理副作用。
@@ -259,81 +279,97 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
         client={client}
       />
 
-      {status === "loading" ? <LoadingState label={t("leads.app-workspace-leads-leads-inbox.5")} /> : null}
+      <div
+        className="leads-list-region"
+        ref={listRef}
+        tabIndex={-1}
+        aria-busy={refreshing || undefined}
+      >
+        {refreshing ? (
+          <>
+            <div className="refresh-bar" aria-hidden="true" />
+            <span className="sr-only" role="status">
+              {t("common.refreshing")}
+            </span>
+          </>
+        ) : null}
 
-      {status === "error" ? renderError(current?.error) : null}
+        {status === "loading" ? <LoadingState label={t("leads.app-workspace-leads-leads-inbox.5")} /> : null}
 
-      {status === "loaded" && leads.length === 0 ? (
-        <EmptyState
-          icon={<InboxIcon />}
-          title={filtersActive ? t("leads.app-workspace-leads-leads-inbox.6") : t("leads.app-workspace-leads-leads-inbox.7")}
-          description={
-            filtersActive
-              ? t("leads.app-workspace-leads-leads-inbox.8")
-              : t("leads.app-workspace-leads-leads-inbox.9")
-          }
-          action={
-            filtersActive ? (
-              <button type="button" onClick={clearFilters}>
-                {t("leads.app-workspace-leads-leads-inbox.10")}</button>
-            ) : undefined
-          }
-        />
-      ) : null}
+        {status === "error" ? renderError(current?.error) : null}
 
-      {status === "loaded" && leads.length > 0 ? (
-        <>
-          <p className="leads-meta" role="status">
-            {t("leads.app-workspace-leads-leads-inbox.11")}{" "}{leads.length} {t("leads.app-workspace-leads-leads-inbox.12")}</p>
-
-          {bulkNotice ? (
-            <p className="leads-bulk-notice" role="status">
-              {bulkNotice}
-            </p>
-          ) : null}
-
-          {canAssign && selectedLeadIds.length > 0 ? (
-            <LeadBulkAssignmentBar
-              selectedLeadIds={selectedLeadIds}
-              client={client}
-              onAssigned={handleBulkAssigned}
-              onCancel={() => setSelectedIds(new Set())}
-            />
-          ) : null}
-
-          <LeadInboxList
-            leads={leads}
-            selection={
-              canAssign
-                ? {
-                    selectedIds,
-                    onToggle: toggleSelected,
-                    onToggleAll: toggleAllSelected,
-                  }
-                : undefined
+        {status === "loaded" && leads.length === 0 ? (
+          <EmptyState
+            icon={<InboxIcon />}
+            title={filtersActive ? t("leads.app-workspace-leads-leads-inbox.6") : t("leads.app-workspace-leads-leads-inbox.7")}
+            description={
+              filtersActive
+                ? t("leads.app-workspace-leads-leads-inbox.8")
+                : t("leads.app-workspace-leads-leads-inbox.9")
+            }
+            action={
+              filtersActive ? (
+                <button type="button" onClick={clearFilters}>
+                  {t("leads.app-workspace-leads-leads-inbox.10")}</button>
+              ) : undefined
             }
           />
+        ) : null}
 
-          {moreError ? (
-            <ApiErrorNotice error={moreError} onRetry={() => void loadMore()} />
-          ) : null}
+        {status === "loaded" && leads.length > 0 ? (
+          <div className={refreshing ? "is-refreshing" : "data-fade-in"}>
+            <p className="leads-meta" role="status">
+              {t("leads.app-workspace-leads-leads-inbox.11")}{" "}{leads.length} {t("leads.app-workspace-leads-leads-inbox.12")}</p>
 
-          <div className="leads-pager">
-            {current?.hasMore && current.nextCursor ? (
-              <button
-                type="button"
-                className="button-primary"
-                onClick={() => void loadMore()}
-                disabled={loadingMore}
-              >
-                {loadingMore ? t("leads.app-workspace-leads-leads-inbox.13") : t("leads.app-workspace-leads-leads-inbox.14")}
-              </button>
-            ) : (
-              <span className="leads-meta">{t("leads.app-workspace-leads-leads-inbox.15")}</span>
-            )}
+            {bulkNotice ? (
+              <p className="leads-bulk-notice" role="status">
+                {bulkNotice}
+              </p>
+            ) : null}
+
+            {canAssign && selectedLeadIds.length > 0 ? (
+              <LeadBulkAssignmentBar
+                selectedLeadIds={selectedLeadIds}
+                client={client}
+                onAssigned={handleBulkAssigned}
+                onCancel={() => setSelectedIds(new Set())}
+              />
+            ) : null}
+
+            <LeadInboxList
+              leads={leads}
+              selection={
+                canAssign
+                  ? {
+                      selectedIds,
+                      onToggle: toggleSelected,
+                      onToggleAll: toggleAllSelected,
+                    }
+                  : undefined
+              }
+            />
+
+            {moreError ? (
+              <ApiErrorNotice error={moreError} onRetry={() => void loadMore()} />
+            ) : null}
+
+            <div className="leads-pager">
+              {refreshing ? null : current?.hasMore && current.nextCursor ? (
+                <PendingButton
+                  variant="primary"
+                  onClick={() => void loadMore()}
+                  pending={loadingMore}
+                  pendingLabel={t("leads.app-workspace-leads-leads-inbox.13")}
+                >
+                  {t("leads.app-workspace-leads-leads-inbox.14")}
+                </PendingButton>
+              ) : (
+                <span className="leads-meta">{t("leads.app-workspace-leads-leads-inbox.15")}</span>
+              )}
+            </div>
           </div>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

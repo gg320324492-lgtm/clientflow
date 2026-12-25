@@ -37,4 +37,7 @@ export const messages: Record<string, string> = {
   "common.accountMenu": "账号",
   "common.skipToContent": "跳到主要内容",
   "common.version": "版本 {v0}",
+  // CF-210：列表刷新与操作完成反馈
+  "common.refreshing": "正在刷新…",
+  "common.updated": "已更新",
 };

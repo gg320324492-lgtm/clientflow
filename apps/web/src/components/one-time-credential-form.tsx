@@ -6,6 +6,7 @@ import { tr } from "@/lib/i18n/translate";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 
 /**
  * 与后端 ``SecretStr`` 约束一致（apps/api/routers/highlevel_connections.py、
@@ -137,9 +138,13 @@ export function OneTimeCredentialForm({
       {submitError ? <IntegrationErrorNotice error={submitError} context="action" /> : null}
 
       <div className="filter-actions">
-        <button type="submit" className="button-primary" disabled={submitting}>
-          {submitting ? busyLabel : submitLabel}
-        </button>
+        <PendingButton
+          type="submit"
+          pending={submitting}
+          pendingLabel={busyLabel}
+        >
+          {submitLabel}
+        </PendingButton>
         {onCancel ? (
           <button type="button" className="button-ghost" onClick={onCancel} disabled={submitting}>
             {t("settings.components-one-time-credential-form.5")}</button>

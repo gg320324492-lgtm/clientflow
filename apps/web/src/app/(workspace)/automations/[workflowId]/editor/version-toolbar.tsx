@@ -9,6 +9,8 @@ import type {
 } from "@clientflow/api-client";
 import { useState } from "react";
 
+import { PendingButton } from "@/components/pending-button";
+
 import {
   countInFlightRuns,
   rollbackCandidates,
@@ -131,14 +133,15 @@ export function VersionToolbar({
       </div>
 
       <div className="editor-toolbar-actions">
-        <button
-          type="button"
-          className="button-primary"
+        <PendingButton
+          variant="primary"
           onClick={onSave}
-          disabled={!canManage || busy || !draft}
+          pending={busy}
+          pendingLabel={t("editor.app-workspace-automations-workflowid-editor-version-toolbar.9")}
+          disabled={!canManage || !draft}
         >
-          {busy ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.9") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.10")}
-        </button>
+          {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.10")}
+        </PendingButton>
         <button type="button" className="button-ghost" onClick={onValidate} disabled={busy || !draft}>
           {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.11")}</button>
         <button

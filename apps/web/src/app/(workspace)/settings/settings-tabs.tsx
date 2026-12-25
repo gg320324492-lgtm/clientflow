@@ -193,7 +193,9 @@ export function SettingsTabs() {
           tabIndex={0}
           className="settings-tab-panel"
         >
-          <p className="settings-tab-description">{t(activeConfig.descriptionKey)}</p>
+          <p key={activeConfig.id} className="settings-tab-description data-fade-in">
+            {t(activeConfig.descriptionKey)}
+          </p>
           <SettingsTabPanel tab={activeConfig.id} />
         </div>
       ) : null}

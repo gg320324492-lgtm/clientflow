@@ -10,6 +10,8 @@ import {
 } from "@clientflow/api-client";
 import { useEffect, useMemo, useState } from "react";
 
+import { PendingButton } from "@/components/pending-button";
+
 export interface LeadBulkAssignmentBarProps {
   selectedLeadIds: readonly string[];
   /** 测试注入假客户端；生产默认由父组件传入同源代理客户端。 */
@@ -145,16 +147,15 @@ export function LeadBulkAssignmentBar({
         </label>
       )}
 
-      <button
-        type="button"
-        className="button-primary"
+      <PendingButton
+        variant="primary"
         onClick={handleApply}
-        disabled={
-          pending || membersStatus !== "loaded" || selectedLeadIds.length === 0
-        }
+        pending={pending}
+        pendingLabel={t("leads.app-workspace-leads-lead-bulk-assignment-bar.16")}
+        disabled={membersStatus !== "loaded" || selectedLeadIds.length === 0}
       >
-        {pending ? t("leads.app-workspace-leads-lead-bulk-assignment-bar.16") : t("leads.app-workspace-leads-lead-bulk-assignment-bar.17")}
-      </button>
+        {t("leads.app-workspace-leads-lead-bulk-assignment-bar.17")}
+      </PendingButton>
       <button
         type="button"
         className="button-ghost"

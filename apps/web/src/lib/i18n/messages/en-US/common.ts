@@ -37,4 +37,7 @@ export const messages: Record<string, string> = {
   "common.accountMenu": "Account",
   "common.skipToContent": "Skip to main content",
   "common.version": "Version {v0}",
+  // CF-210: list refresh and completion feedback
+  "common.refreshing": "Refreshing…",
+  "common.updated": "Updated",
 };

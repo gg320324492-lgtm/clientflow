@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { EmptyState, LoadingState } from "@/components/async-state";
 import { UsersIcon } from "@/components/empty-state-icons";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
+import { PendingButton } from "@/components/pending-button";
 import { useSession } from "@/components/session-provider";
 
 import { formatIntegrationDateTime } from "../integration-format";
@@ -187,9 +188,13 @@ function InviteMemberForm({ pending, error, onSubmit }: InviteMemberFormProps) {
             ))}
           </select>
         </label>
-        <button type="submit" className="button-primary" disabled={pending}>
-          {pending ? t("settingsAdmin.app-workspace-settings-team-team-section.21") : t("settingsAdmin.app-workspace-settings-team-team-section.22")}
-        </button>
+        <PendingButton
+          type="submit"
+          pending={pending}
+          pendingLabel={t("settingsAdmin.app-workspace-settings-team-team-section.21")}
+        >
+          {t("settingsAdmin.app-workspace-settings-team-team-section.22")}
+        </PendingButton>
       </div>
       {knownError ? (
         <p className="api-error" role="alert">

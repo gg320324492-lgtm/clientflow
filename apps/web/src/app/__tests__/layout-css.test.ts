@@ -151,6 +151,17 @@ describe("外壳分组、按钮分级与数据展示（CF-207）", () => {
     expect(css).toMatch(/\.detail-grid-status\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
   });
 
+  it("线索概览保持左右键值对，状态卡叠放规则只作用于直接子状态卡（CF-212）", () => {
+    // 状态卡内的键值对才上下叠放，且必须限定在 `.detail-grid-status > .detail-card` 直接子卡里。
+    const stacked = ruleBody(/\.detail-grid-status\s*>\s*\.detail-card\s+\.detail-row\s*\{/);
+    expect(stacked).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    // 不允许存在未限定直接子卡片的后代选择器（会误伤 `.detail-span-full` 里的线索概览）。
+    expect(css).not.toMatch(/\.detail-grid-status\s+\.detail-row\b/);
+    expect(css).not.toMatch(/\.detail-grid-status\s+(?!>\s*\.detail-card)[^{]*\.detail-row\b/);
+    // 概览行的标签列仍是左右并排的 minmax(120px, 180px) 结构。
+    expect(css).toMatch(/\.detail-row\s*\{[^}]*grid-template-columns:\s*minmax\(120px,\s*180px\)\s+minmax\(0,\s*1fr\)/);
+  });
+
   it("空态含图标，加载态使用骨架屏，并支持 reduced-motion", () => {
     expect(css).toMatch(/\.state-icon\s*\{/);
     expect(css).toMatch(/\.skeleton-line\s*\{/);

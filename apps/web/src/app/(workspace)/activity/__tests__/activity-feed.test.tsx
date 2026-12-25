@@ -197,8 +197,8 @@ describe("活动列表", () => {
     render(<ActivityFeed client={client} />);
 
     const range = await screen.findByRole("group", { name: "开始时间" });
-    const after = within(range).getByLabelText("开始时间不早于");
-    const before = within(range).getByLabelText("开始时间不晚于");
+    const after = within(range).getByLabelText("不早于");
+    const before = within(range).getByLabelText("不晚于");
     expect(after).toHaveAttribute("name", "started_after");
     expect(before).toHaveAttribute("name", "started_before");
     // 两个输入在同一分组容器内并排，不再是 4+1 换行。

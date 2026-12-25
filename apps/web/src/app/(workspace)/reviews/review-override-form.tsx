@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 
 import {
   ApiError,
@@ -9,7 +10,7 @@ import {
   type ReviewResolutionRecord,
 } from "@clientflow/api-client";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type Ref } from "react";
 
 import { PendingButton } from "@/components/pending-button";
 import { presentApiError } from "@/lib/api-errors";
@@ -124,22 +125,23 @@ export function ReviewOverrideForm({ item, client, onResolved }: ReviewOverrideF
 
       <div className="review-override-grid">
         <label className="filter-field" htmlFor={`${fieldId}-outcome`}>
-          {t("reviews.app-workspace-reviews-review-override-form.8")}<select
-            ref={outcomeRef}
+          {t("reviews.app-workspace-reviews-review-override-form.8")}<Select
+            ref={outcomeRef as unknown as Ref<HTMLButtonElement>}
             id={`${fieldId}-outcome`}
             name="outcome"
             value={draft.outcome}
-            onChange={(event) =>
-              update({ outcome: event.target.value as ReviewOverrideDraft["outcome"] })
+            onChange={(value) =>
+              update({ outcome: value as ReviewOverrideDraft["outcome"] })
             }
-            aria-invalid={errors.outcome ? true : undefined}
+            invalid={Boolean(errors.outcome)}
             aria-describedby={errors.outcome ? `${fieldId}-outcome-error` : undefined}
             disabled={submitting}
-          >
-            <option value="">{t("reviews.app-workspace-reviews-review-override-form.9")}</option>
-            <option value="qualified">{REVIEW_RESOLUTION_LABELS.qualified}</option>
-            <option value="not_qualified">{REVIEW_RESOLUTION_LABELS.not_qualified}</option>
-          </select>
+            options={[
+              { value: "", label: t("reviews.app-workspace-reviews-review-override-form.9") },
+              { value: "qualified", label: REVIEW_RESOLUTION_LABELS.qualified },
+              { value: "not_qualified", label: REVIEW_RESOLUTION_LABELS.not_qualified },
+            ]}
+          />
           {errors.outcome ? (
             <span id={`${fieldId}-outcome-error`} className="field-error" role="alert">
               {errors.outcome}

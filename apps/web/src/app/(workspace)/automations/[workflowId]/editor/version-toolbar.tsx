@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 
 import type {
   ApiClient,
@@ -194,19 +195,19 @@ export function VersionToolbar({
         {candidates.length > 0 ? (
           <div className="editor-rollback">
             <label htmlFor="editor-rollback-target">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.19")}</label>
-            <select
+            <Select
               id="editor-rollback-target"
               value={rollbackTarget}
               disabled={!canPublish || busy || rollbackLoading}
-              onChange={(event) => setRollbackTarget(event.target.value)}
-            >
-              <option value="">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.20")}</option>
-              {candidates.map((version) => (
-                <option key={version.id} value={version.id}>
-                  v{version.version_number}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setRollbackTarget(value)}
+              options={[
+                { value: "", label: t("editor.app-workspace-automations-workflowid-editor-version-toolbar.20") },
+                ...candidates.map((version) => ({
+                  value: version.id,
+                  label: `v${version.version_number}`,
+                })),
+              ]}
+            />
             <button
               type="button"
               className="button-ghost"

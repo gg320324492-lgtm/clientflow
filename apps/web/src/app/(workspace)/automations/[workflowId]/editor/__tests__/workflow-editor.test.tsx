@@ -23,6 +23,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { WorkflowEditor } from "../workflow-editor";
+import { chooseOption, openSelectListbox } from "@/test-utils/__tests__/select";
 
 /* 明显的假值：不指向任何真实租户、真实成员或真实客户。 */
 const ALL_PERMISSIONS = ["workflow:read", "workflow:manage", "workflow:publish"];
@@ -386,7 +387,7 @@ describe("调色板由 node-registry 驱动", () => {
 
     // 检查器直接渲染 config_schema 里的 mock_field / mock_mode。
     await user.type(screen.getByLabelText("mock_field"), "hello");
-    await user.selectOptions(screen.getByLabelText("mock_mode"), "beta");
+    await chooseOption(user, screen.getByRole("combobox", { name: "mock_mode" }), "beta");
     await user.click(screen.getByRole("button", { name: "保存草稿" }));
 
     await waitFor(() => expect(updateDraft).toHaveBeenCalledTimes(1));
@@ -844,7 +845,9 @@ describe("发布与回滚确认", () => {
 
     await user.click(screen.getByText(/版本历史/));
 
-    const options = within(screen.getByLabelText("回滚到")).getAllByRole("option");
+    const rollbackTrigger = screen.getByRole("combobox", { name: "回滚到" });
+    await userEvent.click(rollbackTrigger);
+    const options = within(openSelectListbox(rollbackTrigger)).getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(["选择已发布的版本", "v3"]);
     expect(screen.queryByRole("option", { name: "v2" })).toBeNull();
   });
@@ -858,7 +861,7 @@ describe("发布与回滚确认", () => {
     );
 
     await user.click(screen.getByText(/版本历史/));
-    await user.selectOptions(screen.getByLabelText("回滚到"), "wfv-3");
+    await chooseOption(user, screen.getByRole("combobox", { name: "回滚到" }), "wfv-3");
     await user.click(screen.getByRole("button", { name: "回滚" }));
 
     const dialog = await screen.findByRole("dialog", { name: "确认回滚到 v3" });

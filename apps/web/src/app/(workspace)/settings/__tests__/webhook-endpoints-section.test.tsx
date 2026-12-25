@@ -21,6 +21,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { WebhookEndpointsSection } from "../webhook-endpoints-section";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 const FAKE_SECRET = "fake-secret-not-a-real-credential-0003";
 
@@ -231,7 +232,7 @@ describe("Webhook 端点区块", () => {
     expect(screen.queryByLabelText("事件身份字段路径")).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText("来源标识"), "crm-sync");
-    await user.selectOptions(screen.getByLabelText("事件身份来源"), "payload_field");
+    await chooseOption(user, screen.getByRole("combobox", { name: "事件身份来源" }), "payload_field");
     expect(screen.getByLabelText("事件身份字段路径")).toBeInTheDocument();
 
     // 路径为空时前端拦截，不发起请求。
@@ -357,8 +358,8 @@ describe("Webhook 端点区块", () => {
 
     // 创建流程里先选工作流。
     await user.type(screen.getByLabelText("来源标识"), "crm-sync");
-    const workflowSelect = screen.getByLabelText("绑定工作流（可选）");
-    await user.selectOptions(workflowSelect, "wf-1");
+    const workflowSelect = screen.getByRole("combobox", { name: "绑定工作流（可选）" });
+    await chooseOption(user, workflowSelect, "wf-1");
     await user.click(screen.getByRole("button", { name: "创建端点" }));
     await waitFor(() => {
       expect(clientMock(client, "createWebhookEndpoint")).toHaveBeenCalledWith(
@@ -370,9 +371,9 @@ describe("Webhook 端点区块", () => {
     // 取最后一张（新端点 endpoint-2）。
     const cards = within(region()).getAllByRole("article", { name: "crm-sync" });
     expect(cards).toHaveLength(2);
-    const rebindSelect = within(cards[1]!).getByLabelText(/重新绑定 crm-sync 的工作流/);
-    expect(rebindSelect).toHaveValue("wf-1");
-    await user.selectOptions(rebindSelect, "");
+    const rebindSelect = within(cards[1]!).getByRole("combobox", { name: /重新绑定 crm-sync 的工作流/ });
+    expect(rebindSelect).toHaveAttribute("data-value", "wf-1");
+    await chooseOption(user, rebindSelect, "");
     await waitFor(() => {
       expect(clientMock(client, "bindWebhookEndpointWorkflow")).toHaveBeenCalledWith("endpoint-2", {
         workflow_definition_id: null,

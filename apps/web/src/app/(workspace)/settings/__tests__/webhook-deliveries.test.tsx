@@ -18,6 +18,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { WebhookEndpointsSection } from "../webhook-endpoints-section";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 function makeDelivery(overrides: Partial<WebhookDelivery> = {}): WebhookDelivery {
   return {
@@ -209,7 +210,7 @@ describe("Webhook 投递记录折叠区", () => {
     const listMock = vi.mocked(client.listWebhookEndpointDeliveries);
     await screen.findByText("evt-0001");
 
-    await user.selectOptions(screen.getByLabelText("处理状态"), "failed");
+    await chooseOption(user, screen.getByRole("combobox", { name: "处理状态" }), "failed");
 
     expect(listMock).toHaveBeenLastCalledWith("endpoint-1", {
       limit: 25,
@@ -234,7 +235,7 @@ describe("Webhook 投递记录折叠区", () => {
     await user.click(screen.getByRole("button", { name: "下一页" }));
     await screen.findByText("第 26–26 条，共 60 条");
 
-    await user.selectOptions(screen.getByLabelText("处理状态"), "failed");
+    await chooseOption(user, screen.getByRole("combobox", { name: "处理状态" }), "failed");
 
     expect(listMock).toHaveBeenLastCalledWith("endpoint-1", {
       limit: 25,

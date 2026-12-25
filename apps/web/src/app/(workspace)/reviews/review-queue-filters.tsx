@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { DatePicker } from "@/components/ui/date-picker";
 
 import { useState, type FormEvent } from "react";
 
@@ -84,20 +85,20 @@ export function ReviewQueueFilterBar({
         </label>
 
         <label className="filter-field">
-          {t("reviews.app-workspace-reviews-review-queue-filters.3")}<input
-            type="datetime-local"
+          {t("reviews.app-workspace-reviews-review-queue-filters.3")}<DatePicker
+            withTime
             name="entered_after"
             value={values.enteredAfter}
-            onChange={(event) => update("enteredAfter", event.target.value)}
+            onChange={(value) => update("enteredAfter", value)}
           />
         </label>
 
         <label className="filter-field">
-          {t("reviews.app-workspace-reviews-review-queue-filters.4")}<input
-            type="datetime-local"
+          {t("reviews.app-workspace-reviews-review-queue-filters.4")}<DatePicker
+            withTime
             name="entered_before"
             value={values.enteredBefore}
-            onChange={(event) => update("enteredBefore", event.target.value)}
+            onChange={(value) => update("enteredBefore", value)}
           />
         </label>
       </div>

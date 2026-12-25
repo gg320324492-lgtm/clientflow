@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ActivityFeed } from "../activity-feed";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 function makeRun(overrides: Partial<RunActivitySummary> = {}): RunActivitySummary {
   return {
@@ -179,7 +180,7 @@ describe("活动列表", () => {
 
     render(<ActivityFeed client={client} />);
 
-    await user.selectOptions(screen.getByLabelText("运行状态"), "retryable_failed");
+    await chooseOption(user, screen.getByRole("combobox", { name: "运行状态" }), "retryable_failed");
     await user.type(screen.getByLabelText("错误码"), "provider_timeout");
     await user.click(screen.getByRole("button", { name: "应用筛选" }));
 

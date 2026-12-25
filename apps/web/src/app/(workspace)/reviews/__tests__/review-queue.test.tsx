@@ -27,6 +27,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { ReviewQueue } from "../review-queue";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 function makeItem(overrides: Partial<ReviewQueueItem> = {}): ReviewQueueItem {
   return {
@@ -93,7 +94,11 @@ async function expandFirstItem() {
 }
 
 async function fillOverride(outcome = "qualified", reason = "确认符合企业版资格") {
-  await userEvent.selectOptions(screen.getByLabelText(/复核结论/), outcome);
+  await chooseOption(
+    userEvent,
+    screen.getByRole("combobox", { name: /复核结论/ }),
+    outcome,
+  );
   await userEvent.type(screen.getByLabelText(/复核理由/), reason);
 }
 
@@ -217,7 +222,11 @@ describe("人工复核校验", () => {
     renderQueue(client);
     await screen.findByRole("link", { name: "线索 lead-1" });
     await expandFirstItem();
-    await userEvent.selectOptions(screen.getByLabelText(/复核结论/), "not_qualified");
+    await chooseOption(
+      userEvent,
+      screen.getByRole("combobox", { name: /复核结论/ }),
+      "not_qualified",
+    );
     await userEvent.type(screen.getByLabelText(/复核理由/), "   ");
     await userEvent.click(screen.getByRole("button", { name: "记录复核结论" }));
 

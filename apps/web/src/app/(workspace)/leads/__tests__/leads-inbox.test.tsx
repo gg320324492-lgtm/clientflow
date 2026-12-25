@@ -32,6 +32,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { LeadsInbox } from "../leads-inbox";
+import { chooseOption, openSelectListbox } from "@/test-utils/__tests__/select";
 
 function makeLead(overrides: Partial<LeadInboxItem> = {}): LeadInboxItem {
   return {
@@ -264,14 +265,13 @@ describe("筛选栏", () => {
     render(<LeadsInbox client={client} />);
     await screen.findByRole("link", { name: /王小明/ });
 
-    const qualification = screen.getByLabelText("资格状态");
-    const lifecycle = screen.getByLabelText("生命周期状态");
+    const qualification = screen.getByRole("combobox", { name: "资格状态" });
+    const lifecycle = screen.getByRole("combobox", { name: "生命周期状态" });
     expect(qualification).not.toBe(lifecycle);
-    expect(lifecycle.tagName).toBe("SELECT");
 
     await userEvent.type(screen.getByLabelText("关键词"), "王");
-    await userEvent.selectOptions(qualification, "qualified");
-    await userEvent.selectOptions(lifecycle, "new");
+    await chooseOption(userEvent, qualification, "qualified");
+    await chooseOption(userEvent, lifecycle, "new");
     await userEvent.click(screen.getByRole("button", { name: "应用筛选" }));
 
     expect(mocks.push).toHaveBeenCalledTimes(1);
@@ -302,12 +302,14 @@ describe("筛选栏", () => {
     await screen.findByRole("link", { name: /王小明/ });
 
     const assignee = await screen.findByRole("combobox", { name: "负责人成员" });
-    expect(within(assignee).getByText("赵敏")).toBeInTheDocument();
-    expect(within(assignee).getByText("li@example.test")).toBeInTheDocument();
+    await userEvent.click(assignee);
+    const assigneeList = openSelectListbox(assignee);
+    expect(within(assigneeList).getByText("赵敏")).toBeInTheDocument();
+    expect(within(assigneeList).getByText("li@example.test")).toBeInTheDocument();
     // 界面不再暴露原始 UUID 文本框。
     expect(screen.queryByPlaceholderText("成员 UUID")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(assignee, "membership-1");
+    await userEvent.click(within(assigneeList).getByRole("option", { name: "赵敏" }));
     await userEvent.click(screen.getByRole("button", { name: "应用筛选" }));
 
     const href = mocks.push.mock.calls[0]?.[0] as string;
@@ -414,12 +416,14 @@ describe("批量指派", () => {
 
     const memberSelect = await screen.findByRole("combobox", { name: "负责人" });
     // 只提供 active 成员与「未指派」。
-    const optionLabels = within(memberSelect)
+    await userEvent.click(memberSelect);
+    const memberList = openSelectListbox(memberSelect);
+    const optionLabels = within(memberList)
       .getAllByRole("option")
       .map((option) => option.textContent);
     expect(optionLabels).toEqual(["未指派", "赵敏"]);
 
-    await userEvent.selectOptions(memberSelect, "membership-1");
+    await userEvent.click(within(memberList).getByRole("option", { name: "赵敏" }));
     await userEvent.click(screen.getByRole("button", { name: "应用" }));
 
     await waitFor(() => {

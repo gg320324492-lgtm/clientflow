@@ -1,6 +1,8 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Select } from "@/components/ui/select";
 
 import type { ApiClient, TeamMember } from "@clientflow/api-client";
 import { useEffect, useId, useState, type FormEvent } from "react";
@@ -178,37 +180,37 @@ export function LeadsFilterBar({ filters, onApply, onClear, client }: LeadsFilte
 
         <label className="filter-field">
           <span>{t("leads.app-workspace-leads-leads-filter-bar.6")}</span>
-          <select
+          <Select
             name="qualification_state"
             value={values.qualification_state}
-            onChange={(event) => update("qualification_state", event.target.value)}
-          >
-            <option value="">{t("leads.app-workspace-leads-leads-filter-bar.7")}</option>
-            {QUALIFICATION_STATES.map((state) => (
-              <option key={state} value={state}>
-                {QUALIFICATION_LABELS[state]}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => update("qualification_state", value)}
+            options={[
+              { value: "", label: t("leads.app-workspace-leads-leads-filter-bar.7") },
+              ...QUALIFICATION_STATES.map((state) => ({
+                value: state,
+                label: QUALIFICATION_LABELS[state],
+              })),
+            ]}
+          />
         </label>
 
         <label className="filter-field">
           <span>{t("leads.app-workspace-leads-leads-filter-bar.8")}</span>
-          <select
+          <Select
             name="lifecycle_state"
             value={values.lifecycle_state}
-            onChange={(event) => update("lifecycle_state", event.target.value)}
-          >
-            <option value="">{t("leads.app-workspace-leads-leads-filter-bar.9")}</option>
-            {LIFECYCLE_STATES.map((state) => (
-              <option key={state} value={state}>
-                {lifecycleOptionLabel(state)}
-              </option>
-            ))}
-            {lifecycleInOptions ? null : (
-              <option value={currentLifecycle}>{lifecycleOptionLabel(currentLifecycle)}</option>
-            )}
-          </select>
+            onChange={(value) => update("lifecycle_state", value)}
+            options={[
+              { value: "", label: t("leads.app-workspace-leads-leads-filter-bar.9") },
+              ...LIFECYCLE_STATES.map((state) => ({
+                value: state,
+                label: lifecycleOptionLabel(state),
+              })),
+              ...(lifecycleInOptions
+                ? []
+                : [{ value: currentLifecycle, label: lifecycleOptionLabel(currentLifecycle) }]),
+            ]}
+          />
         </label>
 
         <label className="filter-field">
@@ -234,28 +236,28 @@ export function LeadsFilterBar({ filters, onApply, onClear, client }: LeadsFilte
               </small>
             </>
           ) : (
-            <select
+            <Select
               name="assigned_to"
               value={values.assigned_to}
               disabled={effectiveMembersStatus === "loading"}
-              onChange={(event) => update("assigned_to", event.target.value)}
-            >
-              <option value="">
-                {effectiveMembersStatus === "loading"
-                  ? t("leads.app-workspace-leads-leads-filter-bar.17")
-                  : t("leads.app-workspace-leads-leads-filter-bar.11")}
-              </option>
-              {!assigneeInMembers && currentAssignee !== "" ? (
-                <option value={currentAssignee} title={currentAssignee}>
-                  {currentAssignee.slice(0, 8)}…
-                </option>
-              ) : null}
-              {members.map((member) => (
-                <option key={member.membership_id} value={member.membership_id}>
-                  {memberOptionLabel(member)}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => update("assigned_to", value)}
+              options={[
+                {
+                  value: "",
+                  label:
+                    effectiveMembersStatus === "loading"
+                      ? t("leads.app-workspace-leads-leads-filter-bar.17")
+                      : t("leads.app-workspace-leads-leads-filter-bar.11"),
+                },
+                ...(!assigneeInMembers && currentAssignee !== ""
+                  ? [{ value: currentAssignee, label: `${currentAssignee.slice(0, 8)}…` }]
+                  : []),
+                ...members.map((member) => ({
+                  value: member.membership_id,
+                  label: memberOptionLabel(member),
+                })),
+              ]}
+            />
           )}
         </label>
 
@@ -270,20 +272,18 @@ export function LeadsFilterBar({ filters, onApply, onClear, client }: LeadsFilte
           <div className="filter-daterange-inputs">
             <label>
               <span>{t("leads.app-workspace-leads-leads-filter-bar.12")}</span>
-              <input
-                type="date"
+              <DatePicker
                 name="created_after"
                 value={values.created_after}
-                onChange={(event) => update("created_after", event.target.value)}
+                onChange={(value) => update("created_after", value)}
               />
             </label>
             <label>
               <span>{t("leads.app-workspace-leads-leads-filter-bar.13")}</span>
-              <input
-                type="date"
+              <DatePicker
                 name="created_before"
                 value={values.created_before}
-                onChange={(event) => update("created_before", event.target.value)}
+                onChange={(value) => update("created_before", value)}
               />
             </label>
           </div>

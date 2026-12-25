@@ -20,6 +20,7 @@ vi.mock("@/components/session-provider", () => ({
 }));
 
 import { IntegrationsSettings } from "../integrations-settings";
+import { chooseOption } from "@/test-utils/__tests__/select";
 
 /* 明显的假值：不指向任何真实凭据、真实域名或真实客户。 */
 const FAKE_TOKEN = "fake-token-not-a-real-secret-0001";
@@ -366,7 +367,7 @@ describe("集成与设置：服务端 403", () => {
       />,
     );
 
-    await user.selectOptions(await screen.findByLabelText("查看版本"), "v2");
+    await chooseOption(user, await screen.findByRole("combobox", { name: "查看版本" }), "v2");
 
     expect(await within(mappingRegion()).findByText("没有访问权限")).toBeInTheDocument();
     expect(within(mappingRegion()).getByText("版本 v1")).toBeInTheDocument();
@@ -576,7 +577,7 @@ describe("集成与设置：凭据保护", () => {
 
     await within(emailRegion()).findByText("sha256:0000ffff");
     await user.click(within(emailRegion()).getByRole("button", { name: "创建邮件连接" }));
-    await user.selectOptions(within(emailRegion()).getByLabelText("供应商"), "mailgun");
+    await chooseOption(user, within(emailRegion()).getByRole("combobox", { name: "供应商" }), "mailgun");
     await user.type(within(emailRegion()).getByLabelText("供应商凭据"), FAKE_CREDENTIAL);
     await user.click(within(emailRegion()).getByRole("button", { name: "保存连接" }));
 
@@ -729,7 +730,7 @@ describe("集成与设置：字段映射只读", () => {
     expect(within(mapping).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(mapping).queryByRole("button")).not.toBeInTheDocument();
 
-    await user.selectOptions(within(mapping).getByLabelText("查看版本"), "v2");
+    await chooseOption(user, within(mapping).getByRole("combobox", { name: "查看版本" }), "v2");
 
     expect(await within(mapping).findByText("版本 v2")).toBeInTheDocument();
     expect(clientMock(client, "getFieldMappingVersion")).toHaveBeenCalledWith("v2");

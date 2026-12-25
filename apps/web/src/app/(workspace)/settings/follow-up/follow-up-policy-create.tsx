@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { DatePicker } from "@/components/ui/date-picker";
 import { tr } from "@/lib/i18n/translate";
 
 import {
@@ -217,13 +218,11 @@ export function FollowUpPolicyCreateForm({
 
           <div className="follow-up-create-field">
             <label className="filter-field" htmlFor={`${formId}-effective`}>
-              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.20")}<input
+              {t("settingsAdmin.app-workspace-settings-follow-up-follow-up-policy-create.20")}<DatePicker
                 id={`${formId}-effective`}
-                type="datetime-local"
+                withTime
                 value={draft.effectiveFrom}
-                onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                  update("effectiveFrom", event.target.value)
-                }
+                onChange={(value) => update("effectiveFrom", value)}
                 aria-invalid={validation ? true : undefined}
                 aria-describedby={validation ? `${formId}-error` : `${formId}-effective-hint`}
                 disabled={pending}

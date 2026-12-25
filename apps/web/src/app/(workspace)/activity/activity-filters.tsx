@@ -1,6 +1,8 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Select } from "@/components/ui/select";
 
 import { useId, useState, type FormEvent } from "react";
 
@@ -75,34 +77,28 @@ export function ActivityFilterBar({
       <div className="filter-grid filter-grid-activity">
         <label className="filter-field">
           <span>{t("activity.app-workspace-activity-activity-filters.1")}</span>
-          <select
+          <Select
             name="state"
             value={values.state}
-            onChange={(event) => update("state", event.target.value)}
-          >
-            <option value="">{t("activity.app-workspace-activity-activity-filters.2")}</option>
-            {RUN_STATES.map((state) => (
-              <option key={state} value={state}>
-                {runStateLabel(state)}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => update("state", value)}
+            options={[
+              { value: "", label: t("activity.app-workspace-activity-activity-filters.2") },
+              ...RUN_STATES.map((state) => ({ value: state, label: runStateLabel(state) })),
+            ]}
+          />
         </label>
 
         <label className="filter-field">
           <span>{t("activity.app-workspace-activity-activity-filters.3")}</span>
-          <select
+          <Select
             name="source"
             value={values.source}
-            onChange={(event) => update("source", event.target.value)}
-          >
-            <option value="">{t("activity.app-workspace-activity-activity-filters.4")}</option>
-            {RUN_SOURCES.map((source) => (
-              <option key={source} value={source}>
-                {runSourceLabel(source)}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => update("source", value)}
+            options={[
+              { value: "", label: t("activity.app-workspace-activity-activity-filters.4") },
+              ...RUN_SOURCES.map((source) => ({ value: source, label: runSourceLabel(source) })),
+            ]}
+          />
         </label>
 
         <label className="filter-field">
@@ -137,20 +133,20 @@ export function ActivityFilterBar({
           <div className="filter-daterange-inputs">
             <label>
               <span>{t("activity.app-workspace-activity-activity-filters.7")}</span>
-              <input
+              <DatePicker
                 name="started_after"
-                type="datetime-local"
+                withTime
                 value={values.startedAfter}
-                onChange={(event) => update("startedAfter", event.target.value)}
+                onChange={(value) => update("startedAfter", value)}
               />
             </label>
             <label>
               <span>{t("activity.app-workspace-activity-activity-filters.8")}</span>
-              <input
+              <DatePicker
                 name="started_before"
-                type="datetime-local"
+                withTime
                 value={values.startedBefore}
-                onChange={(event) => update("startedBefore", event.target.value)}
+                onChange={(value) => update("startedBefore", value)}
               />
             </label>
           </div>

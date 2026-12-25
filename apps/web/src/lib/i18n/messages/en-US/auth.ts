@@ -21,4 +21,13 @@ export const messages: Record<string, string> = {
 
   "auth.logout.pending": "Signing out…",
   "auth.logout.action": "Sign out",
+
+  // CF-213: split-screen brand panel on the sign-in page
+  "auth.login.brandEyebrow": "ClientFlow operations workspace",
+  "auth.login.brandHeadline": "Leads, review and automation in one calm workspace.",
+  "auth.login.brandPointLeads": "The lead inbox gathers source, qualification state and assignee.",
+  "auth.login.brandPointReviews": "The review queue collects every lead that needs human judgment.",
+  "auth.login.brandPointAutomation": "Automations and activity keep every run traceable.",
+  "auth.login.brandEnv": "Local development and test environment · no real credentials pass through this page",
+  "auth.login.formEyebrow": "Sign in",
 };

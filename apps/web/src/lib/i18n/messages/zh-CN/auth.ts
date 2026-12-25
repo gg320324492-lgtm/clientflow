@@ -19,4 +19,13 @@ export const messages: Record<string, string> = {
 
   "auth.logout.pending": "正在退出…",
   "auth.logout.action": "退出登录",
+
+  // CF-213：登录页分屏品牌面板
+  "auth.login.brandEyebrow": "ClientFlow 运营工作台",
+  "auth.login.brandHeadline": "把线索、复核与自动化收进一个安静的工作台。",
+  "auth.login.brandPointLeads": "线索收件箱汇总来源、资格状态与负责人。",
+  "auth.login.brandPointReviews": "复核队列把需要人工判断的线索集中在一处。",
+  "auth.login.brandPointAutomation": "自动化与活动记录让每一次运行都有迹可循。",
+  "auth.login.brandEnv": "本地开发与测试环境 · 真实凭据不经过本页面",
+  "auth.login.formEyebrow": "登录",
 };

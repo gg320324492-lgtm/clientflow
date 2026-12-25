@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n-provider";
+import { Select } from "@/components/ui/select";
 import { tr } from "@/lib/i18n/translate";
 
 import { ApiError } from "@clientflow/api-client";
@@ -393,44 +394,29 @@ export function CreateEndpointForm({
 
       <div className="filter-field-row">
         <label className="filter-field" htmlFor={`${formId}-auth`}>
-          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.29")}<select
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.29")}<Select
             id={`${formId}-auth`}
             value={draft.authMode}
-            onChange={(event) =>
-              update("authMode", event.target.value as CreateEndpointDraft["authMode"])
-            }
+            onChange={(value) => update("authMode", value as CreateEndpointDraft["authMode"])}
             disabled={submitting}
-          >
-            {(Object.keys(AUTH_MODE_LABELS) as CreateWebhookEndpointRequest["auth_mode"][]).map(
-              (mode) => (
-                <option key={mode} value={mode}>
-                  {AUTH_MODE_LABELS[mode]}
-                </option>
-              ),
+            options={(Object.keys(AUTH_MODE_LABELS) as CreateWebhookEndpointRequest["auth_mode"][]).map(
+              (mode) => ({ value: mode, label: AUTH_MODE_LABELS[mode] }),
             )}
-          </select>
+          />
         </label>
 
         <label className="filter-field" htmlFor={`${formId}-idempotency`}>
-          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.30")}<select
+          {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.30")}<Select
             id={`${formId}-idempotency`}
             value={draft.idempotencyMode}
-            onChange={(event) =>
-              update(
-                "idempotencyMode",
-                event.target.value as CreateEndpointDraft["idempotencyMode"],
-              )
+            onChange={(value) =>
+              update("idempotencyMode", value as CreateEndpointDraft["idempotencyMode"])
             }
             disabled={submitting}
-          >
-            {(Object.keys(IDEMPOTENCY_MODE_LABELS) as CreateWebhookEndpointRequest["idempotency_mode"][]).map(
-              (mode) => (
-                <option key={mode} value={mode}>
-                  {IDEMPOTENCY_MODE_LABELS[mode]}
-                </option>
-              ),
+            options={(Object.keys(IDEMPOTENCY_MODE_LABELS) as CreateWebhookEndpointRequest["idempotency_mode"][]).map(
+              (mode) => ({ value: mode, label: IDEMPOTENCY_MODE_LABELS[mode] }),
             )}
-          </select>
+          />
         </label>
       </div>
 
@@ -454,19 +440,19 @@ export function CreateEndpointForm({
       ) : null}
 
       <label className="filter-field" htmlFor={`${formId}-workflow`}>
-        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.33")}<select
+        {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.33")}<Select
           id={`${formId}-workflow`}
           value={draft.workflowDefinitionId}
-          onChange={(event) => update("workflowDefinitionId", event.target.value)}
+          onChange={(value) => update("workflowDefinitionId", value)}
           disabled={submitting}
-        >
-          <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.34")}</option>
-          {workflows.map((workflow) => (
-            <option key={workflow.id} value={workflow.id}>
-              {workflow.name}（{workflow.id.slice(0, 8)}）
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.34") },
+            ...workflows.map((workflow) => ({
+              value: workflow.id,
+              label: `${workflow.name}（${workflow.id.slice(0, 8)}）`,
+            })),
+          ]}
+        />
       </label>
 
       {validation ? (
@@ -638,19 +624,19 @@ export function WebhookDeliveryRecords({ endpoint, client }: { endpoint: Webhook
         <div className="webhook-deliveries-body">
           <div className="filter-actions webhook-deliveries-toolbar">
             <label className="filter-field" htmlFor={`delivery-filter-${endpoint.id}`}>
-              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.47")}<select
+              {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.47")}<Select
                 id={`delivery-filter-${endpoint.id}`}
                 value={stateFilter}
-                onChange={handleFilterChange}
+                onChange={(value) => handleFilterChange({ target: { value } } as unknown as Parameters<typeof handleFilterChange>[0])}
                 disabled={isLoading}
-              >
-                <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.48")}</option>
-                {PROCESSING_STATE_OPTIONS.map((value) => (
-                  <option key={value} value={value}>
-                    {PROCESSING_STATE_LABELS[value]}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.48") },
+                  ...PROCESSING_STATE_OPTIONS.map((value) => ({
+                    value,
+                    label: PROCESSING_STATE_LABELS[value],
+                  })),
+                ]}
+              />
             </label>
           </div>
           {state.items.length === 0 ? (
@@ -927,19 +913,16 @@ export function WebhookEndpointCard({
       {canManage && !revoked ? (
         <div className="integration-card-actions">
           <label className="webhook-workflow-select">
-            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.82")}<select
+            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.82")}<Select
               value={endpoint.workflow_definition_id ?? ""}
-              onChange={handleBindChange}
+              onChange={(value) => handleBindChange({ target: { value } } as unknown as Parameters<typeof handleBindChange>[0])}
               disabled={pending !== null}
               aria-label={t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.83", { v0: endpoint.source })}
-            >
-              <option value="">{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.84")}</option>
-              {workflows.map((workflow) => (
-                <option key={workflow.id} value={workflow.id}>
-                  {workflow.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.84") },
+                ...workflows.map((workflow) => ({ value: workflow.id, label: workflow.name })),
+              ]}
+            />
           </label>
           <button type="button" className="button-ghost" onClick={handleTest} disabled={pending !== null}>
             {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.85")}</button>

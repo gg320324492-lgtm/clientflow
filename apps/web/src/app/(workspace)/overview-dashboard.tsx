@@ -121,9 +121,33 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
 
   const qualificationRows = qualificationCountRows(summary.qualification_counts);
 
+  const attentionItems = [
+    summary.pending_review_count > 0
+      ? {
+          key: "reviews",
+          count: summary.pending_review_count,
+          label: t("overview.app-workspace-overview-dashboard.25"),
+          href: "/reviews",
+          action: t("overview.app-workspace-overview-dashboard.13"),
+        }
+      : null,
+    summary.run_failures_last_24h > 0
+      ? {
+          key: "failures",
+          count: summary.run_failures_last_24h,
+          label: t("overview.app-workspace-overview-dashboard.26"),
+          href: "/activity?state=permanently_failed",
+          action: t("overview.app-workspace-overview-dashboard.27"),
+        }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+
   return (
     <div className="overview">
-      <dl className="overview-freshness" aria-label={t("overview.app-workspace-overview-dashboard.6")}>
+      <dl
+        className="overview-freshness overview-meta-line"
+        aria-label={t("overview.app-workspace-overview-dashboard.6")}
+      >
         <div className="overview-freshness-item">
           <dt>{t("overview.app-workspace-overview-dashboard.7")}</dt>
           <dd>
@@ -138,21 +162,38 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
         </div>
       </dl>
       <p className="overview-freshness-note">
-        {t("overview.app-workspace-overview-dashboard.9")}</p>
+        {t("overview.app-workspace-overview-dashboard.9")}
+      </p>
 
       <section className="overview-section" aria-labelledby="overview-metrics-heading">
-        <h2 id="overview-metrics-heading">{t("overview.app-workspace-overview-dashboard.10")}</h2>
+        <div className="overview-section-head">
+          <h2 id="overview-metrics-heading">{t("overview.app-workspace-overview-dashboard.10")}</h2>
+        </div>
         <div className="overview-metric-grid">
-          <article className="overview-metric">
-            <h3>{t("overview.app-workspace-overview-dashboard.11")}</h3>
+          <article className="overview-metric overview-metric-total">
+            <header className="overview-metric-head">
+              <span className="overview-metric-icon" aria-hidden="true">
+                <MetricIcon kind="leads" />
+              </span>
+              <h3>{t("overview.app-workspace-overview-dashboard.11")}</h3>
+            </header>
             <p className="overview-metric-value">{formatCount(summary.total_leads)}</p>
             <p className="overview-metric-definition">
               {OVERVIEW_METRIC_DEFINITIONS.total_leads}
             </p>
+            <Link className="overview-metric-link" href="/leads">
+              {t("overview.app-workspace-overview-dashboard.23")}
+              <span aria-hidden="true"> →</span>
+            </Link>
           </article>
 
-          <article className="overview-metric">
-            <h3>{t("overview.app-workspace-overview-dashboard.12")}</h3>
+          <article className="overview-metric overview-metric-review">
+            <header className="overview-metric-head">
+              <span className="overview-metric-icon" aria-hidden="true">
+                <MetricIcon kind="review" />
+              </span>
+              <h3>{t("overview.app-workspace-overview-dashboard.12")}</h3>
+            </header>
             <p className="overview-metric-value">
               {formatCount(summary.pending_review_count)}
             </p>
@@ -160,11 +201,18 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               {OVERVIEW_METRIC_DEFINITIONS.pending_review_count}
             </p>
             <Link className="overview-metric-link" href="/reviews">
-              {t("overview.app-workspace-overview-dashboard.13")}</Link>
+              {t("overview.app-workspace-overview-dashboard.13")}
+              <span aria-hidden="true"> →</span>
+            </Link>
           </article>
 
-          <article className="overview-metric">
-            <h3>{t("overview.app-workspace-overview-dashboard.14")}</h3>
+          <article className="overview-metric overview-metric-waiting">
+            <header className="overview-metric-head">
+              <span className="overview-metric-icon" aria-hidden="true">
+                <MetricIcon kind="waiting" />
+              </span>
+              <h3>{t("overview.app-workspace-overview-dashboard.14")}</h3>
+            </header>
             <p className="overview-metric-value">
               {formatCount(summary.runs_awaiting_review)}
             </p>
@@ -175,11 +223,18 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               className="overview-metric-link"
               href="/activity?state=waiting_for_review"
             >
-              {t("overview.app-workspace-overview-dashboard.15")}</Link>
+              {t("overview.app-workspace-overview-dashboard.15")}
+              <span aria-hidden="true"> →</span>
+            </Link>
           </article>
 
-          <article className="overview-metric">
-            <h3>{formatWindowHours(summary.window_hours)}{t("overview.app-workspace-overview-dashboard.16")}</h3>
+          <article className="overview-metric overview-metric-failed">
+            <header className="overview-metric-head">
+              <span className="overview-metric-icon" aria-hidden="true">
+                <MetricIcon kind="failed" />
+              </span>
+              <h3>{formatWindowHours(summary.window_hours)}{t("overview.app-workspace-overview-dashboard.16")}</h3>
+            </header>
             <p className="overview-metric-value">
               {formatCount(summary.run_failures_last_24h)}
             </p>
@@ -187,24 +242,58 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               {OVERVIEW_METRIC_DEFINITIONS.run_failures_last_24h}
             </p>
             <Link className="overview-metric-link" href="/activity">
-              {t("overview.app-workspace-overview-dashboard.17")}</Link>
+              {t("overview.app-workspace-overview-dashboard.17")}
+              <span aria-hidden="true"> →</span>
+            </Link>
           </article>
         </div>
       </section>
+
+      {!isEmptySummary(summary) ? (
+        <section className="overview-section" aria-labelledby="overview-attention-heading">
+          <div className="overview-section-head">
+            <h2 id="overview-attention-heading">{t("overview.app-workspace-overview-dashboard.24")}</h2>
+          </div>
+          {attentionItems.length > 0 ? (
+            <ul className="overview-attention-list">
+              {attentionItems.map((item) => (
+                <li key={item.key} className="overview-attention-item">
+                  <span className="overview-attention-count">{formatCount(item.count)}</span>
+                  <Link className="overview-attention-link" href={item.href}>
+                    <span className="overview-attention-label">{item.label}</span>
+                    <span className="overview-attention-action">{item.action} →</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="overview-attention-empty">
+              {t("overview.app-workspace-overview-dashboard.28")}
+            </p>
+          )}
+        </section>
+      ) : null}
 
       <section
         className="overview-section"
         aria-labelledby="overview-qualification-heading"
       >
-        <h2 id="overview-qualification-heading">{t("overview.app-workspace-overview-dashboard.18")}</h2>
+        <div className="overview-section-head">
+          <h2 id="overview-qualification-heading">{t("overview.app-workspace-overview-dashboard.18")}</h2>
+        </div>
         <p className="overview-section-note">
           {OVERVIEW_METRIC_DEFINITIONS.qualification_counts}
         </p>
         <ul className="overview-qualification-grid" aria-label={t("overview.app-workspace-overview-dashboard.19")}>
           {qualificationRows.map((row) => (
-            <li key={row.state} className="overview-qualification-card">
-              <span className={`badge badge-qualification-${row.state}`}>
-                {row.label}
+            <li
+              key={row.state}
+              className={`overview-qualification-card overview-qualification-card-${row.state}`}
+            >
+              <span className="overview-qualification-label">
+                <span className={`badge badge-qualification-${row.state}`}>
+                  {row.label}
+                </span>
               </span>
               <span className="overview-qualification-count">
                 {formatCount(row.count)}
@@ -218,9 +307,55 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
         <EmptyState
           title={t("overview.app-workspace-overview-dashboard.20")}
           description={t("overview.app-workspace-overview-dashboard.21")}
-          action={<Link href="/leads">{t("overview.app-workspace-overview-dashboard.22")}</Link>}
+          action={<Link className="button-primary" href="/leads">{t("overview.app-workspace-overview-dashboard.22")}</Link>}
         />
       ) : null}
     </div>
   );
+}
+
+/** KPI 卡片线性图标。 */
+function MetricIcon({ kind }: { kind: "leads" | "review" | "waiting" | "failed" }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    width: 18,
+    height: 18,
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (kind) {
+    case "leads":
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="8" r="3.2" />
+          <path d="M3 19c0-3 2.7-5 6-5s6 2 6 5" />
+          <path d="M16 11h5M18.5 8.5v5" />
+        </svg>
+      );
+    case "review":
+      return (
+        <svg {...common}>
+          <path d="M12 3l8 3v5c0 4.6-3.2 8.2-8 10-4.8-1.8-8-5.4-8-10V6z" />
+          <path d="M9 12l2 2 4-4" />
+        </svg>
+      );
+    case "waiting":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <path d="M12 3l9 16H3z" />
+          <path d="M12 9v5M12 17h.01" />
+        </svg>
+      );
+  }
 }

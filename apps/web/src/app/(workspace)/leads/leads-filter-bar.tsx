@@ -2,10 +2,14 @@
 
 import { useI18n } from "@/components/i18n-provider";
 
-import { useState, type FormEvent } from "react";
+import type { ApiClient, TeamMember } from "@clientflow/api-client";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import {
   INBOX_FILTER_KEYS,
+  LEAD_SOURCE_SUGGESTIONS,
+  LIFECYCLE_LABELS,
+  LIFECYCLE_STATES,
   QUALIFICATION_LABELS,
   QUALIFICATION_STATES,
   parseLeadInboxFilters,
@@ -37,10 +41,23 @@ function formFromFilters(filters: LeadInboxFilters): FormValues {
   };
 }
 
+/** 未知生命周期值（例如后端新增取值）原样展示，不自造枚举。 */
+function lifecycleOptionLabel(value: string): string {
+  return LIFECYCLE_LABELS[value] ?? value;
+}
+
+function memberOptionLabel(member: TeamMember): string {
+  return member.display_name || member.email;
+}
+
+type MembersStatus = "loading" | "loaded" | "failed";
+
 export interface LeadsFilterBarProps {
   filters: LeadInboxFilters;
   onApply: (filters: LeadInboxFilters) => void;
   onClear: () => void;
+  /** 用于加载成员下拉；缺省或接口失败时回退为成员 ID 文本输入。 */
+  client?: ApiClient;
 }
 
 /**
@@ -48,12 +65,51 @@ export interface LeadsFilterBarProps {
  *
  * 资格状态与生命周期状态是两个独立维度，各有自己的字段，绝不合并成一个
  * 「状态」筛选器。提交后由调用方写入 URL，界面状态因此可分享、可后退。
+ *
+ * CF-207：负责人改用团队成员下拉（提交值仍是 membership id），生命周期
+ * 改用已知取值下拉，来源提供候选但保留自由输入；URL 参数语义不变。
  */
-export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProps) {
+export function LeadsFilterBar({ filters, onApply, onClear, client }: LeadsFilterBarProps) {
   const { t } = useI18n();
+  const sourceListId = useId();
   // 调用方用 filtersKey 作为 key：URL 变化时表单重新挂载，天然重置为
   // 新筛选值，无需在 effect 中同步状态。
   const [values, setValues] = useState<FormValues>(() => formFromFilters(filters));
+  const membersAvailable = Boolean(client && typeof client.listTeamMembers === "function");
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [membersStatus, setMembersStatus] = useState<MembersStatus>(
+    membersAvailable ? "loading" : "failed",
+  );
+
+  useEffect(() => {
+    if (!client || typeof client.listTeamMembers !== "function") {
+      return;
+    }
+    let active = true;
+    client.listTeamMembers().then(
+      (response) => {
+        if (!active) {
+          return;
+        }
+        setMembers(response.items.filter((member) => member.status === "active"));
+        setMembersStatus("loaded");
+      },
+      () => {
+        if (!active) {
+          return;
+        }
+        setMembers([]);
+        setMembersStatus("failed");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  // 运行时若客户端在「不可用」与「可用」之间切换，以最新可用性为准。
+  const effectiveMembersStatus: MembersStatus =
+    !membersAvailable ? "failed" : membersStatus === "failed" ? "failed" : membersStatus;
 
   function update(key: InboxFilterKey, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -77,8 +133,20 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
     onClear();
   }
 
+  const currentAssignee = values.assigned_to.trim();
+  const assigneeInMembers =
+    currentAssignee !== "" && members.some((member) => member.membership_id === currentAssignee);
+  const currentLifecycle = values.lifecycle_state.trim();
+  const lifecycleInOptions =
+    currentLifecycle === "" || LIFECYCLE_STATES.includes(currentLifecycle as (typeof LIFECYCLE_STATES)[number]);
+
   return (
-    <form className="lead-filter-form" role="search" aria-label={t("leads.app-workspace-leads-leads-filter-bar.1")} onSubmit={handleSubmit}>
+    <form
+      className="lead-filter-form"
+      role="search"
+      aria-label={t("leads.app-workspace-leads-leads-filter-bar.1")}
+      onSubmit={handleSubmit}
+    >
       <div className="filter-grid">
         <label className="filter-field filter-field-wide">
           <span>{t("leads.app-workspace-leads-leads-filter-bar.2")}</span>
@@ -95,10 +163,17 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
           <span>{t("leads.app-workspace-leads-leads-filter-bar.4")}</span>
           <input
             name="source"
+            list={sourceListId}
             value={values.source}
             onChange={(event) => update("source", event.target.value)}
-            placeholder={t("leads.app-workspace-leads-leads-filter-bar.5")}
+            placeholder={t("leads.app-workspace-leads-leads-filter-bar.20")}
+            autoComplete="off"
           />
+          <datalist id={sourceListId}>
+            {LEAD_SOURCE_SUGGESTIONS.map((source) => (
+              <option key={source} value={source} />
+            ))}
+          </datalist>
         </label>
 
         <label className="filter-field">
@@ -119,22 +194,69 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
 
         <label className="filter-field">
           <span>{t("leads.app-workspace-leads-leads-filter-bar.8")}</span>
-          <input
+          <select
             name="lifecycle_state"
             value={values.lifecycle_state}
             onChange={(event) => update("lifecycle_state", event.target.value)}
-            placeholder={t("leads.app-workspace-leads-leads-filter-bar.9")}
-          />
+          >
+            <option value="">{t("leads.app-workspace-leads-leads-filter-bar.9")}</option>
+            {LIFECYCLE_STATES.map((state) => (
+              <option key={state} value={state}>
+                {lifecycleOptionLabel(state)}
+              </option>
+            ))}
+            {lifecycleInOptions ? null : (
+              <option value={currentLifecycle}>{lifecycleOptionLabel(currentLifecycle)}</option>
+            )}
+          </select>
         </label>
 
         <label className="filter-field">
           <span>{t("leads.app-workspace-leads-leads-filter-bar.10")}</span>
-          <input
-            name="assigned_to"
-            value={values.assigned_to}
-            onChange={(event) => update("assigned_to", event.target.value)}
-            placeholder={t("leads.app-workspace-leads-leads-filter-bar.11")}
-          />
+          {effectiveMembersStatus === "failed" && !membersAvailable ? (
+            <input
+              name="assigned_to"
+              value={values.assigned_to}
+              onChange={(event) => update("assigned_to", event.target.value)}
+              placeholder={t("leads.app-workspace-leads-leads-filter-bar.11")}
+            />
+          ) : effectiveMembersStatus === "failed" ? (
+            <>
+              <input
+                name="assigned_to"
+                aria-label={t("leads.app-workspace-leads-leads-filter-bar.10")}
+                value={values.assigned_to}
+                onChange={(event) => update("assigned_to", event.target.value)}
+                placeholder={t("leads.app-workspace-leads-leads-filter-bar.11")}
+              />
+              <small className="filter-field-hint">
+                {t("leads.app-workspace-leads-leads-filter-bar.18")}
+              </small>
+            </>
+          ) : (
+            <select
+              name="assigned_to"
+              value={values.assigned_to}
+              disabled={effectiveMembersStatus === "loading"}
+              onChange={(event) => update("assigned_to", event.target.value)}
+            >
+              <option value="">
+                {effectiveMembersStatus === "loading"
+                  ? t("leads.app-workspace-leads-leads-filter-bar.17")
+                  : t("leads.app-workspace-leads-leads-filter-bar.11")}
+              </option>
+              {!assigneeInMembers && currentAssignee !== "" ? (
+                <option value={currentAssignee} title={currentAssignee}>
+                  {currentAssignee.slice(0, 8)}…
+                </option>
+              ) : null}
+              {members.map((member) => (
+                <option key={member.membership_id} value={member.membership_id}>
+                  {memberOptionLabel(member)}
+                </option>
+              ))}
+            </select>
+          )}
         </label>
 
         <label className="filter-field">
@@ -159,13 +281,16 @@ export function LeadsFilterBar({ filters, onApply, onClear }: LeadsFilterBarProp
       </div>
 
       <p className="filter-hint">
-        {t("leads.app-workspace-leads-leads-filter-bar.14")}</p>
+        {t("leads.app-workspace-leads-leads-filter-bar.14")}
+      </p>
 
       <div className="filter-actions">
         <button type="submit" className="button-primary">
-          {t("leads.app-workspace-leads-leads-filter-bar.15")}</button>
+          {t("leads.app-workspace-leads-leads-filter-bar.15")}
+        </button>
         <button type="button" className="button-ghost" onClick={handleClear}>
-          {t("leads.app-workspace-leads-leads-filter-bar.16")}</button>
+          {t("leads.app-workspace-leads-leads-filter-bar.16")}
+        </button>
       </div>
     </form>
   );

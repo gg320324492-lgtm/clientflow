@@ -251,6 +251,7 @@ describe("筛选栏", () => {
   it("提交时把各维度分别写入 URL，且不带游标", async () => {
     const client = makeClient({
       listLeads: vi.fn().mockResolvedValue(makePage({ leads: [makeLead()] })),
+      listTeamMembers: vi.fn().mockResolvedValue({ items: [makeMember()] }),
     });
 
     render(<LeadsInbox client={client} />);
@@ -259,10 +260,11 @@ describe("筛选栏", () => {
     const qualification = screen.getByLabelText("资格状态");
     const lifecycle = screen.getByLabelText("生命周期状态");
     expect(qualification).not.toBe(lifecycle);
+    expect(lifecycle.tagName).toBe("SELECT");
 
     await userEvent.type(screen.getByLabelText("关键词"), "王");
     await userEvent.selectOptions(qualification, "qualified");
-    await userEvent.type(lifecycle, "new");
+    await userEvent.selectOptions(lifecycle, "new");
     await userEvent.click(screen.getByRole("button", { name: "应用筛选" }));
 
     expect(mocks.push).toHaveBeenCalledTimes(1);
@@ -276,6 +278,50 @@ describe("筛选栏", () => {
     expect(params.get("lifecycle_state")).toBe("new");
     expect(params.has("cursor")).toBe(false);
     expect(params.has("tenant_id")).toBe(false);
+  });
+
+  it("负责人使用成员下拉，提交值仍是 membership id", async () => {
+    const client = makeClient({
+      listLeads: vi.fn().mockResolvedValue(makePage({ leads: [makeLead()] })),
+      listTeamMembers: vi.fn().mockResolvedValue({
+        items: [
+          makeMember(),
+          makeMember({ membership_id: "membership-2", display_name: null, email: "li@example.test" }),
+        ],
+      }),
+    });
+
+    render(<LeadsInbox client={client} />);
+    await screen.findByRole("link", { name: /王小明/ });
+
+    const assignee = await screen.findByRole("combobox", { name: "负责人成员" });
+    expect(within(assignee).getByText("赵敏")).toBeInTheDocument();
+    expect(within(assignee).getByText("li@example.test")).toBeInTheDocument();
+    // 界面不再暴露原始 UUID 文本框。
+    expect(screen.queryByPlaceholderText("成员 UUID")).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(assignee, "membership-1");
+    await userEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+
+    const href = mocks.push.mock.calls[0]?.[0] as string;
+    const params = new URLSearchParams(href.split("?")[1] ?? "");
+    expect(params.get("assigned_to")).toBe("membership-1");
+  });
+
+  it("成员列表加载失败时回退为文本输入并给出提示", async () => {
+    const client = makeClient({
+      listLeads: vi.fn().mockResolvedValue(makePage({ leads: [makeLead()] })),
+      listTeamMembers: vi.fn().mockRejectedValue(new ApiError(403, null, "forbidden")),
+    });
+
+    render(<LeadsInbox client={client} />);
+    await screen.findByRole("link", { name: /王小明/ });
+
+    const assignee = await screen.findByRole("textbox", { name: "负责人成员" });
+    await userEvent.type(assignee, "membership-9");
+    expect(screen.getByText(/无法加载成员列表/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+    expect(mocks.push.mock.calls[0]?.[0]).toBe("/leads?assigned_to=membership-9");
   });
 });
 describe("批量指派", () => {

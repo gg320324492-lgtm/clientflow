@@ -37,6 +37,23 @@ describe("AppNav", () => {
     ]);
   });
 
+  it("按运营 / 自动化 / 系统分组并配线性图标", () => {
+    render(<AppNav permissions={READ_PERMISSIONS} pathname="/" />);
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+
+    const groupLabels = Array.from(nav.querySelectorAll(".app-nav-group-label")).map(
+      (label) => label.textContent,
+    );
+    expect(groupLabels).toEqual(["运营", "自动化", "系统"]);
+    // 每个导航项都有装饰性内联 SVG 图标，链接文本仍是纯标签。
+    const links = within(nav).getAllByRole("link");
+    expect(links).toHaveLength(6);
+    for (const link of links) {
+      expect(link.querySelector("svg")).not.toBeNull();
+      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("标出当前页面", () => {
     render(<AppNav permissions={READ_PERMISSIONS} pathname="/leads/abc" />);
 

@@ -6,13 +6,16 @@ import type { ApiClient, EmergencyPauseState } from "@clientflow/api-client";
 import { useEffect, useId, useState } from "react";
 
 import { LoadingState } from "@/components/async-state";
+import { useToast } from "@/components/toast-provider";
 import {
   IntegrationErrorNotice,
   IntegrationLoadError,
 } from "@/components/integration-error-notice";
 import {
   describeEmergencyPause,
+  EMERGENCY_ACTIVE_NOTICE,
   EMERGENCY_PAUSE_EXPLAINER,
+  EMERGENCY_PAUSED_NOTICE,
   EMERGENCY_READONLY_NOTICE,
 } from "@/lib/automations";
 
@@ -44,6 +47,7 @@ export interface EmergencyPauseSectionProps {
  */
 export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSectionProps) {
   const { t } = useI18n();
+  const { notify } = useToast();
   const headingId = useId();
   const reasonId = useId();
   const [state, setState] = useState<SectionState>(INITIAL_STATE);
@@ -95,6 +99,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       setState({ status: "loaded", pause, error: null });
       setConfirming(false);
       setReason("");
+      notify(EMERGENCY_PAUSED_NOTICE);
     } catch (error) {
       setActionError(error);
     } finally {
@@ -109,6 +114,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       const pause = await client.resumeOutbound(reason.trim() || undefined);
       setState({ status: "loaded", pause, error: null });
       setReason("");
+      notify(EMERGENCY_ACTIVE_NOTICE);
     } catch (error) {
       setActionError(error);
     } finally {

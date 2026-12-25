@@ -19,6 +19,7 @@ import { useEffect, useId, useState, type ChangeEvent, type FormEvent, type Togg
 import Link from "next/link";
 
 import { EmptyState, LoadingState } from "@/components/async-state";
+import { CopyButton } from "@/components/copy-button";
 import { IntegrationErrorNotice } from "@/components/integration-error-notice";
 import { leadDetailHref } from "@/lib/navigation";
 
@@ -839,9 +840,18 @@ export function WebhookEndpointCard({
       <header className="detail-card-header">
         <div>
           <h3 id={titleId}>{endpoint.source}</h3>
-          <p className="integration-card-subtitle">
-            {t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.61")}{" "}{endpoint.endpoint_key} · {AUTH_MODE_LABELS[endpoint.auth_mode]} ·{" "}
-            {IDEMPOTENCY_MODE_LABELS[endpoint.idempotency_mode]}
+          <p className="integration-card-subtitle webhook-endpoint-meta">
+            <span>{t("settingsAdmin.app-workspace-settings-webhook-endpoints-section.61")}</span>
+            <code className="secret-value" title={endpoint.endpoint_key}>
+              {endpoint.endpoint_key.length > 16
+                ? `${endpoint.endpoint_key.slice(0, 12)}…${endpoint.endpoint_key.slice(-4)}`
+                : endpoint.endpoint_key}
+            </code>
+            <CopyButton value={endpoint.endpoint_key} label={endpoint.endpoint_key} />
+            <span aria-hidden="true">·</span>
+            <span>{AUTH_MODE_LABELS[endpoint.auth_mode]}</span>
+            <span aria-hidden="true">·</span>
+            <span>{IDEMPOTENCY_MODE_LABELS[endpoint.idempotency_mode]}</span>
           </p>
         </div>
         <span

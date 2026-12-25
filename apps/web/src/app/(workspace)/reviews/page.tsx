@@ -20,7 +20,7 @@ import { ReviewQueue } from "./review-queue";
 export default function ReviewsPage() {
   const { t } = useI18n();
   return (
-    <PageContainer className="page-reviews">
+    <PageContainer width="wide" className="page-reviews">
       <header className="page-header">
         <p className="eyebrow">{t("reviews.app-workspace-reviews-page.2")}</p>
         <h1>{t("reviews.app-workspace-reviews-page.3")}</h1>

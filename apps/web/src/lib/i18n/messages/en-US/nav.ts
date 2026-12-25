@@ -12,6 +12,10 @@ export const messages: Record<string, string> = {
   "nav.settings.label": "Settings",
   "nav.settings.description": "CRM and email connections, sender identities and field mappings",
 
+  "nav.groups.operations": "Operations",
+  "nav.groups.automation": "Automation",
+  "nav.groups.system": "System",
+
   "nav.roles.owner": "Owner",
   "nav.roles.admin": "Admin",
   "nav.roles.operator": "Operator",

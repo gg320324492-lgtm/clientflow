@@ -94,6 +94,60 @@ describe("全局布局 CSS（CF-199）", () => {
   });
 });
 
+describe("外壳分组、按钮分级与数据展示（CF-207）", () => {
+  it("侧边栏按分组呈现并带当前项强调条", () => {
+    expect(ruleBody(/\.app-nav-group-label\s*\{/)).toMatch(/text-transform:\s*uppercase/);
+    expect(ruleBody(/\.app-nav-link::before\s*\{/)).toMatch(/background:\s*var\(--accent\)/);
+    const active = ruleBody(/\.app-nav-link\.is-active::before\s*\{/);
+    expect(active).toMatch(/opacity:\s*1/);
+  });
+
+  it("按钮具备 Primary / Secondary / Ghost / Danger 四级与 pending 态", () => {
+    for (const cls of ["button-primary", "button-secondary", "button-ghost", "button-danger"]) {
+      expect(css).toMatch(new RegExp(`\\.${cls}[\\s,{:]`));
+    }
+    expect(css).toMatch(/\.button-secondary\s*\{[^}]*border-color:\s*var\(--border\)/);
+    expect(css).toMatch(/\.button-danger\s*\{[^}]*background:\s*var\(--danger-solid\)/);
+    expect(css).toMatch(/\.button-pending\s*\{/);
+  });
+
+  it("宽屏容器档位放宽，筛选控件高度统一", () => {
+    expect(css).toMatch(/--page-max-width-default:\s*1120px/);
+    expect(css).toMatch(/--page-max-width-wide:\s*1320px/);
+    expect(css).toMatch(/--page-max-width-xl:\s*1480px/);
+    expect(ruleBody(/\.filter-field input:focus-visible,\s*\.filter-field select:focus-visible\s*\{/)).toMatch(
+      /box-shadow:/,
+    );
+  });
+
+  it("活动记录使用缩略 ID 网格与错误码条件展示", () => {
+    expect(css).toMatch(/\.activity-run-meta-grid\s*\{/);
+    expect(css).toMatch(/\.activity-run-copy\s*\{/);
+    expect(css).toMatch(/\.activity-pager-count\s*\{/);
+  });
+
+  it("设置标签栏改为下划线式且不改变选中态盒模型", () => {
+    const selected = ruleBody(/\.settings-tab\[aria-selected="true"\]\s*\{/);
+    expect(selected).not.toMatch(/font-weight:/);
+    expect(selected).not.toMatch(/padding:/);
+    expect(css).toMatch(/\.settings-tab\[aria-selected="true"\]::after\s*\{/);
+  });
+
+  it("空态含图标，加载态使用骨架屏，并支持 reduced-motion", () => {
+    expect(css).toMatch(/\.state-icon\s*\{/);
+    expect(css).toMatch(/\.skeleton-line\s*\{/);
+    expect(css).toMatch(/skeleton-shimmer/);
+    expect(css).toMatch(/\.toast-viewport\s*\{/);
+    expect(css).toMatch(/\.copy-button\s*\{/);
+  });
+
+  it("窄屏下导航保持横向可用且为分组留出滚动", () => {
+    const tail = css.slice(css.indexOf("/* ---------- 窄屏适配 ---------- */"));
+    expect(tail).toMatch(/\.app-nav\s*\{[^}]*flex-direction:\s*row;/s);
+    expect(tail).toMatch(/\.app-nav-group\s*\{[^}]*flex:\s*none;/s);
+  });
+});
+
 describe("工作区页面统一使用 PageContainer（CF-199）", () => {
   // 仅做旧深链重定向的页面不渲染布局，由重定向目标页统一使用 PageContainer。
   const pageFiles = collectPageFiles(path.join(webSrc, "app", "(workspace)")).filter(

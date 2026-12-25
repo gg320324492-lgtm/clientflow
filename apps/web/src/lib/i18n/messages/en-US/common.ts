@@ -23,4 +23,16 @@ export const messages: Record<string, string> = {
   "titles.followUp": "Follow-up policies",
   "titles.qualification": "Qualification rules",
   "titles.workspace": "Workspace settings",
+
+  // CF-207: shell groups, shared actions and feedback copy
+  "common.navGroups.operations": "Operations",
+  "common.navGroups.automation": "Automation",
+  "common.navGroups.system": "System",
+  "common.copy": "Copy",
+  "common.copied": "Copied",
+  "common.copyFailed": "Copy failed. Please copy manually.",
+  "common.cancel": "Cancel",
+  "common.confirm": "Confirm",
+  "common.closeToast": "Dismiss notification",
+  "common.accountMenu": "Account",
 };

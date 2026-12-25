@@ -19,7 +19,7 @@ import { AutomationsStatus } from "./automations-status";
 export default function AutomationsPage() {
   const { t } = useI18n();
   return (
-    <PageContainer width="wide" className="page-automations">
+    <PageContainer width="xl" className="page-automations">
       <header className="page-header">
         <p className="eyebrow">{t("automations.app-workspace-automations-page.2")}</p>
         <h1>{t("automations.app-workspace-automations-page.3")}</h1>

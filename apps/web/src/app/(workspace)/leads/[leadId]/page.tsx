@@ -26,7 +26,7 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = use(params);
 
   return (
-    <PageContainer width="wide" className="page-lead-detail">
+    <PageContainer width="default" className="page-lead-detail">
       <Link className="back-link" href="/leads">
         {t("leads.app-workspace-leads-leadid-page.2")}</Link>
 

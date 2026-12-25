@@ -9,7 +9,10 @@ import {
 } from "@clientflow/api-client";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { I18nProvider } from "@/components/i18n-provider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locales";
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -600,5 +603,72 @@ describe("自动化状态：两个控件彼此独立", () => {
     expect(
       within(emergencyRegion()).getByText("当前工作区角色无权查看紧急出站暂停状态，请联系管理员调整权限。"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("自动化状态英文界面（CF-211）", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("English 下暂停说明、状态提示与紧急出站暂停说明均为英文", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en-US");
+    render(
+      <I18nProvider>
+        <AutomationsStatus client={makeClient(makeWorld())} />
+      </I18nProvider>,
+    );
+
+    expect(
+      await screen.findByText(
+        "Pausing only blocks new triggers; in-progress runs continue on their locked versions until they finish.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Blocks new provider submissions at send time; cannot recall requests already submitted to the provider and does not cancel in-progress runs.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("New provider submissions are not blocked.")).toBeInTheDocument();
+    for (const chinese of [
+      "暂停只阻断新触发",
+      "在发送时刻阻断新的 provider 提交",
+      "新的 provider 提交未被阻断",
+    ]) {
+      expect(screen.queryByText(new RegExp(chinese))).not.toBeInTheDocument();
+    }
+  });
+});
+
+describe("刷新按钮形态（CF-211）", () => {
+  it("两个刷新按钮为 ghost 按钮 + 图标，加载中旋转并禁用", async () => {
+    const world = makeWorld();
+    let resolveList!: (items: WorkflowDefinitionSummary[]) => void;
+    const client = makeClient(world, {
+      listWorkflows: vi.fn(
+        () =>
+          new Promise<WorkflowDefinitionSummary[]>((resolve) => {
+            resolveList = resolve;
+          }),
+      ),
+    });
+
+    render(<AutomationsStatus client={client} />);
+
+    const listRefresh = within(automationsRegion()).getByRole("button", { name: "刷新" });
+    const emergencyRefresh = within(emergencyRegion()).getByRole("button", { name: "刷新" });
+    for (const button of [listRefresh, emergencyRefresh]) {
+      expect(button).toHaveClass("button-ghost", "refresh-button");
+      expect(button.querySelector(".refresh-button-icon svg")).not.toBeNull();
+    }
+
+    // 列表尚未返回：图标带 data-pending（CSS 旋转）且按钮禁用。
+    expect(listRefresh).toHaveAttribute("data-pending", "true");
+    expect(listRefresh).toBeDisabled();
+
+    resolveList(world.workflows.map((workflow) => ({ ...workflow })));
+    await waitFor(() => expect(listRefresh).toBeEnabled());
+    expect(listRefresh).not.toHaveAttribute("data-pending");
+    expect(within(automationsRegion()).getByText("线索跟进")).toBeInTheDocument();
   });
 });

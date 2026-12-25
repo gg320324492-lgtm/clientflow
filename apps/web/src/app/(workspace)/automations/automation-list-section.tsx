@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import { EmptyState, LoadingState } from "@/components/async-state";
 import { BoltIcon } from "@/components/empty-state-icons";
 import { IntegrationLoadError } from "@/components/integration-error-notice";
-import { AUTOMATION_PAUSE_EXPLAINER } from "@/lib/automations";
+import { RefreshButton } from "@/components/refresh-button";
+import { AUTOMATION_PAUSE_EXPLAINER_KEY } from "@/lib/automations";
 
 import { AutomationCard } from "./automation-card";
 
@@ -146,10 +147,9 @@ export function AutomationListSection({ client, canManage }: AutomationListSecti
       <header className="integration-section-header">
         <div>
           <h2 id="automation-list-heading">{t("automations.app-workspace-automations-automation-list-section.1")}</h2>
-          <p>{AUTOMATION_PAUSE_EXPLAINER}</p>
+          <p>{t(AUTOMATION_PAUSE_EXPLAINER_KEY)}</p>
         </div>
-        <button type="button" className="button-ghost" onClick={reload}>
-          {t("automations.app-workspace-automations-automation-list-section.2")}</button>
+        <RefreshButton onClick={reload} pending={state.status === "loading"} />
       </header>
 
       {canManage ? null : (

@@ -4,7 +4,7 @@ import {
   type RetryPreviewResponse,
   type RunActivityDetail,
 } from "@clientflow/api-client";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -218,6 +218,17 @@ describe("运行详情", () => {
       "href",
       "/leads/lead-1",
     );
+
+    // CF-211：长 ID 字段跨 2 列（run-definition-wide），避免 UUID 在窄列里断成两行。
+    const overview = screen.getByRole("heading", { name: "运行概览" }).closest("section") as HTMLElement;
+    const wideFields = overview.querySelectorAll(".run-definition-wide");
+    expect(wideFields).toHaveLength(5);
+    for (const value of ["workflow-1", "version-1", "correlation-1", "request-1"]) {
+      expect(within(overview).getByText(value).closest(".run-definition-wide")).not.toBeNull();
+    }
+    expect(
+      within(overview).getByRole("link", { name: "lead-1" }).closest(".run-definition-wide"),
+    ).not.toBeNull();
 
     expect(screen.getByText("write_crm")).toBeInTheDocument();
     expect(screen.getByText("尝试 2 次")).toBeInTheDocument();

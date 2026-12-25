@@ -4,9 +4,12 @@ import {
   type BusinessHours,
   type WorkspaceSettings,
 } from "@clientflow/api-client";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { I18nProvider } from "@/components/i18n-provider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locales";
 
 const mocks = vi.hoisted(() => ({
   permissions: ["workspace:read", "workspace:manage"] as string[],
@@ -268,5 +271,28 @@ describe("WorkspaceSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "保存设置" }));
 
     expect(await screen.findByText("提交内容未通过校验")).toBeInTheDocument();
+  });
+});
+
+describe("WorkspaceSettingsView 英文界面（CF-211）", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("营业时间星期标签在 English 下显示 Monday…Sunday，而不是中文", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en-US");
+    render(
+      <I18nProvider>
+        <WorkspaceSettingsView client={makeClient()} />
+      </I18nProvider>,
+    );
+
+    const fieldset = await screen.findByRole("group", { name: "Business hours" });
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
+      expect(within(fieldset).getByText(day)).toBeInTheDocument();
+    }
+    for (const day of ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]) {
+      expect(within(fieldset).queryByText(day)).not.toBeInTheDocument();
+    }
   });
 });

@@ -14,6 +14,8 @@ export const messages: Record<string, string> = {
   "errors.integration.forbiddenAction.message": "当前工作区角色无权执行此操作，请联系管理员调整权限。",
   "errors.integration.forbiddenLoad.title": "没有访问权限",
   "errors.integration.forbiddenLoad.message": "当前工作区角色无权查看{subject}，请联系管理员调整权限。",
+  "errors.integration.csrf.title": "会话校验失败",
+  "errors.integration.csrf.message": "页面打开时间过久或会话已变化，安全校验未通过。请刷新页面后重试。",
   "errors.integration.defaultSubject": "集成设置",
   "errors.integration.validation.title": "提交内容未通过校验",
   "errors.integration.validation.message": "服务端拒绝了这次提交（HTTP 422），请检查输入后重试。",

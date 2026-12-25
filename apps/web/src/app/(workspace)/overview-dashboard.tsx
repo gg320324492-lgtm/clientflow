@@ -267,8 +267,15 @@ export function OverviewDashboard({ client: injectedClient }: OverviewDashboardP
               ))}
             </ul>
           ) : (
-            <p className="overview-attention-empty">
-              {t("overview.app-workspace-overview-dashboard.28")}
+            /* CF-211：空态改为柔和的对勾正常态（role=status），而不是虚线框 + 消极措辞。 */
+            <p className="overview-attention-empty" role="status">
+              <span className="overview-attention-ok-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M8 12.5l2.6 2.6L16 9.5" />
+                </svg>
+              </span>
+              <span>{t("overview.app-workspace-overview-dashboard.28")}</span>
             </p>
           )}
         </section>

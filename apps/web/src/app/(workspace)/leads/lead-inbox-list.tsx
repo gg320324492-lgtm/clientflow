@@ -1,6 +1,5 @@
 "use client";
 import { useI18n } from "@/components/i18n-provider";
-import { tr } from "@/lib/i18n/translate";
 
 import type { LeadInboxItem } from "@clientflow/api-client";
 import Link from "next/link";
@@ -12,7 +11,16 @@ import {
 } from "@/lib/leads-inbox";
 import { leadDetailHref } from "@/lib/navigation";
 
-const COLUMNS = [tr("leads.app-workspace-leads-lead-inbox-list.1"), tr("leads.app-workspace-leads-lead-inbox-list.2"), tr("leads.app-workspace-leads-lead-inbox-list.3"), tr("leads.app-workspace-leads-lead-inbox-list.4"), tr("leads.app-workspace-leads-lead-inbox-list.5")] as const;
+/** 表头列（CF-211）：在组件内按当前语言生成，语言切换后立即更新。 */
+function inboxColumns(t: (key: string) => string): readonly string[] {
+  return [
+    t("leads.app-workspace-leads-lead-inbox-list.1"),
+    t("leads.app-workspace-leads-lead-inbox-list.2"),
+    t("leads.app-workspace-leads-lead-inbox-list.3"),
+    t("leads.app-workspace-leads-lead-inbox-list.4"),
+    t("leads.app-workspace-leads-lead-inbox-list.5"),
+  ];
+}
 
 /** 一行线索；内容区域整体是到详情页的链接，复选框独立于链接。 */
 export function LeadInboxRow({
@@ -90,6 +98,7 @@ export function LeadInboxList({ leads, selection }: LeadInboxListProps) {
   const allSelected =
     leads.length > 0 && leads.every((lead) => selection?.selectedIds.has(lead.id) ?? false);
   const someSelected = leads.some((lead) => selection?.selectedIds.has(lead.id) ?? false);
+  const columns = inboxColumns(t);
 
   return (
     <div className="lead-list-wrap">
@@ -109,7 +118,7 @@ export function LeadInboxList({ leads, selection }: LeadInboxListProps) {
             />
           </span>
         ) : null}
-        {COLUMNS.map((column) => (
+        {columns.map((column) => (
           <span key={column}>{column}</span>
         ))}
       </div>

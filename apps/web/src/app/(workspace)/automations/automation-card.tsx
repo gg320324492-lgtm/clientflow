@@ -13,8 +13,8 @@ import {
   activeVersionLabel,
   automationPauseAction,
   automationStatusLabel,
-  AUTOMATION_ACTIVE_NOTICE,
-  AUTOMATION_PAUSED_NOTICE,
+  AUTOMATION_ACTIVE_NOTICE_KEY,
+  AUTOMATION_PAUSED_NOTICE_KEY,
   describeLastRun,
 } from "@/lib/automations";
 
@@ -71,7 +71,11 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
     try {
       await (action === "pause" ? onPause(definition.id) : onResume(definition.id));
       setConfirming(false);
-      notify(action === "pause" ? AUTOMATION_PAUSED_NOTICE : AUTOMATION_ACTIVE_NOTICE);
+      notify(
+        action === "pause"
+          ? t(AUTOMATION_PAUSED_NOTICE_KEY)
+          : t(AUTOMATION_ACTIVE_NOTICE_KEY),
+      );
     } catch (error) {
       setActionError(error);
       setConfirming(false);
@@ -172,7 +176,7 @@ export function AutomationCard({ row, canManage, onPause, onResume }: Automation
 
       {paused ? (
         <p className="automation-status-note automation-status-note-paused" role="status">
-          {AUTOMATION_PAUSED_NOTICE}
+          {t(AUTOMATION_PAUSED_NOTICE_KEY)}
         </p>
       ) : null}
 

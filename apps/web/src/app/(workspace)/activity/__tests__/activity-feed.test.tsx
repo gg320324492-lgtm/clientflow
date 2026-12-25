@@ -109,11 +109,47 @@ describe("活动列表", () => {
 
     const link = await screen.findByRole("link", { name: /12345678/ });
     expect(link).toHaveAttribute("href", "/activity/runs/12345678-90ab-cdef-1234-567890abcdef");
-    expect(within(link).getByText("12345678…")).toBeInTheDocument();
-    expect(within(link).queryByText("12345678-90ab-cdef-1234-567890abcdef")).not.toBeInTheDocument();
-    expect(within(link).getByText("错误码")).toBeInTheDocument();
-    expect(within(link).getByText("provider_timeout")).toBeInTheDocument();
-    expect(within(link).getByTitle("12345678-90ab-cdef-1234-567890abcdef")).toBeInTheDocument();
+    // CF-211：卡片内容不再是链接的子节点；覆盖式链接只承担跳转，卡片文字在 li 内。
+    const card = link.closest(".activity-run-item") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(within(card).getByText("12345678…")).toBeInTheDocument();
+    expect(within(card).queryByText("12345678-90ab-cdef-1234-567890abcdef")).not.toBeInTheDocument();
+    expect(within(card).getByText("错误码")).toBeInTheDocument();
+    expect(within(card).getByText("provider_timeout")).toBeInTheDocument();
+    expect(within(card).getByTitle("12345678-90ab-cdef-1234-567890abcdef")).toBeInTheDocument();
+  });
+
+  it("每个 ID 的复制按钮紧挨各自的值（CF-211）", async () => {
+    const run = makeRun({
+      id: "12345678-90ab-cdef-1234-567890abcdef",
+      workflow_id: "abcdefgh-1111-2222-3333-444455556666",
+      lead_id: "99887766-aaaa-bbbb-cccc-ddddeeeeffff",
+    });
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage({ items: [run] })),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    const card = (await screen.findByRole("link", { name: /12345678/ })).closest(
+      ".activity-run-item",
+    ) as HTMLElement;
+    const workflowItem = within(card)
+      .getByTitle("abcdefgh-1111-2222-3333-444455556666")
+      .closest(".activity-run-meta-item") as HTMLElement;
+    const leadItem = within(card)
+      .getByTitle("99887766-aaaa-bbbb-cccc-ddddeeeeffff")
+      .closest(".activity-run-meta-item") as HTMLElement;
+    const runItem = within(card)
+      .getByTitle("12345678-90ab-cdef-1234-567890abcdef")
+      .closest(".activity-run-meta-item") as HTMLElement;
+
+    expect(within(workflowItem).getByRole("button", { name: "复制 工作流" })).toBeInTheDocument();
+    expect(within(leadItem).getByRole("button", { name: "复制 线索" })).toBeInTheDocument();
+    expect(within(runItem).getByRole("button", { name: "复制 运行 ID" })).toBeInTheDocument();
+    // 复制按钮在其值所在的同一行容器内，且不再集中堆在卡片角落。
+    expect(workflowItem.querySelector(".activity-run-meta-value button.copy-button")).not.toBeNull();
+    expect(card.querySelector(".activity-run-copies")).toBeNull();
   });
 
   it("从 URL 读取筛选并转成 API 查询（日期转 UTC，不含 tenant_id）", async () => {
@@ -150,6 +186,31 @@ describe("活动列表", () => {
     expect(mocks.push).toHaveBeenCalledWith(
       "/activity?state=retryable_failed&error_code=provider_timeout",
     );
+  });
+
+  it("开始时间收成一个区间对，查询参数名与提交行为不变（CF-211）", async () => {
+    const user = userEvent.setup();
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage()),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    const range = await screen.findByRole("group", { name: "开始时间" });
+    const after = within(range).getByLabelText("开始时间不早于");
+    const before = within(range).getByLabelText("开始时间不晚于");
+    expect(after).toHaveAttribute("name", "started_after");
+    expect(before).toHaveAttribute("name", "started_before");
+    // 两个输入在同一分组容器内并排，不再是 4+1 换行。
+    expect(after.closest(".filter-daterange-inputs")).toBe(before.closest(".filter-daterange-inputs"));
+
+    await user.type(after, "2026-12-01T10:00");
+    await user.type(before, "2026-12-02T10:00");
+    await user.click(screen.getByRole("button", { name: "应用筛选" }));
+
+    const href = mocks.push.mock.calls[0]?.[0] as string;
+    expect(href).toContain("started_after=2026-12-01T10%3A00");
+    expect(href).toContain("started_before=2026-12-02T10%3A00");
   });
 
   it("加载更多原样回传 next_cursor 并追加结果", async () => {

@@ -49,19 +49,19 @@ export function RunOverview({ run }: { run: RunActivityDetail }) {
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.3")}</dt>
           <dd>{runSourceLabel(run.trigger)}</dd>
         </div>
-        <div>
+        <div className="run-definition-wide">
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.4")}</dt>
           <dd>
             <code>{run.workflow_id}</code>
           </dd>
         </div>
-        <div>
+        <div className="run-definition-wide">
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.5")}</dt>
           <dd>
             <code>{run.workflow_version_id}</code>
           </dd>
         </div>
-        <div>
+        <div className="run-definition-wide">
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.6")}</dt>
           <dd>
             {run.lead_id ? (
@@ -71,13 +71,13 @@ export function RunOverview({ run }: { run: RunActivityDetail }) {
             )}
           </dd>
         </div>
-        <div>
+        <div className="run-definition-wide">
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.7")}</dt>
           <dd>
             <code>{run.correlation_id}</code>
           </dd>
         </div>
-        <div>
+        <div className="run-definition-wide">
           <dt>{t("activity.app-workspace-activity-runs-runid-run-detail-sections.8")}</dt>
           <dd>{run.request_id ? <code>{run.request_id}</code> : "—"}</dd>
         </div>

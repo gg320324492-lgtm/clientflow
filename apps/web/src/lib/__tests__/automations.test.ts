@@ -14,14 +14,15 @@ import {
   describeLastRun,
   isRunInFlight,
   pinnedVersionLabel,
-  AUTOMATION_ACTIVE_NOTICE,
-  AUTOMATION_PAUSE_EXPLAINER,
-  AUTOMATION_PAUSED_NOTICE,
-  EMERGENCY_ACTIVE_NOTICE,
-  EMERGENCY_PAUSE_EXPLAINER,
-  EMERGENCY_PAUSED_NOTICE,
-  EMERGENCY_READONLY_NOTICE,
+  AUTOMATION_ACTIVE_NOTICE_KEY,
+  AUTOMATION_PAUSE_EXPLAINER_KEY,
+  AUTOMATION_PAUSED_NOTICE_KEY,
+  EMERGENCY_ACTIVE_NOTICE_KEY,
+  EMERGENCY_PAUSE_EXPLAINER_KEY,
+  EMERGENCY_PAUSED_NOTICE_KEY,
+  EMERGENCY_READONLY_NOTICE_KEY,
 } from "@/lib/automations";
+import { getActiveLocale, setActiveLocale, translate } from "@/lib/i18n/translate";
 
 /* 明显的假值：不指向任何真实工作区、真实成员或真实客户。 */
 function makeVersion(overrides: Partial<WorkflowVersionSummary> = {}): WorkflowVersionSummary {
@@ -189,7 +190,7 @@ describe("紧急出站暂停", () => {
 
     expect(view.paused).toBe(false);
     expect(view.title).toBe("出站提交正常");
-    expect(view.message).toBe(EMERGENCY_ACTIVE_NOTICE);
+    expect(view.message).toBe(translate("zh-CN", EMERGENCY_ACTIVE_NOTICE_KEY));
     expect(view.changedText).toBeNull();
   });
 
@@ -205,29 +206,44 @@ describe("紧急出站暂停", () => {
 
     expect(view.paused).toBe(true);
     expect(view.title).toBe("紧急出站暂停已生效");
-    expect(view.message).toBe(EMERGENCY_PAUSED_NOTICE);
+    expect(view.message).toBe(translate("zh-CN", EMERGENCY_PAUSED_NOTICE_KEY));
     expect(view.changedText).not.toBeNull();
   });
 
   it("两种暂停的措辞互不混用：自动化暂停不提 provider，紧急暂停不提触发", () => {
+    const zh = (key: string) => translate("zh-CN", key);
     for (const text of [
-      AUTOMATION_PAUSE_EXPLAINER,
-      AUTOMATION_PAUSED_NOTICE,
-      AUTOMATION_ACTIVE_NOTICE,
+      zh(AUTOMATION_PAUSE_EXPLAINER_KEY),
+      zh(AUTOMATION_PAUSED_NOTICE_KEY),
+      zh(AUTOMATION_ACTIVE_NOTICE_KEY),
     ]) {
       expect(text).not.toMatch(/provider/);
       expect(text).toMatch(/触发/);
     }
     for (const text of [
-      EMERGENCY_PAUSE_EXPLAINER,
-      EMERGENCY_PAUSED_NOTICE,
-      EMERGENCY_ACTIVE_NOTICE,
-      EMERGENCY_READONLY_NOTICE,
+      zh(EMERGENCY_PAUSE_EXPLAINER_KEY),
+      zh(EMERGENCY_PAUSED_NOTICE_KEY),
+      zh(EMERGENCY_ACTIVE_NOTICE_KEY),
+      zh(EMERGENCY_READONLY_NOTICE_KEY),
     ]) {
       expect(text).not.toMatch(/触发/);
       expect(text).toMatch(/provider|Owner/);
     }
-    expect(EMERGENCY_PAUSED_NOTICE).toMatch(/不会被撤回/);
-    expect(AUTOMATION_PAUSED_NOTICE).toMatch(/进行中的运行按已锁定版本继续/);
+    expect(zh(EMERGENCY_PAUSED_NOTICE_KEY)).toMatch(/不会被撤回/);
+    expect(zh(AUTOMATION_PAUSED_NOTICE_KEY)).toMatch(/进行中的运行按已锁定版本继续/);
+  });
+
+  it("说明与状态标签在切换语言后即时变化，不被模块导入时的语言冻结（CF-211）", () => {
+    const previous = getActiveLocale();
+    try {
+      setActiveLocale("en-US");
+      const view = describeEmergencyPause(makePauseState({ paused: true }));
+      expect(view.message).toBe(translate("en-US", EMERGENCY_PAUSED_NOTICE_KEY));
+      expect(view.message).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(view.title).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(automationStatusLabel("active")).not.toMatch(/[\u4e00-\u9fff]/);
+    } finally {
+      setActiveLocale(previous);
+    }
   });
 });

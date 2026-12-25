@@ -90,6 +90,23 @@ describe.each([
   });
 });
 
+describe("输入框边框令牌（CF-211）", () => {
+  it("亮暗主题都定义独立的输入框边框，暗色对 surface 达到 WCAG 非文本 3:1 且比通用边框更亮", () => {
+    expect(light["--input-border"]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(dark["--input-border"]).toMatch(/^#[0-9a-f]{6}$/i);
+    // 暗色输入框（含时间输入）边框需要清晰可辨：对 surface ≥ 3:1（WCAG 1.4.11 非文本）。
+    expect(contrast(dark["--input-border"]!, dark["--surface"]!)).toBeGreaterThanOrEqual(3);
+    // 比原先沿用的通用边框（约 1.6:1）明显提亮一档。
+    expect(contrast(dark["--input-border"]!, dark["--surface"]!)).toBeGreaterThan(
+      contrast(dark["--border"]!, dark["--surface"]!),
+    );
+    // 但不刺眼：仍低于正文文字的对比水平。
+    expect(contrast(dark["--input-border"]!, dark["--surface"]!)).toBeLessThan(
+      contrast(dark["--text"]!, dark["--surface"]!),
+    );
+  });
+});
+
 describe("globals.css 容器选择器", () => {
   it("不再使用亮色硬编码白底或浅色背景", () => {
     const withoutTokens = css.replace(/--[\w-]+:\s*[^;]+;/g, "");

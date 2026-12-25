@@ -17,6 +17,9 @@ export const messages: Record<string, string> = {
   "errors.integration.forbiddenLoad.title": "Access denied",
   "errors.integration.forbiddenLoad.message":
     "Your role in this workspace cannot view {subject}. Contact an administrator to adjust permissions.",
+  "errors.integration.csrf.title": "Session check failed",
+  "errors.integration.csrf.message":
+    "This page has been open too long or your session changed, so the security check failed. Refresh the page and try again.",
   "errors.integration.defaultSubject": "integration settings",
   "errors.integration.validation.title": "Submission failed validation",
   "errors.integration.validation.message":

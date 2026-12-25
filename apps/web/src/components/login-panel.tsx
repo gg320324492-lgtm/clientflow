@@ -51,7 +51,7 @@ function BrandPointIcon({ kind }: { kind: (typeof BRAND_POINTS)[number]["icon"] 
 }
 
 /**
- * 开发模式登录（CF-213 分屏版）。
+ * 登录页（CF-216 企业级正式版）。
  *
  * 页面与生产登录走同一个认证适配器边界：浏览器整页跳转到 ``/auth/login``，
  * 由后端决定实际身份提供方。OD-17 完成后只需改后端配置，不改本页面。
@@ -83,6 +83,7 @@ export function LoginPanel() {
           <span className="app-brand-name">ClientFlow</span>
           <span className="env-badge">{t("common.envBadge")}</span>
         </div>
+
         <div className="login-brand-copy">
           <p className="login-brand-eyebrow">{t("auth.login.brandEyebrow")}</p>
           <p className="login-brand-headline">{t("auth.login.brandHeadline")}</p>
@@ -97,7 +98,11 @@ export function LoginPanel() {
             ))}
           </ul>
         </div>
-        <p className="login-brand-env">{t("auth.login.brandEnv")}</p>
+
+        <div className="login-brand-meta">
+          <p className="login-brand-env">{t("auth.login.brandEnv")}</p>
+          <p className="login-brand-copyright">{t("auth.login.brandCopyright")}</p>
+        </div>
       </aside>
 
       <section className="login-panel" aria-labelledby="login-title">
@@ -116,11 +121,6 @@ export function LoginPanel() {
           <h1 id="login-title">{t("auth.login.title")}</h1>
           <p className="login-lead">{t("auth.login.lead")}</p>
 
-          <div className="dev-banner" role="note">
-            <strong>{t("auth.login.devBannerTitle")}</strong>
-            <p>{t("auth.login.devBannerBody")}</p>
-          </div>
-
           {target ? (
             <p className="login-target">
               {t("auth.login.targetPrefix")}
@@ -138,7 +138,14 @@ export function LoginPanel() {
             {t("auth.login.submit")}
           </PendingButton>
 
-          <p className="login-footnote">{t("auth.login.footnote")}</p>
+          <details className="login-env-notes">
+            <summary>{t("auth.login.environmentTitle")}</summary>
+            <div className="login-env-notes-body">
+              <p className="login-env-notes-heading">{t("auth.login.devBannerTitle")}</p>
+              <p>{t("auth.login.devBannerBody")}</p>
+              <p>{t("auth.login.footnote")}</p>
+            </div>
+          </details>
         </div>
       </section>
     </div>

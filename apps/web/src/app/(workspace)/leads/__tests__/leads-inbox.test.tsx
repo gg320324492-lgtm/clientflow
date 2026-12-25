@@ -10,7 +10,10 @@ import {
 } from "@clientflow/api-client";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { I18nProvider } from "@/components/i18n-provider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locales";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -526,5 +529,39 @@ describe("批量指派", () => {
 
     resolveAssign({ requested: 1, changed: 1, lead_ids: ["lead-1"] });
     expect(await screen.findByText("已更新 1 条线索")).toBeInTheDocument();
+  });
+});
+
+describe("线索收件箱英文界面（CF-211）", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("English 下 5 列表头为英文，且切换语言后随组件重新渲染更新", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en-US");
+    const client = makeClient({
+      listLeads: vi.fn().mockResolvedValue(makePage({ leads: [makeLead()] })),
+    });
+    const { container } = render(
+      <I18nProvider>
+        <LeadsInbox client={client} />
+      </I18nProvider>,
+    );
+
+    await screen.findByRole("link", { name: /王小明/ });
+    const head = container.querySelector(".lead-list-head") as HTMLElement;
+    expect(head).not.toBeNull();
+    for (const label of [
+      "Contact",
+      "Source",
+      "Qualification state",
+      "Lifecycle state",
+      "Created at",
+    ]) {
+      expect(within(head).getByText(label)).toBeInTheDocument();
+    }
+    for (const chinese of ["联系人", "来源", "资格状态", "生命周期状态", "创建时间"]) {
+      expect(within(head).queryByText(chinese)).not.toBeInTheDocument();
+    }
   });
 });

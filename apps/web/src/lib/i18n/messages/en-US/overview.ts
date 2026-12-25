@@ -30,7 +30,7 @@ export const messages: Record<string, string> = {
   "overview.app-workspace-overview-dashboard.25": "Leads are waiting for manual review",
   "overview.app-workspace-overview-dashboard.26": "Runs failed permanently in the recent window",
   "overview.app-workspace-overview-dashboard.27": "View failed runs",
-  "overview.app-workspace-overview-dashboard.28": "Nothing needs attention right now.",
+  "overview.app-workspace-overview-dashboard.28": "All clear — nothing needs attention right now.",
   "overview.app-workspace-overview-dashboard.29": "View all leads",
   "overview.lib-overview.1": "Total number of lead rows in the current workspace.",
   "overview.lib-overview.2": "Total leads grouped by qualification state; all six states are always shown (including 0) in API order.",

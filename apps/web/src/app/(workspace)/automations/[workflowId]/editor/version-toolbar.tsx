@@ -111,24 +111,37 @@ export function VersionToolbar({
     <header className="editor-toolbar" aria-label={t("editor.app-workspace-automations-workflowid-editor-version-toolbar.1")}>
       <div className="editor-toolbar-status">
         {draft ? (
-          <>
-            <span className="badge badge-workflow-draft">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.2")}</span>
-            <span className="editor-toolbar-version" data-testid="editor-draft-version">
-              {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.3")}{draft.version_number}
-            </span>
-          </>
+          <span
+            className="editor-toolbar-pill editor-toolbar-version"
+            data-testid="editor-draft-version"
+          >
+            {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.24", {
+              v0: draft.version_number,
+            })}
+          </span>
         ) : (
-          <span className="editor-toolbar-version">{t("editor.app-workspace-automations-workflowid-editor-version-toolbar.4")}</span>
+          <span className="editor-toolbar-pill editor-toolbar-version" data-testid="editor-draft-version">
+            {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.4")}
+          </span>
         )}
-        <span className="editor-toolbar-active">
-          {t("editor.app-workspace-automations-workflowid-editor-version-toolbar.5")}{activeSummary ? `v${activeSummary.version_number}` : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.6")}
+        <span
+          className="editor-toolbar-pill editor-toolbar-active"
+          data-testid="editor-active-version"
+        >
+          {activeSummary
+            ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.25", {
+                v0: activeSummary.version_number,
+              })
+            : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.6")}
         </span>
         <span
-          className="editor-toolbar-dirty"
+          className="editor-toolbar-pill editor-toolbar-dirty"
           data-testid="editor-dirty-state"
           data-dirty={dirty ? "true" : "false"}
         >
-          {dirty ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.7") : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.8")}
+          {dirty
+            ? t("editor.app-workspace-automations-workflowid-editor-version-toolbar.26")
+            : t("editor.app-workspace-automations-workflowid-editor-version-toolbar.27")}
         </span>
       </div>
 

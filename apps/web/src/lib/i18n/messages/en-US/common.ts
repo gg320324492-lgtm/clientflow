@@ -38,6 +38,7 @@ export const messages: Record<string, string> = {
   "common.skipToContent": "Skip to main content",
   "common.version": "Version {v0}",
   // CF-210: list refresh and completion feedback
+  "common.refresh": "Refresh",
   "common.refreshing": "Refreshing…",
   "common.updated": "Updated",
 };

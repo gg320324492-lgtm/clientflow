@@ -54,14 +54,15 @@ function localeDisplayLabel(locale: string): string {
 const DEFAULT_OPEN = "09:00";
 const DEFAULT_CLOSE = "18:00";
 
-const BUSINESS_DAYS: readonly { key: string; label: string }[] = [
-  { key: "monday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.3") },
-  { key: "tuesday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.4") },
-  { key: "wednesday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.5") },
-  { key: "thursday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.6") },
-  { key: "friday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.7") },
-  { key: "saturday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.8") },
-  { key: "sunday", label: tr("settingsAdmin.app-workspace-settings-workspace-workspace-settings.9") },
+/* 星期顺序与 i18n key（CF-211）：标签在组件内按当前语言求值，避免语言切换后不更新。 */
+const BUSINESS_DAY_KEYS: readonly { key: string; labelKey: string }[] = [
+  { key: "monday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.3" },
+  { key: "tuesday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.4" },
+  { key: "wednesday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.5" },
+  { key: "thursday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.6" },
+  { key: "friday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.7" },
+  { key: "saturday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.8" },
+  { key: "sunday", labelKey: "settingsAdmin.app-workspace-settings-workspace-workspace-settings.9" },
 ];
 
 /** 编辑态的一行：休息（closed）或 open/close 时间。 */
@@ -75,7 +76,7 @@ type BusinessHoursDrafts = Record<string, BusinessHoursDraft>;
 
 function defaultDrafts(): BusinessHoursDrafts {
   return Object.fromEntries(
-    BUSINESS_DAYS.map(({ key }) => [key, { closed: false, open: DEFAULT_OPEN, close: DEFAULT_CLOSE }]),
+    BUSINESS_DAY_KEYS.map(({ key }) => [key, { closed: false, open: DEFAULT_OPEN, close: DEFAULT_CLOSE }]),
   );
 }
 
@@ -88,7 +89,7 @@ function draftsFromBusinessHours(hours: BusinessHours | null): BusinessHoursDraf
     drafts.sunday = { closed: true, open: DEFAULT_OPEN, close: DEFAULT_CLOSE };
     return drafts;
   }
-  for (const { key } of BUSINESS_DAYS) {
+  for (const { key } of BUSINESS_DAY_KEYS) {
     const entry: BusinessHoursDay | null | undefined = hours[key];
     if (entry === null || entry === undefined) {
       drafts[key] = { closed: true, open: DEFAULT_OPEN, close: DEFAULT_CLOSE };
@@ -106,8 +107,8 @@ function draftsFromBusinessHours(hours: BusinessHours | null): BusinessHoursDraf
 /** 编辑态 → 七键请求体（保存时组装；全部休息也发送对象）。 */
 function businessHoursFromDrafts(drafts: BusinessHoursDrafts): BusinessHours {
   return Object.fromEntries(
-    BUSINESS_DAYS.map(({ key }) => {
-      // BUSINESS_DAYS 常量保证七键齐全，索引访问必然命中。
+    BUSINESS_DAY_KEYS.map(({ key }) => {
+      // BUSINESS_DAY_KEYS 常量保证七键齐全，索引访问必然命中。
       const draft = drafts[key] as BusinessHoursDraft;
       return [
         key,
@@ -134,6 +135,11 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
   const { t } = useI18n();
   const { permissions } = useSession();
   const canManage = permissions.includes("workspace:manage");
+  // 星期标签随语言切换即时更新（CF-211）。
+  const businessDays = BUSINESS_DAY_KEYS.map(({ key, labelKey }) => ({
+    key,
+    label: t(labelKey),
+  }));
 
   const [state, setState] = useState<SettingsState>({
     status: "loading",
@@ -175,7 +181,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
     patch: Partial<BusinessHoursDraft>,
   ) {
     setBusinessHoursDrafts((current) => {
-      // day 来自 BUSINESS_DAYS 常量，键必然存在。
+      // day 来自 BUSINESS_DAY_KEYS 常量，键必然存在。
       const draft = current[day] as BusinessHoursDraft;
       return {
         ...current,
@@ -307,8 +313,8 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
 
           <fieldset className="business-hours-editor" aria-label={t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.25")}>
             <legend>{t("settingsAdmin.app-workspace-settings-workspace-workspace-settings.26")}</legend>
-            {BUSINESS_DAYS.map(({ key, label }) => {
-              // key 来自 BUSINESS_DAYS 常量，键必然存在。
+            {businessDays.map(({ key, label }) => {
+              // key 来自 BUSINESS_DAY_KEYS 常量，键必然存在。
               const draft = businessHoursDrafts[key] as BusinessHoursDraft;
               return (
                 <div className="business-hours-row" key={key}>
@@ -383,7 +389,7 @@ export function WorkspaceSettingsView({ client }: { client: ApiClient }) {
           </header>
           {data.business_hours ? (
             <dl className="detail-list">
-              {BUSINESS_DAYS.map(({ key, label }) => {
+              {businessDays.map(({ key, label }) => {
                 const saved = data.business_hours as BusinessHours;
                 return (
                   <div className="detail-row" key={key}>

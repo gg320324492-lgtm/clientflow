@@ -37,6 +37,17 @@ export function describeIntegrationError(
     return null;
   }
 
+  // CF-211：403 并非都是「没有权限」——CSRF 校验失败（问题码 csrf_failed）
+  // 是会话/页面过期导致的安全校验失败，刷新页面即可恢复，不能误导用户去找管理员。
+  if (error instanceof ApiError && error.status === 403 && error.code === "csrf_failed") {
+    return {
+      kind: "forbidden",
+      title: tr("errors.integration.csrf.title"),
+      message: tr("errors.integration.csrf.message"),
+      nextStep: "retry",
+    };
+  }
+
   if (error instanceof ApiError && error.status === 403) {
     return {
       kind: "forbidden",

@@ -72,7 +72,7 @@ export function ActivityFilterBar({
 
   return (
     <form className="lead-filter-form" role="search" onSubmit={handleSubmit}>
-      <div className="filter-grid">
+      <div className="filter-grid filter-grid-activity">
         <label className="filter-field">
           <span>{t("activity.app-workspace-activity-activity-filters.1")}</span>
           <select
@@ -125,25 +125,36 @@ export function ActivityFilterBar({
           </datalist>
         </label>
 
-        <label className="filter-field">
-          <span>{t("activity.app-workspace-activity-activity-filters.7")}</span>
-          <input
-            name="started_after"
-            type="datetime-local"
-            value={values.startedAfter}
-            onChange={(event) => update("startedAfter", event.target.value)}
-          />
-        </label>
-
-        <label className="filter-field">
-          <span>{t("activity.app-workspace-activity-activity-filters.8")}</span>
-          <input
-            name="started_before"
-            type="datetime-local"
-            value={values.startedBefore}
-            onChange={(event) => update("startedBefore", event.target.value)}
-          />
-        </label>
+        {/* CF-211：开始时间收成一个区间对，与线索页「创建时间」分组一致。 */}
+        <div
+          className="filter-field filter-field-daterange"
+          role="group"
+          aria-label={t("activity.app-workspace-activity-activity-filters.12")}
+        >
+          <span className="filter-daterange-label">
+            {t("activity.app-workspace-activity-activity-filters.12")}
+          </span>
+          <div className="filter-daterange-inputs">
+            <label>
+              <span>{t("activity.app-workspace-activity-activity-filters.7")}</span>
+              <input
+                name="started_after"
+                type="datetime-local"
+                value={values.startedAfter}
+                onChange={(event) => update("startedAfter", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>{t("activity.app-workspace-activity-activity-filters.8")}</span>
+              <input
+                name="started_before"
+                type="datetime-local"
+                value={values.startedBefore}
+                onChange={(event) => update("startedBefore", event.target.value)}
+              />
+            </label>
+          </div>
+        </div>
       </div>
 
       <p className="filter-hint">

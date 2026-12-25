@@ -231,3 +231,27 @@ describe("总览错误态", () => {
     expect(getOverviewSummary).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("需要关注空态（CF-211）", () => {
+  it("无需处理时展示柔和的对勾正常态（role=status + 本地化文案），不再用虚线空态", async () => {
+    render(
+      <OverviewDashboard
+        client={makeClient(
+          vi.fn().mockResolvedValue(
+            makeSummary({ pending_review_count: 0, run_failures_last_24h: 0 }),
+          ),
+        )}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "运营指标" })).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("一切正常，当前没有需要处理的事项。");
+    expect(status).toHaveClass("overview-attention-empty");
+    expect(status.querySelector(".overview-attention-ok-icon svg")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /有线索等待人工复核/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /最近窗口内有运行永久失败/ })).not.toBeInTheDocument();
+    // 区块标题仍在，只是内容转为积极的正常态。
+    expect(screen.getByRole("heading", { name: "需要关注" })).toBeInTheDocument();
+  });
+});

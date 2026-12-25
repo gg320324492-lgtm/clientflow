@@ -122,7 +122,9 @@ describe("外壳分组、按钮分级与数据展示（CF-207）", () => {
 
   it("活动记录使用缩略 ID 网格与错误码条件展示", () => {
     expect(css).toMatch(/\.activity-run-meta-grid\s*\{/);
-    expect(css).toMatch(/\.activity-run-copy\s*\{/);
+    // CF-211：复制按钮与各自 ID 值同行并排。
+    expect(css).toMatch(/\.activity-run-copy-button\s*\{/);
+    expect(css).toMatch(/\.activity-run-meta-value\s*\{/);
     expect(css).toMatch(/\.activity-pager-count\s*\{/);
   });
 
@@ -131,6 +133,22 @@ describe("外壳分组、按钮分级与数据展示（CF-207）", () => {
     expect(selected).not.toMatch(/font-weight:/);
     expect(selected).not.toMatch(/padding:/);
     expect(css).toMatch(/\.settings-tab\[aria-selected="true"\]::after\s*\{/);
+  });
+
+  it("列表页脚统一居中，运行概览长 ID 跨 2 列（CF-211）", () => {
+    expect(ruleBody(/\.leads-pager\s*\{/)).toMatch(/justify-content:\s*center/);
+    expect(ruleBody(/\.review-pager\s*\{/)).toMatch(/justify-content:\s*center/);
+    const activityPagers = [...css.matchAll(/\.activity-pager\s*\{([^}]*)\}/g)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(activityPagers.length).toBeGreaterThan(0);
+    for (const body of activityPagers) {
+      expect(body).toMatch(/justify-content:\s*center/);
+    }
+    expect(ruleBody(/\.run-definition-grid\s*>\s*\.run-definition-wide\s*\{/)).toMatch(
+      /grid-column:\s*span 2/,
+    );
+    expect(css).toMatch(/\.detail-grid-status\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
   });
 
   it("空态含图标，加载态使用骨架屏，并支持 reduced-motion", () => {

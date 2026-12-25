@@ -257,7 +257,8 @@ export function LeadDetailView({ leadId, client: injectedClient }: LeadDetailVie
 
   return (
     <div className="lead-detail">
-      <div className="detail-grid">
+      {/* CF-211：概览占满整行；四张状态卡一行四列（窄屏 2×2 / 单列）。 */}
+      <div className="detail-grid detail-grid-status">
         <div className="detail-span-full">
           <LeadOverview lead={lead} contact={contact} />
         </div>

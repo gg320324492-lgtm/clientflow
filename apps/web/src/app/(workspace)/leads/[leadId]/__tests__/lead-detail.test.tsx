@@ -175,6 +175,25 @@ describe("线索详情渲染", () => {
     expect(screen.getByText("线索由网站表单创建")).toBeInTheDocument();
   });
 
+  it("四张状态卡位于同一 4 列状态网格内并保持顺序（CF-211）", async () => {
+    const client = makeClient();
+    const { container } = render(<LeadDetailView leadId="lead-1" client={client} />);
+    await screen.findByText("王小明");
+
+    const grid = container.querySelector(".detail-grid.detail-grid-status") as HTMLElement;
+    expect(grid).not.toBeNull();
+    // 概览仍占满整行，不参与状态卡计数。
+    expect(grid.querySelector(":scope > .detail-span-full")).not.toBeNull();
+    const cards = Array.from(grid.querySelectorAll(":scope > .detail-card"));
+    expect(cards).toHaveLength(4);
+    expect(cards.map((card) => card.querySelector("h2")?.textContent)).toEqual([
+      "最新抽取结果",
+      "最新路由判定",
+      "最新人工复核",
+      "CRM 写入状态",
+    ]);
+  });
+
   it("四个可选区块为 null 时显示暂无而不是伪造内容", async () => {
     const client = makeClient({
       getLead: vi.fn(async () =>

@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { LoadingState } from "@/components/async-state";
 import { PendingButton } from "@/components/pending-button";
+import { RefreshButton } from "@/components/refresh-button";
 import { useToast } from "@/components/toast-provider";
 import {
   IntegrationErrorNotice,
@@ -14,10 +15,10 @@ import {
 } from "@/components/integration-error-notice";
 import {
   describeEmergencyPause,
-  EMERGENCY_ACTIVE_NOTICE,
-  EMERGENCY_PAUSE_EXPLAINER,
-  EMERGENCY_PAUSED_NOTICE,
-  EMERGENCY_READONLY_NOTICE,
+  EMERGENCY_ACTIVE_NOTICE_KEY,
+  EMERGENCY_PAUSE_EXPLAINER_KEY,
+  EMERGENCY_PAUSED_NOTICE_KEY,
+  EMERGENCY_READONLY_NOTICE_KEY,
 } from "@/lib/automations";
 
 type SectionStatus = "loading" | "loaded" | "error";
@@ -102,7 +103,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       setState({ status: "loaded", pause, error: null });
       setConfirming(false);
       setReason("");
-      notify(EMERGENCY_PAUSED_NOTICE);
+      notify(t(EMERGENCY_PAUSED_NOTICE_KEY));
     } catch (error) {
       setActionError(error);
     } finally {
@@ -117,7 +118,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       const pause = await client.resumeOutbound(reason.trim() || undefined);
       setState({ status: "loaded", pause, error: null });
       setReason("");
-      notify(EMERGENCY_ACTIVE_NOTICE);
+      notify(t(EMERGENCY_ACTIVE_NOTICE_KEY));
     } catch (error) {
       setActionError(error);
     } finally {
@@ -136,10 +137,9 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
         <div>
           <p className="eyebrow">{t("automations.app-workspace-automations-emergency-pause-section.2")}</p>
           <h2 id={headingId}>{t("automations.app-workspace-automations-emergency-pause-section.3")}</h2>
-          <p>{EMERGENCY_PAUSE_EXPLAINER}</p>
+          <p>{t(EMERGENCY_PAUSE_EXPLAINER_KEY)}</p>
         </div>
-        <button type="button" className="button-ghost" onClick={reload}>
-          {t("automations.app-workspace-automations-emergency-pause-section.4")}</button>
+        <RefreshButton onClick={reload} pending={state.status === "loading"} />
       </header>
 
       {state.status === "loading" ? (
@@ -172,7 +172,7 @@ export function EmergencyPauseSection({ client, canManage }: EmergencyPauseSecti
       ) : null}
 
       {canManage ? null : (
-        <p className="integration-readonly-banner">{EMERGENCY_READONLY_NOTICE}</p>
+        <p className="integration-readonly-banner">{t(EMERGENCY_READONLY_NOTICE_KEY)}</p>
       )}
 
       {canManage && view ? (

@@ -24,20 +24,33 @@ export function shortRunId(id: string): string {
 }
 
 /**
- * 活动运行列表（CF-076 / CF-207）。
+ * 活动运行列表（CF-076 / CF-207 / CF-211）。
  *
  * 每条运行卡片分为标题行（状态徽章 + 触发来源 + 起止/耗时）与元数据网格
  * （工作流、线索、错误码仅在存在时展示，不再出现「错误码 —」占位）。
- * UUID 缩略显示并支持复制；整行仍是指向运行详情的链接。
+ * UUID 缩略显示；每个 ID 的复制按钮紧挨在各自的值旁边，避免三个无差别
+ * 图标并排无法分辨。整张卡片仍通过覆盖式链接指向运行详情。
  */
 export function ActivityRunList({ runs }: ActivityRunListProps) {
   const { t } = useI18n();
+  const workflowLabel = t("activity.app-workspace-activity-activity-run-list.4");
+  const leadLabel = t("activity.app-workspace-activity-activity-run-list.9");
+  const runIdLabel = t("activity.app-workspace-activity-activity-run-list.10");
+
   return (
     <ul className="activity-run-list">
       {runs.map((run) => (
         <li key={run.id} className="activity-run-item">
-          <Link href={runDetailHref(run.id)} className="activity-run-row">
-            <span className="activity-run-head">
+          <div className="activity-run-row">
+            <Link
+              href={runDetailHref(run.id)}
+              className="activity-run-cover"
+              aria-label={t("activity.app-workspace-activity-activity-run-list.11", {
+                v0: run.id,
+              })}
+            />
+
+            <div className="activity-run-head">
               <span className="activity-run-main">
                 <span
                   className={`badge badge-run badge-run-${run.state}`}
@@ -67,71 +80,73 @@ export function ActivityRunList({ runs }: ActivityRunListProps) {
                   {formatRunDuration(run.started_at, run.finished_at)}
                 </span>
               </span>
-            </span>
+            </div>
 
-            <span className="activity-run-meta-grid">
-              <span className="activity-run-meta-item">
-                <span className="activity-run-label">
-                  {t("activity.app-workspace-activity-activity-run-list.4")}
+            <div className="activity-run-meta-grid">
+              <div className="activity-run-meta-item">
+                <span className="activity-run-label">{workflowLabel}</span>
+                <span className="activity-run-meta-value">
+                  <span className="activity-run-value activity-run-id" title={run.workflow_id}>
+                    {shortRunId(run.workflow_id)}
+                  </span>
+                  <CopyButton
+                    value={run.workflow_id}
+                    label={workflowLabel}
+                    className="activity-run-copy-button"
+                  />
                 </span>
-                <span className="activity-run-value activity-run-id" title={run.workflow_id}>
-                  {shortRunId(run.workflow_id)}
-                </span>
-              </span>
+              </div>
+
               {run.lead_id ? (
-                <span className="activity-run-meta-item">
-                  <span className="activity-run-label">
-                    {t("activity.app-workspace-activity-activity-run-list.9")}
+                <div className="activity-run-meta-item">
+                  <span className="activity-run-label">{leadLabel}</span>
+                  <span className="activity-run-meta-value">
+                    <span className="activity-run-value" title={run.lead_id}>
+                      {shortRunId(run.lead_id)}
+                    </span>
+                    <CopyButton
+                      value={run.lead_id}
+                      label={leadLabel}
+                      className="activity-run-copy-button"
+                    />
                   </span>
-                  <span className="activity-run-value" title={run.lead_id}>
-                    {shortRunId(run.lead_id)}
-                  </span>
-                </span>
+                </div>
               ) : (
-                <span className="activity-run-meta-item">
+                <div className="activity-run-meta-item">
                   <span className="activity-run-value activity-run-muted">
                     {t("activity.app-workspace-activity-activity-run-list.7")}
                   </span>
-                </span>
+                </div>
               )}
+
               {run.error_code ? (
-                <span className="activity-run-meta-item activity-run-meta-error">
+                <div className="activity-run-meta-item activity-run-meta-error">
                   <span className="activity-run-label">
                     {t("activity.app-workspace-activity-activity-run-list.5")}
                   </span>
                   <code className="activity-run-error-code">{run.error_code}</code>
-                </span>
+                </div>
               ) : null}
-              <span className="activity-run-meta-item activity-run-meta-id">
-                <span className="activity-run-label">
-                  {t("activity.app-workspace-activity-activity-run-list.10")}
-                </span>
-                <span className="activity-run-value activity-run-id" title={run.id}>
-                  {shortRunId(run.id)}
-                </span>
-              </span>
-            </span>
 
-            <span className="activity-run-open">
+              <div className="activity-run-meta-item activity-run-meta-id">
+                <span className="activity-run-label">{runIdLabel}</span>
+                <span className="activity-run-meta-value">
+                  <span className="activity-run-value activity-run-id" title={run.id}>
+                    {shortRunId(run.id)}
+                  </span>
+                  <CopyButton
+                    value={run.id}
+                    label={runIdLabel}
+                    className="activity-run-copy-button"
+                  />
+                </span>
+              </div>
+            </div>
+
+            <span className="activity-run-open" aria-hidden="true">
               {t("activity.app-workspace-activity-activity-run-list.8")}
             </span>
-          </Link>
-          <span className="activity-run-copies">
-            <CopyButton
-              value={run.workflow_id}
-              label={t("activity.app-workspace-activity-activity-run-list.4")}
-            />
-            {run.lead_id ? (
-              <CopyButton
-                value={run.lead_id}
-                label={t("activity.app-workspace-activity-activity-run-list.9")}
-              />
-            ) : null}
-            <CopyButton
-              value={run.id}
-              label={t("activity.app-workspace-activity-activity-run-list.10")}
-            />
-          </span>
+          </div>
         </li>
       ))}
     </ul>

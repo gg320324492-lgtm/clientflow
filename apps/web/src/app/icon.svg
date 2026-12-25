@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ClientFlow">
+  <!-- CF-211：与侧栏 Logo 一致的圆角方块 + 白色 CF；暗色下用亮主色配深色字，亮暗都清晰。 -->
+  <style>
+    .mark-bg { fill: #2456d6; }
+    .mark-fg { stroke: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .mark-bg { fill: #7fa8ff; }
+      .mark-fg { stroke: #0b1220; }
+    }
+  </style>
+  <rect class="mark-bg" width="64" height="64" rx="14" />
+  <g class="mark-fg" fill="none" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 36 22.5 A 12 12 0 1 0 36 41.5" />
+    <path d="M 42 21 H 51 M 42 21 V 44 M 42 32.5 H 49" />
+  </g>
+</svg>

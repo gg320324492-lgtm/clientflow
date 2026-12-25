@@ -53,6 +53,14 @@ The matching env template is
 redirect URI. The real `.env.local-rehearsal` is git-ignored and was never
 staged.
 
+> **CF-211 note (2026-12-25):** the example template also sets
+> `NEXT_PUBLIC_CSRF_COOKIE_NAME=cf_csrf` next to `SESSION_COOKIE_SECURE=false`.
+> With insecure cookies the API issues the unprefixed `cf_csrf` cookie, while
+> the staging web build defaults to `__Host-cf_csrf`; without the override every
+> local write failed with HTTP 403 `csrf_failed` (including the workflow editor).
+> The self-hosted smoke runbook already documented the same pairing
+> (`docs/runbooks/self-hosted-smoke-deployment.md`).
+
 ## The six practices
 
 | # | Practice | Result |

@@ -9,7 +9,10 @@ import {
 } from "@clientflow/api-client";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { I18nProvider } from "@/components/i18n-provider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locales";
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -318,7 +321,16 @@ describe("四个区域", () => {
     expect(screen.getByRole("region", { name: "画布" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "配置检查器" })).toBeInTheDocument();
     expect(screen.getByRole("banner", { name: "版本工具栏" })).toBeInTheDocument();
-    expect(screen.getByTestId("editor-draft-version")).toHaveTextContent("版本 v2");
+    // CF-211：版本/活动版本/脏状态拆成三个有间距的 pill 分段。
+    const draftPill = screen.getByTestId("editor-draft-version");
+    expect(draftPill).toHaveTextContent("草稿 v2");
+    expect(draftPill).toHaveClass("editor-toolbar-pill");
+    expect(screen.getByTestId("editor-active-version")).toHaveTextContent("活动版本 v1");
+    expect(screen.getByTestId("editor-active-version")).toHaveClass("editor-toolbar-pill");
+    const dirtyPill = screen.getByTestId("editor-dirty-state");
+    expect(dirtyPill).toHaveTextContent("已保存");
+    expect(dirtyPill).toHaveClass("editor-toolbar-pill");
+    expect(dirtyPill).toHaveAttribute("data-dirty", "false");
   });
 
   it("读取草稿的图，不创建新版本", async () => {
@@ -455,11 +467,39 @@ describe("检查器由 config_schema 渲染", () => {
       ),
     );
 
+    // 先改字段让草稿进入未保存状态，保存被拒后修改仍应保留。
+    await user.click(nodeOption("validate"));
+    await user.click(
+      within(screen.getByRole("complementary", { name: "配置检查器" })).getByLabelText(
+        "allow_extra_fields",
+      ),
+    );
+    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("未保存修改");
+
     await user.click(screen.getByRole("button", { name: "保存草稿" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("提交内容未通过校验");
     expect(screen.getByTestId("editor-server-detail")).toHaveTextContent("Graph is invalid.");
-    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("有未保存的修改");
+    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("未保存修改");
+  });
+
+  it("保存遇到 403 csrf_failed 时提示会话校验失败，而不是没有操作权限（CF-211）", async () => {
+    const { user, updateDraft } = await renderEditor();
+    updateDraft.mockRejectedValueOnce(
+      new ApiError(
+        403,
+        { type: "about:blank", code: "csrf_failed", detail: "CSRF validation failed." },
+        "PUT",
+      ),
+    );
+
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("会话校验失败");
+    expect(alert).toHaveTextContent("请刷新页面后重试");
+    expect(alert).not.toHaveTextContent("没有操作权限");
+    expect(alert).not.toHaveTextContent("无权");
   });
 });
 
@@ -467,15 +507,25 @@ describe("保存语义", () => {
   it("已有草稿时保存只调用 PUT，版本号不变", async () => {
     const { user, updateDraft, createDraft } = await renderEditor();
 
+    // 选中节点本身不算修改；改一个配置字段才进入未保存状态（CF-211 修正断言）。
     await user.click(nodeOption("qualify"));
-    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("有未保存的修改");
+    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("已保存");
+    await user.click(nodeOption("validate"));
+    await user.click(
+      within(screen.getByRole("complementary", { name: "配置检查器" })).getByLabelText(
+        "allow_extra_fields",
+      ),
+    );
+    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("未保存修改");
 
     await user.click(screen.getByRole("button", { name: "保存草稿" }));
 
     await waitFor(() => expect(updateDraft).toHaveBeenCalledTimes(1));
     expect(createDraft).not.toHaveBeenCalled();
-    expect(screen.getByTestId("editor-draft-version")).toHaveTextContent("版本 v2");
-    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("没有未保存的修改");
+    expect(screen.getByTestId("editor-draft-version")).toHaveTextContent("草稿 v2");
+    await waitFor(() =>
+      expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("已保存"),
+    );
   });
 
   it("没有草稿时进入编辑器只创建一次草稿，之后的保存走 PUT", async () => {
@@ -490,7 +540,7 @@ describe("保存语义", () => {
 
     await waitFor(() => expect(updateDraft).toHaveBeenCalledTimes(2));
     expect(createDraft).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("editor-draft-version")).toHaveTextContent("版本 v2");
+    expect(screen.getByTestId("editor-draft-version")).toHaveTextContent("草稿 v2");
   });
 
   it("校验走干跑端点并报告节点与连线数", async () => {
@@ -824,5 +874,29 @@ describe("发布与回滚确认", () => {
     await waitFor(() =>
       expect(rollbackWorkflow).toHaveBeenCalledWith("wf-1", { target_version_id: "wfv-3" }),
     );
+  });
+});
+
+describe("版本工具栏英文界面（CF-211）", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("English 下版本 pill 使用英文文案（Draft / Active version / Saved）", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en-US");
+    const fake = makeClient(WITH_DRAFT, CHAIN_GRAPH, ACTIVE_GRAPH);
+    render(
+      <I18nProvider>
+        <WorkflowEditor workflowId="wf-1" client={fake.client} />
+      </I18nProvider>,
+    );
+
+    const draftPill = await screen.findByTestId("editor-draft-version");
+    expect(draftPill).toHaveTextContent("Draft v2");
+    expect(screen.getByTestId("editor-active-version")).toHaveTextContent("Active version v1");
+    expect(screen.getByTestId("editor-dirty-state")).toHaveTextContent("Saved");
+    for (const chinese of ["草稿 v2", "活动版本", "已保存"]) {
+      expect(screen.queryByText(new RegExp(chinese))).not.toBeInTheDocument();
+    }
   });
 });

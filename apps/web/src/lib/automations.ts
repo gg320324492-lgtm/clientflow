@@ -94,19 +94,19 @@ export function isRunInFlight(state: string): boolean {
 }
 
 /**
- * 自动化暂停的固定说明。
+ * 自动化暂停的固定说明（CF-211：只导出 i18n key，由组件用当前语言的 ``t`` 求值，
+ * 避免模块导入时把语言冻结）。
  *
  * 只描述自动化暂停：阻断的是新触发，进行中的运行按已锁定版本继续。不提
  * provider 提交——那是紧急出站暂停的语义。
  */
-export const AUTOMATION_PAUSE_EXPLAINER =
-  tr("automations.lib-automations.7");
+export const AUTOMATION_PAUSE_EXPLAINER_KEY = "automations.lib-automations.7";
 
-/** 自动化处于已暂停状态时的状态提示。 */
-export const AUTOMATION_PAUSED_NOTICE = tr("automations.lib-automations.8");
+/** 自动化处于已暂停状态时的状态提示 key。 */
+export const AUTOMATION_PAUSED_NOTICE_KEY = "automations.lib-automations.8";
 
-/** 自动化处于已启用状态时的状态提示。 */
-export const AUTOMATION_ACTIVE_NOTICE = tr("automations.lib-automations.9");
+/** 自动化处于已启用状态时的状态提示 key。 */
+export const AUTOMATION_ACTIVE_NOTICE_KEY = "automations.lib-automations.9";
 
 export interface LastRunView {
   runId: string;
@@ -169,24 +169,21 @@ export function describeLastRun(
  * ------------------------------------------------------------------------- */
 
 /**
- * 紧急出站暂停的固定说明。
+ * 紧急出站暂停的固定说明 key（CF-211：由组件按当前语言求值）。
  *
  * 只描述紧急出站暂停：阻断的是新的 provider 提交，已提交给 provider 的请求
  * 不能撤回。不提「触发」——那是自动化暂停的语义。
  */
-export const EMERGENCY_PAUSE_EXPLAINER =
-  tr("automations.lib-automations.14");
+export const EMERGENCY_PAUSE_EXPLAINER_KEY = "automations.lib-automations.14";
 
-/** 紧急出站暂停生效时的状态提示。 */
-export const EMERGENCY_PAUSED_NOTICE =
-  tr("automations.lib-automations.15");
+/** 紧急出站暂停生效时的状态提示 key。 */
+export const EMERGENCY_PAUSED_NOTICE_KEY = "automations.lib-automations.15";
 
-/** 紧急出站暂停未生效时的状态提示。 */
-export const EMERGENCY_ACTIVE_NOTICE = tr("automations.lib-automations.16");
+/** 紧急出站暂停未生效时的状态提示 key。 */
+export const EMERGENCY_ACTIVE_NOTICE_KEY = "automations.lib-automations.16";
 
-/** 无 ``settings:manage`` 时的只读说明。 */
-export const EMERGENCY_READONLY_NOTICE =
-  tr("automations.lib-automations.17");
+/** 无 ``settings:manage`` 时的只读说明 key。 */
+export const EMERGENCY_READONLY_NOTICE_KEY = "automations.lib-automations.17";
 
 export interface EmergencyPauseView {
   paused: boolean;
@@ -203,7 +200,9 @@ export function describeEmergencyPause(state: EmergencyPauseState): EmergencyPau
   return {
     paused: state.paused,
     title: state.paused ? tr("automations.lib-automations.18") : tr("automations.lib-automations.19"),
-    message: state.paused ? EMERGENCY_PAUSED_NOTICE : EMERGENCY_ACTIVE_NOTICE,
+    message: state.paused
+      ? tr(EMERGENCY_PAUSED_NOTICE_KEY)
+      : tr(EMERGENCY_ACTIVE_NOTICE_KEY),
     changedText: state.changed_at ? formatActivityTimestamp(state.changed_at) : null,
   };
 }

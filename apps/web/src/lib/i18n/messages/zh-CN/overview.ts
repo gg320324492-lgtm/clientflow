@@ -30,7 +30,7 @@ export const messages: Record<string, string> = {
   "overview.app-workspace-overview-dashboard.25": "有线索等待人工复核",
   "overview.app-workspace-overview-dashboard.26": "最近窗口内有运行永久失败",
   "overview.app-workspace-overview-dashboard.27": "查看失败运行",
-  "overview.app-workspace-overview-dashboard.28": "当前不需要处理的事项。",
+  "overview.app-workspace-overview-dashboard.28": "一切正常，当前没有需要处理的事项。",
   "overview.app-workspace-overview-dashboard.29": "查看全部线索",
   "overview.lib-overview.1": "当前工作区的全部线索行数。",
   "overview.lib-overview.2": "按资格状态分组的全部线索数量；六种状态始终全部展示（含 0），顺序与接口一致。",

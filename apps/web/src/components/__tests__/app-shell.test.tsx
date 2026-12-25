@@ -45,6 +45,16 @@ describe("AppShell 布局骨架", () => {
     expect(within(main).getByText("页面内容")).toBeInTheDocument();
   });
 
+  it("顶栏铃铛与帮助气泡向下弹出，避免超出视口顶部（CF-215）", () => {
+    render(<AppShell>内容</AppShell>);
+    const header = screen.getByRole("banner");
+    const tooltips = header.querySelectorAll(".ui-tooltip");
+    expect(tooltips.length).toBeGreaterThanOrEqual(2);
+    tooltips.forEach((node) => {
+      expect(node).toHaveClass("ui-tooltip-bottom");
+    });
+  });
+
   it("顶栏展示账号邮箱并保留退出入口", () => {
     render(<AppShell>内容</AppShell>);
 

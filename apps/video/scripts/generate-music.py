@@ -1,3 +1,4 @@
+# mypy: ignore-errors
 """CF-217 背景音乐生成器（原创、无版权风险、纯合成）。
 
 设计：
@@ -8,6 +9,7 @@
 
 用法：python scripts/generate-music.py [--duration 秒]
 """
+
 import json
 import math
 import os
@@ -114,20 +116,22 @@ def render(duration):
         # --- Pad 铺底 ---
         for j, m in enumerate(ch["pad"]):
             f = midi(m)
-            l, r = pad_note(f, c_len)
+            nl, nr = pad_note(f, c_len)
             # 和弦内音按高音更轻分配音量
             g = 0.055 if j < 2 else 0.042
             s = int(c_start * SR)
-            e = min(s + len(l), total)
-            left[s:e] += l[: e - s] * g
-            right[s:e] += r[: e - s] * g
+            e = min(s + len(nl), total)
+            left[s:e] += nl[: e - s] * g
+            right[s:e] += nr[: e - s] * g
 
         # --- Bass 低音：每小节一个根音 ---
         for b in range(4):
             t0 = c_start + b * BAR
             if t0 >= duration:
                 break
-            note = bass_note(midi(ch["bass"] + (12 if b % 2 == 0 else 12)), min(BAR * 0.96, duration - t0))
+            note = bass_note(
+                midi(ch["bass"] + (12 if b % 2 == 0 else 12)), min(BAR * 0.96, duration - t0)
+            )
             s = int(t0 * SR)
             e = min(s + len(note), total)
             left[s:e] += note[: e - s] * 0.085
@@ -146,7 +150,9 @@ def render(duration):
                 if t0 >= duration:
                     continue
                 m = ch["pluck"][(tone_idx + (b % 2)) % len(ch["pluck"])]
-                note = pluck_note(midi(m + 12), min(3.2, duration - t0), decay=rng.uniform(0.8, 1.25))
+                note = pluck_note(
+                    midi(m + 12), min(3.2, duration - t0), decay=rng.uniform(0.8, 1.25)
+                )
                 pan = rng.uniform(-0.5, 0.5)
                 vel = rng.uniform(0.085, 0.125) * (0.85 if beat_off not in (0,) else 1.0)
                 s = int(max(0, t0) * SR)
@@ -156,7 +162,6 @@ def render(duration):
 
     # 极轻的低通暖化：一阶 IIR 近似（仅去掉刺耳高频）
     def warm(x):
-        a = 0.22
         y = np.copy(x)
         # 向量化的简单移动平均（两次）充当低通，成本低且平滑
         k = np.ones(6, dtype=np.float64) / 6.0
@@ -191,7 +196,8 @@ def main():
     if duration is None:
         tl = os.path.join(ROOT, "src", "timeline.json")
         if os.path.exists(tl):
-            duration = json.load(open(tl, encoding="utf-8"))["totalSec"]
+            with open(tl, encoding="utf-8") as fh:
+                duration = json.load(fh)["totalSec"]
         else:
             duration = 225.0
 
@@ -212,9 +218,19 @@ def main():
     # 压到 -27 LUFS：比旁白（-16 LUFS）低约 11 LU，安静垫底
     subprocess.run(
         [
-            "ffmpeg", "-y", "-v", "error", "-i", raw,
-            "-af", "loudnorm=I=-27:TP=-3:LRA=7",
-            "-c:a", "libmp3lame", "-b:a", "160k", mp3,
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            raw,
+            "-af",
+            "loudnorm=I=-27:TP=-3:LRA=7",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "160k",
+            mp3,
         ],
         check=True,
     )

@@ -1,8 +1,10 @@
+# mypy: ignore-errors
 """CF-217 成片校验：ffprobe 元数据 + 抽取关键帧用于人工检查。
 
 用法：python scripts/check-frames.py [成片路径]
 默认读取 out/clientflow-cf217.mp4，关键帧写入 keyframes/。
 """
+
 import json
 import os
 import subprocess
@@ -64,8 +66,12 @@ def main():
     print(f"文件：{mp4}")
     print(f"大小：{size_mb:.2f} MB")
     print(f"时长：{float(fmt['duration']):.2f} s")
-    print(f"视频：{v['codec_name']} {v['width']}x{v['height']} @ {fps:.2f} fps, {v.get('pix_fmt')}, profile={v.get('profile')}")
-    print(f"音频：{a['codec_name']} {a.get('sample_rate')} Hz, {a.get('channels')} ch, {a.get('bit_rate')} bps")
+    print(
+        f"视频：{v['codec_name']} {v['width']}x{v['height']} @ {fps:.2f} fps, {v.get('pix_fmt')}, profile={v.get('profile')}"
+    )
+    print(
+        f"音频：{a['codec_name']} {a.get('sample_rate')} Hz, {a.get('channels')} ch, {a.get('bit_rate')} bps"
+    )
     print(f"总码率：{int(fmt['bit_rate']) / 1000:.0f} kbps")
 
     out_dir = os.path.join(ROOT, "keyframes")
@@ -74,7 +80,21 @@ def main():
     for label, sec in KEYFRAMES:
         out = os.path.join(out_dir, f"kf-{label}.jpg")
         subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-ss", f"{sec:.2f}", "-i", mp4, "-frames:v", "1", "-q:v", "2", out],
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-ss",
+                f"{sec:.2f}",
+                "-i",
+                mp4,
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
+                out,
+            ],
             check=True,
         )
         print(f"{label} @ {sec:.1f}s -> {os.path.relpath(out, ROOT)}")

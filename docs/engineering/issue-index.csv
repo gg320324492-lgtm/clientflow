@@ -170,3 +170,4 @@ CF-211,523,https://github.com/gg320324492-lgtm/clientflow/issues/523,"界面细�
 CF-212,525,https://github.com/gg320324492-lgtm/clientflow/issues/525,"CF-212 复查修复：线索概览布局回退、英文冒号标签间距与细节小项",E07,M9,P1,completed,
 CF-213,527,https://github.com/gg320324492-lgtm/clientflow/issues/527,"视觉升级 1/3：shadcn 中性主题（方案 B）设计系统 + 控件原语 + 新应用外壳 / 登录页 / 总览",E07,M9,P1,completed,
 CF-214,529,https://github.com/gg320324492-lgtm/clientflow/issues/529,"Web 运行时镜像未复制 apps/web/public（自托管 Inter 字体 404）",E10,M9,P1,completed,
+CF-215,531,https://github.com/gg320324492-lgtm/clientflow/issues/531,"视觉升级 2/3：线索收件箱 / 线索详情 / 复核队列 / 活动记录（含运行详情）按 shadcn 中性主题重设计 + 顶栏 Tooltip 溢出修复",E07,M9,P1,completed,

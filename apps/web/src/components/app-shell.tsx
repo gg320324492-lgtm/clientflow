@@ -113,7 +113,7 @@ export function AppShell({ children }: AppShellProps) {
               </button>
 
               <div className="app-header-actions">
-                <Tooltip content={t("common.shell.notificationsEmpty")}>
+                <Tooltip content={t("common.shell.notificationsEmpty")} placement="bottom">
                   <button
                     type="button"
                     className="icon-button"
@@ -129,6 +129,7 @@ export function AppShell({ children }: AppShellProps) {
                 <LanguageSwitcher />
                 <Tooltip
                   content={interpolate(t("common.shell.helpBody"), { key: shortcutKey })}
+                  placement="bottom"
                 >
                   <button
                     type="button"

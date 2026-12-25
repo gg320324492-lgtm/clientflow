@@ -238,6 +238,18 @@ describe("Checkbox / Tooltip / Button 控件原语（CF-213）", () => {
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toHaveTextContent("帮助说明");
     expect(trigger.getAttribute("aria-describedby")).toBe(tooltip.id);
+    expect(tooltip.parentElement).toHaveClass("ui-tooltip-top");
+  });
+
+  it("Tooltip 支持 placement=bottom 向下弹出（CF-215 顶栏修复）", () => {
+    render(
+      <Tooltip content="通知中心暂无新消息" placement="bottom">
+        <button type="button" aria-label="通知">
+          bell
+        </button>
+      </Tooltip>,
+    );
+    expect(screen.getByRole("tooltip").parentElement).toHaveClass("ui-tooltip-bottom");
   });
 
   it("Button variants 与尺寸映射到统一 class", () => {

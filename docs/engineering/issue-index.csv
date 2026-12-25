@@ -172,3 +172,4 @@ CF-213,527,https://github.com/gg320324492-lgtm/clientflow/issues/527,"视觉升�
 CF-214,529,https://github.com/gg320324492-lgtm/clientflow/issues/529,"Web 运行时镜像未复制 apps/web/public（自托管 Inter 字体 404）",E10,M9,P1,completed,
 CF-215,531,https://github.com/gg320324492-lgtm/clientflow/issues/531,"视觉升级 2/3：线索收件箱 / 线索详情 / 复核队列 / 活动记录（含运行详情）按 shadcn 中性主题重设计 + 顶栏 Tooltip 溢出修复",E07,M9,P1,completed,
 CF-216,533,https://github.com/gg320324492-lgtm/clientflow/issues/533,"视觉升级 3/3：登录页正式化 + 设置 / 自动化 / 工作流编辑器重设计",E07,M9,P1,completed,
+CF-217,535,https://github.com/gg320324492-lgtm/clientflow/issues/535,用完整 Remotion 动画全面介绍 ClientFlow 功能（配音 + 字幕 + 音乐）,E07,M9,P1,completed,

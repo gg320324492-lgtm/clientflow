@@ -1,0 +1,26 @@
+{
+  "name": "@clientflow/video",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CF-217 ClientFlow 产品介绍视频（Remotion 声明式视频）源码与生成脚本。",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts ProductIntro out/clientflow-cf217.mp4",
+    "music": "python scripts/generate-music.py",
+    "audio": "node scripts/build-audio.mjs",
+    "typecheck": "tsc --noEmit",
+    "frames": "python scripts/check-frames.py"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "lucide-react": "^0.544.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.3"
+  }
+}

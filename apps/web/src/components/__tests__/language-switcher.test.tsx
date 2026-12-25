@@ -41,15 +41,15 @@ describe("语言切换", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByRole("heading", { name: "登录运营工作台" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "使用开发模式登录" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "登录 ClientFlow 工作台" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "以开发身份进入工作台" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "English" }));
 
     expect(
-      screen.getByRole("heading", { name: "Sign in to the operations workspace" }),
+      screen.getByRole("heading", { name: "Sign in to the ClientFlow workspace" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in with development mode" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enter the workspace with a development identity" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("en-US");
     expect(document.documentElement.lang).toBe("en-US");
@@ -81,7 +81,7 @@ describe("语言切换", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Sign in to the operations workspace" }),
+      screen.getByRole("heading", { name: "Sign in to the ClientFlow workspace" }),
     ).toBeInTheDocument();
   });
 });

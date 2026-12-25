@@ -76,7 +76,9 @@ WORKDIR /app
 # traced node_modules at /app/node_modules.
 COPY --from=builder --chown=clientflow:clientflow /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=clientflow:clientflow /app/apps/web/.next/static ./apps/web/.next/static
-RUN mkdir -p /app/apps/web/public
+# Static files in apps/web/public (e.g. the self-hosted Inter fonts added in
+# CF-213) are not part of the standalone output and must be copied explicitly.
+COPY --from=builder --chown=clientflow:clientflow /app/apps/web/public ./apps/web/public
 
 USER clientflow
 

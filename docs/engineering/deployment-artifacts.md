@@ -40,7 +40,9 @@ Both images are multi-stage and run as a non-root user (UID/GID 1001).
 - **`infra/docker/web.Dockerfile`** — pnpm workspace, three stages.
   - `deps`: manifests + `pnpm install --frozen-lockfile`.
   - `builder`: source + `pnpm --filter @clientflow/web build`.
-  - `runtime`: only `.next/standalone`, `.next/static` and an empty `public/`.
+  - `runtime`: only `.next/standalone`, `.next/static` and `public/` (copied
+    from the builder — it carries the self-hosted Inter fonts added in CF-213;
+    CF-214 fixed the missing copy).
   - `next.config.ts` now sets `output: "standalone"` and
     `outputFileTracingRoot` at the workspace root (required for pnpm
     monorepos). Local `next dev` / `next start` are unchanged.

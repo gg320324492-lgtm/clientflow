@@ -20,7 +20,7 @@ import { ActivityFeed } from "./activity-feed";
 export default function ActivityPage() {
   const { t } = useI18n();
   return (
-    <PageContainer width="wide" className="page-activity">
+    <PageContainer width="xl" className="page-activity">
       <header className="page-header">
         <p className="eyebrow">{t("activity.app-workspace-activity-page.2")}</p>
         <h1>{t("activity.app-workspace-activity-page.3")}</h1>

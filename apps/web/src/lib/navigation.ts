@@ -11,16 +11,23 @@ import { tr } from "@/lib/i18n/translate";
  * 导航用同一权限过滤。写操作（自动化暂停 ``workflow:manage``、紧急出站暂停
  * ``settings:manage``）不是导航权限，页面内各自判断。
  */
+/** CF-207：侧边栏按工作流阶段分组呈现。 */
+export type NavGroupId = "operations" | "automation" | "system";
+
+export const NAV_GROUPS: readonly NavGroupId[] = ["operations", "automation", "system"];
+
 export interface NavItem {
   href: string;
   label: string;
   description: string;
   permission: string;
+  group: NavGroupId;
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/",
+    group: "operations",
     get label() {
       return tr("nav.home.label");
     },
@@ -31,6 +38,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/leads",
+    group: "operations",
     get label() {
       return tr("nav.leads.label");
     },
@@ -41,6 +49,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/reviews",
+    group: "operations",
     get label() {
       return tr("nav.reviews.label");
     },
@@ -51,6 +60,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/activity",
+    group: "automation",
     get label() {
       return tr("nav.activity.label");
     },
@@ -61,6 +71,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/automations",
+    group: "automation",
     get label() {
       return tr("nav.automations.label");
     },
@@ -71,6 +82,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/settings",
+    group: "system",
     get label() {
       return tr("nav.settings.label");
     },
@@ -85,6 +97,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export function visibleNavItems(permissions: readonly string[]): NavItem[] {
   const granted = new Set(permissions);
   return NAV_ITEMS.filter((item) => granted.has(item.permission));
+}
+
+/** 把可见导航项按分组归并；空分组不返回，保持既有顺序。 */
+export function groupedNavItems(
+  items: readonly NavItem[],
+): { group: NavGroupId; items: NavItem[] }[] {
+  return NAV_GROUPS.map((group) => ({
+    group,
+    items: items.filter((item) => item.group === group),
+  })).filter((entry) => entry.items.length > 0);
 }
 
 /** 判断导航项是否处于激活状态（含子路由）。 */

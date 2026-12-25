@@ -42,7 +42,9 @@ export const QUALIFICATION_LABELS: Record<QualificationState, string> = {
 };
 
 /** 后端当前只在测试与种子数据中使用这两个值；未知值原样展示，不自造枚举。 */
-const LIFECYCLE_LABELS: Record<string, string> = {
+export const LIFECYCLE_STATES = ["new", "contacted"] as const;
+
+export const LIFECYCLE_LABELS: Record<string, string> = {
   get new() {
     return tr("leads.lib-leads-inbox.7");
   },
@@ -50,6 +52,15 @@ const LIFECYCLE_LABELS: Record<string, string> = {
     return tr("leads.lib-leads-inbox.8");
   },
 };
+
+/** 来源筛选的候选值（可自由输入）；datalist 只是输入提示，不是枚举限制。 */
+export const LEAD_SOURCE_SUGGESTIONS: readonly string[] = [
+  "website",
+  "referral",
+  "manual",
+  "import",
+  "event",
+];
 
 /** 后端声明的收件箱筛选参数 allowlist。 */
 export const INBOX_FILTER_KEYS = [

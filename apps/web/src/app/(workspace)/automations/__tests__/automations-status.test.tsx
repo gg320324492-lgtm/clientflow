@@ -267,6 +267,7 @@ describe("自动化状态：预置自动化区块", () => {
     const user = await renderPage(client);
 
     await user.click(within(followupCard()).getByRole("button", { name: "暂停自动化" }));
+    await user.click(within(followupCard()).getByRole("button", { name: "确认暂停" }));
 
     expect(call(client, "pauseWorkflow")).toHaveBeenCalledWith("wf-1");
     expect(await within(followupCard()).findByText("已暂停")).toBeInTheDocument();
@@ -289,6 +290,7 @@ describe("自动化状态：预置自动化区块", () => {
     const user = await renderPage(client);
 
     await user.click(within(followupCard()).getByRole("button", { name: "暂停自动化" }));
+    await user.click(within(followupCard()).getByRole("button", { name: "确认暂停" }));
     await within(followupCard()).findByText("已暂停");
 
     world.runs["wf-1"] = [
@@ -329,6 +331,7 @@ describe("自动化状态：预置自动化区块", () => {
     const user = await renderPage(client);
 
     await user.click(within(followupCard()).getByRole("button", { name: "暂停自动化" }));
+    await user.click(within(followupCard()).getByRole("button", { name: "确认暂停" }));
 
     const alert = await within(followupCard()).findByRole("alert");
     expect(within(alert).getByText("没有操作权限")).toBeInTheDocument();
@@ -426,7 +429,7 @@ describe("自动化状态：紧急出站暂停区块", () => {
     expect(
       within(region).getByText(/在发送时刻阻断新的 provider 提交；不能撤回已提交给 provider 的请求/),
     ).toBeInTheDocument();
-    expect(within(region).getByText("出站提交正常：新的 provider 提交未被阻断。")).toBeInTheDocument();
+    expect(within(region).getByText("新的 provider 提交未被阻断。")).toBeInTheDocument();
     expect(
       within(region).getByRole("button", { name: "暂停新的出站提交" }),
     ).toBeInTheDocument();
@@ -534,6 +537,8 @@ describe("自动化状态：两个控件彼此独立", () => {
     expect(automationsRegion().textContent).toMatch(/新触发/);
     expect(emergencyRegion().textContent).not.toMatch(/触发/);
     expect(emergencyRegion().textContent).toMatch(/新的 provider 提交/);
+    // 横幅标题与正文不再重复「出站提交正常」。
+    expect(emergencyRegion().textContent).not.toMatch(/出站提交正常：/);
   });
 
   it("暂停自动化不触碰紧急出站暂停", async () => {
@@ -541,6 +546,7 @@ describe("自动化状态：两个控件彼此独立", () => {
     const user = await renderPage(client);
 
     await user.click(within(followupCard()).getByRole("button", { name: "暂停自动化" }));
+    await user.click(within(followupCard()).getByRole("button", { name: "确认暂停" }));
     await within(followupCard()).findByText("已暂停");
 
     const region = emergencyRegion();

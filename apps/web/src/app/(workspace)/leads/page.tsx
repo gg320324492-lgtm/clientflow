@@ -20,7 +20,7 @@ import { LeadsInbox } from "./leads-inbox";
 export default function LeadsPage() {
   const { t } = useI18n();
   return (
-    <PageContainer width="wide" className="page-leads">
+    <PageContainer width="xl" className="page-leads">
       <header className="page-header">
         <p className="eyebrow">{t("leads.app-workspace-leads-page.2")}</p>
         <h1>{t("leads.app-workspace-leads-page.3")}</h1>

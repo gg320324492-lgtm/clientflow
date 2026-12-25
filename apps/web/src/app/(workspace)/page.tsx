@@ -18,7 +18,7 @@ import { OverviewDashboard } from "./overview-dashboard";
 export default function OverviewPage() {
   const { t } = useI18n();
   return (
-    <PageContainer className="page-overview">
+    <PageContainer width="xl" className="page-overview">
       <header className="page-header">
         <p className="eyebrow">{t("overview.app-workspace-page.2")}</p>
         <h1>{t("overview.app-workspace-page.3")}</h1>

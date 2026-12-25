@@ -85,11 +85,36 @@ describe("活动列表", () => {
     const list = screen.getByRole("list");
     expect(within(list).getByText("已成功")).toBeInTheDocument();
     expect(within(list).getByText("事件触发")).toBeInTheDocument();
-    expect(within(list).getAllByText("错误码")).toHaveLength(2);
-    expect(within(list).getAllByText("—")).toHaveLength(2);
+    // 没有错误码时不渲染「错误码 —」占位。
+    expect(within(list).queryByText("错误码")).not.toBeInTheDocument();
+    expect(within(list).queryByText("—")).not.toBeInTheDocument();
     expect(within(list).getByText("永久失败")).toBeInTheDocument();
     expect(within(list).getByText("人工触发")).toBeInTheDocument();
     expect(screen.getByText(/已加载 2 条/)).toBeInTheDocument();
+    expect(screen.getByText("共 2 条")).toBeInTheDocument();
+  });
+
+  it("UUID 缩略显示，有错误码时在元数据网格中展示", async () => {
+    const run = makeRun({
+      id: "12345678-90ab-cdef-1234-567890abcdef",
+      workflow_id: "abcdefgh-1111-2222-3333-444455556666",
+      lead_id: "99887766-aaaa-bbbb-cccc-ddddeeeeffff",
+      state: "permanently_failed",
+      error_code: "provider_timeout",
+    });
+    const client = makeClient({
+      listActivityRuns: vi.fn().mockResolvedValue(makePage({ items: [run] })),
+    });
+
+    render(<ActivityFeed client={client} />);
+
+    const link = await screen.findByRole("link", { name: /12345678/ });
+    expect(link).toHaveAttribute("href", "/activity/runs/12345678-90ab-cdef-1234-567890abcdef");
+    expect(within(link).getByText("12345678…")).toBeInTheDocument();
+    expect(within(link).queryByText("12345678-90ab-cdef-1234-567890abcdef")).not.toBeInTheDocument();
+    expect(within(link).getByText("错误码")).toBeInTheDocument();
+    expect(within(link).getByText("provider_timeout")).toBeInTheDocument();
+    expect(within(link).getByTitle("12345678-90ab-cdef-1234-567890abcdef")).toBeInTheDocument();
   });
 
   it("从 URL 读取筛选并转成 API 查询（日期转 UTC，不含 tenant_id）", async () => {

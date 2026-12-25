@@ -23,4 +23,16 @@ export const messages: Record<string, string> = {
   "titles.followUp": "跟进策略",
   "titles.qualification": "资格规则",
   "titles.workspace": "工作区设置",
+
+  // CF-207：外壳分组、通用操作与反馈文案
+  "common.navGroups.operations": "运营",
+  "common.navGroups.automation": "自动化",
+  "common.navGroups.system": "系统",
+  "common.copy": "复制",
+  "common.copied": "已复制",
+  "common.copyFailed": "复制失败，请手动复制。",
+  "common.cancel": "取消",
+  "common.confirm": "确认",
+  "common.closeToast": "关闭提示",
+  "common.accountMenu": "账号",
 };

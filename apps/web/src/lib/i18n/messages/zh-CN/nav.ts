@@ -12,6 +12,10 @@ export const messages: Record<string, string> = {
   "nav.settings.label": "设置",
   "nav.settings.description": "CRM 与邮件连接、发件人身份与字段映射",
 
+  "nav.groups.operations": "运营",
+  "nav.groups.automation": "自动化",
+  "nav.groups.system": "系统",
+
   "nav.roles.owner": "所有者",
   "nav.roles.admin": "管理员",
   "nav.roles.operator": "运营",

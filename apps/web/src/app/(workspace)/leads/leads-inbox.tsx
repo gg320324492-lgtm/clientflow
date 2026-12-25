@@ -255,6 +255,7 @@ export function LeadsInbox({ client: injectedClient }: LeadsInboxProps) {
         filters={filters}
         onApply={applyFilters}
         onClear={clearFilters}
+        client={client}
       />
 
       {status === "loading" ? <LoadingState label={t("leads.app-workspace-leads-leads-inbox.5")} /> : null}

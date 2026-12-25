@@ -254,6 +254,9 @@ export function ActivityFeed({ client: injectedClient }: ActivityFeedProps) {
           ) : null}
 
           <div className="activity-pager">
+            <p className="activity-pager-count">
+              {t("activity.app-workspace-activity-activity-feed.15", { v0: runs.length })}
+            </p>
             {current?.nextCursor ? (
               <button
                 type="button"

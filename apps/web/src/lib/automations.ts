@@ -7,7 +7,12 @@ import type {
   WorkflowVersionSummary,
 } from "@clientflow/api-client";
 
-import { formatActivityTimestamp, runDetailHref, runStateLabel } from "@/lib/activity";
+import {
+  formatActivityTimestamp,
+  formatRunDuration,
+  runDetailHref,
+  runStateLabel,
+} from "@/lib/activity";
 
 /**
  * 自动化状态页的展示纯函数（CF-075）。
@@ -118,6 +123,8 @@ export interface LastRunView {
   pinnedText: string;
   /** 一句话进度：进行中与已结束用不同措辞。 */
   progressText: string;
+  /** 运行耗时；未结束时显示进行中。 */
+  durationText: string;
 }
 
 /** 运行锁定版本的标签；版本历史里找不到时返回 ``null``。 */
@@ -153,6 +160,7 @@ export function describeLastRun(
     pinnedVersionLabel: pinned,
     pinnedText: pinned ? tr("automations.lib-automations.10", { v0: pinned }) : tr("automations.lib-automations.11"),
     progressText: inFlight ? tr("automations.lib-automations.12") : tr("automations.lib-automations.13", { v0: runStateLabel(run.state) }),
+    durationText: formatRunDuration(run.started_at, run.finished_at),
   };
 }
 

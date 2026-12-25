@@ -22,7 +22,7 @@ function SettingsTabsFallback() {
 export default function SettingsPage() {
   const { t } = useI18n();
   return (
-    <PageContainer className="page-settings">
+    <PageContainer width="wide" className="page-settings">
       <header className="page-header">
         <p className="eyebrow">{t("settings.app-workspace-settings-page.2")}</p>
         <h1>{t("settings.app-workspace-settings-page.3")}</h1>

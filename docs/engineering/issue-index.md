@@ -172,6 +172,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-204 | [#507](https://github.com/gg320324492-lgtm/clientflow/issues/507) | E10 | M9 | P1 | completed | — |
 | CF-205 | [#511](https://github.com/gg320324492-lgtm/clientflow/issues/511) | E10 | M9 | P1 | completed | — |
 | CF-206 | [#513](https://github.com/gg320324492-lgtm/clientflow/issues/513) | E07 | M9 | P1 | completed | — |
+| CF-207 | [#515](https://github.com/gg320324492-lgtm/clientflow/issues/515) | E07 | M9 | P1 | completed | — |
 
 ## Epic map
 
@@ -191,8 +192,8 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 
 ## Totals
 
-- Issues: **162**
-- Ready: **0** (—) · in progress: **0** (—) · completed: **159** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…206, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
+- Issues: **163**
+- Ready: **0** (—) · in progress: **0** (—) · completed: **160** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…207, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **0** (all milestone gates have passed; the three blocked issues wait on external conditions).
 
 The three blocked issues all wait on something outside the repository. [unblocking-checklist.md](unblocking-checklist.md) separates what can be practised on this machine from what a real deployment would additionally need.

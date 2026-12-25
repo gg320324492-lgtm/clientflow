@@ -80,6 +80,23 @@ describe("总览指标渲染", () => {
       "href",
       "/activity?state=waiting_for_review",
     );
+    // CF-207：四张 KPI 卡片都有底部链接，线索总数指向线索收件箱。
+    expect(within(metricCard("线索总数")).getByRole("link")).toHaveAttribute("href", "/leads");
+    expect(within(metricCard("最近 24 小时内永久失败")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/activity",
+    );
+
+    const attention = screen.getByRole("heading", { name: "需要关注" });
+    expect(attention).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /有线索等待人工复核/ })).toHaveAttribute(
+      "href",
+      "/reviews",
+    );
+    expect(screen.getByRole("link", { name: /最近窗口内有运行永久失败/ })).toHaveAttribute(
+      "href",
+      "/activity?state=permanently_failed",
+    );
 
     const counts = within(
       screen.getByRole("list", { name: "资格状态计数" }),

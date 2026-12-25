@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/components/i18n-provider";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import {
   RUN_SOURCES,
@@ -48,6 +48,7 @@ export function ActivityFilterBar({
   onClear,
 }: ActivityFilterBarProps) {
   const { t } = useI18n();
+  const errorCodeListId = useId();
   // 调用方以筛选键作为 key：URL 变化时表单重新挂载，天然重置。
   const [values, setValues] = useState<FormValues>(() => formFromFilters(filters));
 
@@ -109,10 +110,19 @@ export function ActivityFilterBar({
           <input
             name="error_code"
             type="text"
+            list={errorCodeListId}
+            autoComplete="off"
             placeholder={t("activity.app-workspace-activity-activity-filters.6")}
             value={values.errorCode}
             onChange={(event) => update("errorCode", event.target.value)}
           />
+          <datalist id={errorCodeListId}>
+            {["provider_timeout", "rate_limited", "webhook_rate_limited", "transport_disabled", "verification_disabled"].map(
+              (code) => (
+                <option key={code} value={code} />
+              ),
+            )}
+          </datalist>
         </label>
 
         <label className="filter-field">

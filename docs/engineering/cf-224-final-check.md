@@ -2,7 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#549](https://github.com/gg320324492-lgtm/clientflow/issues/549)
-- **PR:** [#NNN](https://github.com/gg320324492-lgtm/clientflow/pull/NNN)
+- **PR:** [#550](https://github.com/gg320324492-lgtm/clientflow/pull/550)
 - **基线：** `main` @ `60e8bd6`（CF-223 / PR #548，`README.en.md` 已合并）
 - **分支：** `chore/cf-224-final-check`
 - **关联文档：** [cf-222-final-repo-audit.md](cf-222-final-repo-audit.md) · [cf-222-local-cleanup.md](cf-222-local-cleanup.md) · [issue-index.md](issue-index.md) · [repository-structure.md](repository-structure.md) · [docs/README.md](../README.md)

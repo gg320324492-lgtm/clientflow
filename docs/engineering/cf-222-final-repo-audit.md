@@ -2,7 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#545](https://github.com/gg320324492-lgtm/clientflow/issues/545)
-- **PR:** 待创建（本卡 PR）
+- **PR:** [#546](https://github.com/gg320324492-lgtm/clientflow/pull/546)
 - **基线：** `main` @ `1c35037`（CF-221 / PR #544，v1.0.0）
 - **分支：** `chore/cf-222-final-cleanup`
 - **展示：** GitHub Release v1.0.0 视频附件 + README 顶部视频/界面预览（10 张正式截图，`docs/assets/`）

@@ -20,7 +20,7 @@ import hashlib
 import json
 import os
 import sys
-import time
+from contextlib import suppress
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NARRATION = os.path.join(ROOT, "scripts", "narration.json")
@@ -40,7 +40,7 @@ def load_edge_tts():
             "  set PYTHONPATH=E:/labcairn-local/tmp/edge-tts-lib\n"
             "然后重新运行本脚本。\n"
             f"原始错误：{exc}"
-        )
+        ) from exc
     return edge_tts
 
 
@@ -64,6 +64,15 @@ def load_manifest(path):
         return {}
 
 
+def _valid_mp3(path):
+    return os.path.exists(path) and os.path.getsize(path) >= 1024
+
+
+def _read_json(path):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def save_manifest(path, manifest):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -76,21 +85,18 @@ async def synth_line(edge_tts, text, voice, rate, pitch, out_path):
     for attempt in range(1, MAX_ATTEMPTS + 1):
         tmp_path = f"{out_path}.part"
         try:
-            if os.path.exists(tmp_path):
+            with suppress(OSError):
                 os.remove(tmp_path)
             communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
             await communicate.save(tmp_path)
-            if not os.path.exists(tmp_path) or os.path.getsize(tmp_path) < 1024:
+            if not await asyncio.to_thread(_valid_mp3, tmp_path):
                 raise RuntimeError("Edge TTS 返回了空音频")
-            os.replace(tmp_path, out_path)
+            await asyncio.to_thread(os.replace, tmp_path, out_path)
             return
         except Exception as exc:  # noqa: BLE001 - 网络/端点错误统一重试
             last_error = exc
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
+            with suppress(OSError):
+                os.remove(tmp_path)
             if attempt < MAX_ATTEMPTS:
                 delay = RETRY_BASE_SEC * (2 ** (attempt - 1))
                 print(
@@ -101,7 +107,7 @@ async def synth_line(edge_tts, text, voice, rate, pitch, out_path):
     raise RuntimeError(
         f"合成失败（已重试 {MAX_ATTEMPTS} 次）：voice={voice} rate={rate} pitch={pitch}\n"
         f"文本：{text}\n最后错误：{last_error}"
-    )
+    ) from last_error
 
 
 async def run(args):
@@ -114,8 +120,7 @@ async def run(args):
         out_dir = os.path.join(ROOT, out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
-    with open(narration_path, encoding="utf-8") as fh:
-        narration = json.load(fh)
+    narration = await asyncio.to_thread(_read_json, narration_path)
 
     voice = args.voice or narration.get("voice") or "zh-CN-XiaoxiaoNeural"
     rate = args.rate or narration.get("rate") or "-6%"
@@ -138,7 +143,7 @@ async def run(args):
             out_path = os.path.join(out_dir, name)
             key = line_key(text, voice, rate, pitch)
             cached = manifest.get(name, {}).get("key") == key
-            if not args.force and cached and os.path.exists(out_path):
+            if not args.force and cached and await asyncio.to_thread(os.path.exists, out_path):
                 skipped += 1
                 continue
             print(f"tts: {name} ({len(text)} 字)")
@@ -150,11 +155,11 @@ async def run(args):
                 "pitch": pitch,
                 "text": text,
             }
-            save_manifest(manifest_path, manifest)
+            await asyncio.to_thread(save_manifest, manifest_path, manifest)
             made += 1
             await asyncio.sleep(0.15)
 
-    save_manifest(manifest_path, manifest)
+    await asyncio.to_thread(save_manifest, manifest_path, manifest)
     print(f"TTS 完成：共 {total} 句，新生成 {made} 句，复用 {skipped} 句 → {out_dir}")
 
 
@@ -170,10 +175,10 @@ def main():
     try:
         asyncio.run(run(args))
     except KeyboardInterrupt:
-        raise SystemExit("已取消")
+        raise SystemExit("已取消") from None
     except Exception as exc:  # noqa: BLE001
         print(f"TTS 失败：{exc}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

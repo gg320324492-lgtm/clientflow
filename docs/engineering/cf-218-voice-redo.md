@@ -2,7 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#537](https://github.com/gg320324492-lgtm/clientflow/issues/537)
-- **PR:** 待创建（见 PR 链接）
+- **PR:** [#538](https://github.com/gg320324492-lgtm/clientflow/pull/538)
 - **关联文档：** [cf-217-product-video.md](cf-217-product-video.md)（第 10 节「配音升级（CF-218）」含 29 句文案润色记录）
 - **视频工程：** [`apps/video/`](../../apps/video/)
 - **新成片：** `deliverables/cf-218-clientflow-product-video/ClientFlow-product-intro-cf218.mp4`（本地交付目录，不入库）

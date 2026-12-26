@@ -18,11 +18,14 @@ describe("视觉升级 3/3（CF-216）", () => {
     expect(css).toContain("mask-image: radial-gradient(ellipse 80% 70% at 28% 26%");
   });
 
-  it("登录页把环境说明收纳为可折叠 details，保留主题与语言切换", () => {
-    expect(loginPanel).toContain("<details className=\"login-env-notes\">");
+  it("登录页保留主题与语言切换，不再包含环境说明或开发环境徽标（CF-219）", () => {
     expect(loginPanel).toContain("<ThemeToggle />");
     expect(loginPanel).toContain("<LanguageSwitcher />");
-    expect(loginPanel).not.toContain("className=\"dev-banner\"");
+    expect(loginPanel).not.toContain("login-env-notes");
+    expect(loginPanel).not.toContain("<details");
+    expect(loginPanel).not.toContain("env-badge");
+    expect(loginPanel).not.toContain("dev-banner");
+    expect(loginPanel).not.toContain("login-brand-env");
   });
 
   it("登录页中英文文案同步且不含口号式旧文案", () => {
@@ -35,9 +38,7 @@ describe("视觉升级 3/3（CF-216）", () => {
       "auth.login.brandPointLeads",
       "auth.login.brandPointReviews",
       "auth.login.brandPointAutomation",
-      "auth.login.brandEnv",
       "auth.login.brandCopyright",
-      "auth.login.environmentTitle",
     ] as const;
     for (const key of keys) {
       expect(zh[key], key).toBeTruthy();
@@ -45,7 +46,18 @@ describe("视觉升级 3/3（CF-216）", () => {
     }
     expect(zh["auth.login.brandHeadline"]).toBe("CRM 之上的 AI 线索运营层");
     expect(en["auth.login.brandHeadline"]).toBe("The AI lead operations layer above your CRM");
-    expect(zh["auth.login.submit"]).toBe("以开发身份进入工作台");
+    expect(zh["auth.login.submit"]).toBe("登录工作台");
+    expect(en["auth.login.submit"]).toBe("Sign in to workspace");
+    for (const removed of [
+      "auth.login.brandEnv",
+      "auth.login.environmentTitle",
+      "auth.login.devBannerTitle",
+      "auth.login.devBannerBody",
+      "auth.login.footnote",
+    ]) {
+      expect(zh[removed], removed).toBeUndefined();
+      expect(en[removed], removed).toBeUndefined();
+    }
   });
 
   it("设置标签栏为下划线选中态并保持 sticky", () => {

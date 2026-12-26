@@ -51,10 +51,10 @@ function BrandPointIcon({ kind }: { kind: (typeof BRAND_POINTS)[number]["icon"] 
 }
 
 /**
- * 登录页（CF-216 企业级正式版）。
+ * 登录页（CF-216 企业级正式版，CF-219 正式结项清理）。
  *
  * 页面与生产登录走同一个认证适配器边界：浏览器整页跳转到 ``/auth/login``，
- * 由后端决定实际身份提供方。OD-17 完成后只需改后端配置，不改本页面。
+ * 由后端决定实际身份提供方。
  */
 export function LoginPanel() {
   const searchParams = useSearchParams();
@@ -81,7 +81,6 @@ export function LoginPanel() {
             CF
           </span>
           <span className="app-brand-name">ClientFlow</span>
-          <span className="env-badge">{t("common.envBadge")}</span>
         </div>
 
         <div className="login-brand-copy">
@@ -100,7 +99,6 @@ export function LoginPanel() {
         </div>
 
         <div className="login-brand-meta">
-          <p className="login-brand-env">{t("auth.login.brandEnv")}</p>
           <p className="login-brand-copyright">{t("auth.login.brandCopyright")}</p>
         </div>
       </aside>
@@ -112,11 +110,6 @@ export function LoginPanel() {
         </div>
 
         <div className="login-card">
-          <div className="login-brand">
-            <span className="app-brand-name">ClientFlow</span>
-            <span className="env-badge">{t("common.envBadge")}</span>
-          </div>
-
           <p className="login-eyebrow">{t("auth.login.formEyebrow")}</p>
           <h1 id="login-title">{t("auth.login.title")}</h1>
           <p className="login-lead">{t("auth.login.lead")}</p>
@@ -137,15 +130,6 @@ export function LoginPanel() {
           >
             {t("auth.login.submit")}
           </PendingButton>
-
-          <details className="login-env-notes">
-            <summary>{t("auth.login.environmentTitle")}</summary>
-            <div className="login-env-notes-body">
-              <p className="login-env-notes-heading">{t("auth.login.devBannerTitle")}</p>
-              <p>{t("auth.login.devBannerBody")}</p>
-              <p>{t("auth.login.footnote")}</p>
-            </div>
-          </details>
         </div>
       </section>
     </div>

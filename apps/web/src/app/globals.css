@@ -399,8 +399,7 @@ code {
   flex-wrap: wrap;
 }
 
-.app-brand,
-.login-brand {
+.app-brand {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -411,17 +410,6 @@ code {
   font-size: 1.1rem;
   letter-spacing: 0.01em;
   line-height: 1.2;
-}
-
-.env-badge {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--warning-text);
-  background: var(--warning-surface);
-  border: 1px solid var(--warning-border);
-  border-radius: 999px;
-  padding: 1px 9px;
-  white-space: nowrap;
 }
 
 .app-workspace {
@@ -511,10 +499,6 @@ code {
 
 .theme-toggle svg {
   flex: none;
-}
-
-.login-brand .theme-toggle {
-  margin-left: auto;
 }
 
 .app-body {
@@ -1030,9 +1014,8 @@ code {
 
 .login-page {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 32px 16px;
+  display: block;
+  padding: 0;
 }
 
 .login-card {
@@ -1060,24 +1043,6 @@ code {
   color: var(--text-muted);
 }
 
-.dev-banner {
-  border: 1px solid var(--warning-border);
-  background: var(--warning-surface);
-  border-radius: 10px;
-  padding: 12px 14px;
-  color: var(--warning-text);
-  font-size: 0.88rem;
-}
-
-.dev-banner strong {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.dev-banner p {
-  margin: 0;
-}
-
 .login-target {
   margin: 0;
   font-size: 0.9rem;
@@ -1088,12 +1053,6 @@ code {
 /* 登录页主按钮沿用既有紧凑视觉，仅提高特异性覆盖统一按钮令牌。 */
 .login-page .button-primary {
   padding: 9px 16px;
-}
-
-.login-footnote {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--text-muted);
 }
 
 /* ---------- 响应式（CF-199） ---------- */
@@ -5593,14 +5552,6 @@ a.button-secondary {
   opacity: 0.72;
 }
 
-/* ---------- 9. 顶栏环境徽标：降低存在感，保持 AA 对比度 ---------- */
-.env-badge {
-  background: transparent;
-  border-color: var(--warning-border);
-  color: var(--warning-text);
-  font-weight: var(--weight-medium);
-}
-
 /* ---------- 10. 侧栏底部版本号 ---------- */
 .app-nav-version {
   margin: var(--space-6) 0 0;
@@ -7248,16 +7199,6 @@ body {
   letter-spacing: -0.01em;
 }
 
-.env-badge {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--text-muted);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-medium);
-}
-
 .app-workspace {
   display: flex;
   flex-direction: column;
@@ -7569,10 +7510,11 @@ body {
   padding: 28px var(--content-gutter) 60px;
 }
 
-/* ---------- 登录页（CF-213 分屏） ---------- */
+/* ---------- 登录页（CF-213 分屏，CF-219 固定分栏） ---------- */
 .login-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  grid-template-columns: minmax(420px, 46%) minmax(0, 1fr);
+  width: 100%;
   min-height: 100vh;
   background: var(--bg);
 }
@@ -7609,12 +7551,6 @@ body {
 .login-brand-panel .app-brand-mark {
   background: #fafafa;
   color: #09090b;
-}
-
-.login-brand-panel .env-badge {
-  border-color: rgb(255 255 255 / 18%);
-  background: rgb(255 255 255 / 8%);
-  color: #d4d4d8;
 }
 
 .login-brand-panel .app-brand-name {
@@ -7675,17 +7611,12 @@ body {
   color: #fafafa;
 }
 
-.login-brand-env {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: #a1a1aa;
-}
-
 .login-panel {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   padding: 64px 24px 40px;
   background: var(--bg);
 }
@@ -7741,10 +7672,6 @@ body {
   box-shadow: none;
 }
 
-.login-card .login-brand {
-  display: none;
-}
-
 .login-eyebrow {
   margin: 0 0 6px;
   font-size: 0.6875rem;
@@ -7769,29 +7696,6 @@ body {
   color: var(--text-muted);
 }
 
-.login-card .dev-banner {
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
-}
-
-.login-card .dev-banner strong {
-  display: block;
-  margin-bottom: 3px;
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-semibold);
-}
-
-.login-card .dev-banner p {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 .login-card .login-target {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
@@ -7800,13 +7704,6 @@ body {
 .login-submit {
   width: 100%;
   margin-top: 4px;
-}
-
-.login-footnote {
-  margin: 16px 0 0;
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
-  color: var(--text-muted);
 }
 
 /* ---------- 总览 2.0（CF-213） ---------- */
@@ -8034,7 +7931,7 @@ body {
 
 @media (max-width: 900px) {
   .login-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .login-brand-panel {
@@ -9029,12 +8926,6 @@ body {
  * ========================================================================== */
 
 /* ---------- 登录页（企业级正式版） ---------- */
-.login-shell {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
-  min-height: 100vh;
-  background: var(--bg);
-}
-
 .login-brand-panel {
   position: relative;
   isolation: isolate;
@@ -9077,16 +8968,6 @@ body {
   border-radius: 8px;
   background: #fafafa;
   color: #09090b;
-}
-
-.login-brand-panel .env-badge {
-  border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 999px;
-  padding: 2px 9px;
-  background: rgb(255 255 255 / 6%);
-  color: #d4d4d8;
-  font-size: 0.72rem;
-  font-weight: 500;
 }
 
 .login-brand-panel .app-brand-name {
@@ -9156,7 +9037,6 @@ body {
   gap: 4px;
 }
 
-.login-brand-env,
 .login-brand-copyright {
   margin: 0;
   font-size: var(--font-size-xs);
@@ -9246,53 +9126,6 @@ body {
   font-weight: var(--weight-semibold);
 }
 
-.login-env-notes {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-  font-size: var(--font-size-xs);
-  line-height: 1.6;
-  color: var(--text-muted);
-}
-
-.login-env-notes summary {
-  width: fit-content;
-  cursor: pointer;
-  font-weight: var(--weight-medium);
-  color: var(--text-muted);
-  border-radius: 4px;
-}
-
-.login-env-notes summary:hover {
-  color: var(--text);
-}
-
-.login-env-notes summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.login-env-notes-body {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-muted);
-}
-
-.login-env-notes-body p {
-  margin: 0 0 6px;
-}
-
-.login-env-notes-body p:last-child {
-  margin-bottom: 0;
-}
-
-.login-env-notes-heading {
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-}
-
 @media (max-width: 900px) {
   .login-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -9310,8 +9143,7 @@ body {
     font-size: 1.5rem;
   }
 
-  .login-brand-points,
-  .login-brand-meta .login-brand-env {
+  .login-brand-points {
     display: none;
   }
 

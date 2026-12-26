@@ -1,7 +1,6 @@
 export const messages: Record<string, string> = {
   "common.loading": "正在加载…",
   "common.retry": "重试",
-  "common.envBadge": "开发环境",
   "common.workspaceLabel": "当前工作区",
   "common.workspaceFallback": "工作区",
   "common.mainNav": "主导航",

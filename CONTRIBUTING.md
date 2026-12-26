@@ -9,7 +9,7 @@
 
 ## Current authorization state
 
-M0–M8 are complete, and M9's in-repository engineering work is closed — the RC2 assessment returned GO with conditions and the C1 rehearsal passed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
+M0–M8 are complete, and M9's in-repository engineering work is closed — the RC2 assessment returned GO with conditions, the C1 rehearsal passed, and the CF-220 closeout audit completed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
 
 ## Agent task protocol
 
@@ -32,11 +32,11 @@ The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; 
 The repository is organized by **directory level**, defined in [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md):
 
 - **L1** (repo root): fixed allowlist — `apps/`, `backend/`, `packages/`, `evals/`, `tests/`, `infra/`, `docs/`, `.github/`, plus ignored `deliverables/` and `_local/`. A new L1 directory needs an issue, an ADR and an update to the structure document.
-- **L2**: one concern per folder — a backend module (`identity`, `leads`, `workflows`…), a docs category, or a process (`api`, `worker`, `web`). No `utils/`, `common/`, `misc/`.
+- **L2**: one concern per folder — a backend module (`identity`, `leads`, `workflows`…), a docs category, or a process (`api`, `worker`, `scheduler`, `web`, `video`). No `utils/`, `common/`, `misc/`.
 - **L3**: a sub-capability (`leads/intake`) or a spec version (`specs/v0.2.1`).
 - **L4**: tests, migrations, fixtures, assets for that capability. Hand-written code stops here.
 
-Do not create empty scaffolding directories. Create a directory with its first real file, in the milestone authorized to produce it. Never commit secrets, real customer data, build output or generated artifacts (the OpenAPI client is the single exception, with a drift check).
+Do not create empty scaffolding directories. Create a directory with its first real file, in the milestone authorized to produce it. Never commit secrets, real customer data, build output or generated artifacts. The shared TypeScript client in `packages/api-client/` is handwritten and committed; no generated code is committed today (see `apps/web/README.md`).
 
 **No development files on the C drive.** All generated files (source, tests, fixtures, logs, data, caches, exports, scratch scripts) must stay under the project folder (`E:\ClientFlow`) or its ignored `_local/` and `deliverables/` directories. Short-lived C-drive testing is allowed only if the temp files are deleted immediately; prefer testing only under the project folder. Desktop deliverables are allowed only when the owner explicitly requests them.
 

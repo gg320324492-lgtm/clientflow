@@ -1,6 +1,6 @@
 # Security Policy
 
-ClientFlow is an in-progress project. Do not submit real credentials, customer data, private lead/contact records or production payloads to this public repository.
+ClientFlow is a portfolio project built to commercial standards. Do not submit real credentials, customer data, private lead/contact records or production payloads to this public repository.
 
 ## Reporting
 
@@ -20,4 +20,4 @@ Use synthetic fixtures only in public tests and demos. Do not upload customer pe
 
 ## Current status
 
-No production deployment or live provider integration is authorized by this specification handoff.
+No production deployment or live provider integration is enabled in this repository; real staging deployment and outbound remain blocked on external inputs (CF-104 / OD-03).

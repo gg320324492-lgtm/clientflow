@@ -6,6 +6,8 @@
 - **性质：** 只读发布审计。除本报告与 `docs/engineering/issue-index.*` 外未修改任何文件；未修改业务代码。
 - **结论：** **GO with conditions**（代码可交付、作品集与本机试点演示可验收）。真实部署与生产外发仍为 **NO-GO**，原因是外部前提而非代码缺陷。
 
+> **后续更新（CF-220 复核注记，2026-12-26）：** 本报告是 2026-12-13 的时点快照，正文保留当时的证据与结论。此后：条件 **C1** 已由 CF-188（2026-12-14）在 RC2 SHA 上重跑本机五容器演练关闭（见 [local-staging-rehearsal.md](local-staging-rehearsal.md)）；条件 **C2** 已由 [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md) 关闭——两项依赖审计于 2026-12-14 晋升为必需检查，`main-protection` ruleset 现为九项必需检查；**K-6** 已由 CF-203 接入 informational Trivy `image-scan`；**K-7** 已由 CF-208 关闭；**K-8** 已提供在线红队运行器（CF-204，非 CI 默认）。结项时（CF-220）迁移 head 为 `0042_rate_limit_window`，全量测试收集 1852 项（非集成 1100 / 集成 752），见 [cf-220-closeout-audit.md](../engineering/cf-220-closeout-audit.md)。
+
 ---
 
 ## 1. 结论摘要
@@ -18,7 +20,7 @@ CF-102 给出的八个硬阻塞在 RC2 上全部有可复核证据：
 RC2 的增量风险主要不在产品代码，而在“最后一公里”的部署证据：
 
 1. 最近一次完整的五容器 staging 演练（CF-129）运行于 2026-12-09，早于 CF-114、CF-181…CF-185。RC2 的代码尚未在组合拓扑中重新走一遍。
-2. 仓库实际运行九项 CI，但 `main-protection` ruleset 只把其中七项设为必需；两项依赖审计是“运行但不阻断合并”。
+2. 仓库实际运行九项 CI，但 `main-protection` ruleset 只把其中七项设为必需；两项依赖审计是“运行但不阻断合并”。（后续：2026-12-14 两项依赖审计已晋升为必需检查，ruleset 现为九项，见 `DECISION-20261214-01`。）
 3. 真实外发（CF-104）、真实 CRM 决策（CF-115/CF-116）仍被外部条件阻塞；按设计，`SendEmail` 与 `CRMUpsert` 没有执行器，系统在结构上不能向外部发送。
 
 因此：
@@ -86,7 +88,7 @@ RC2 的增量风险主要不在产品代码，而在“最后一公里”的部�
 
 | 退出项 | 证据 | 结论 |
 | --- | --- | --- |
-| 部署 | [`local-staging-rehearsal.md`](local-staging-rehearsal.md)：五容器从示例 env 启动，迁移作为一次性门禁，`/health/ready` 经 Next.js 代理返回 200 | **通过（2026-12-09）**；需在 RC2 SHA 上重跑（条件 C1） |
+| 部署 | [`local-staging-rehearsal.md`](local-staging-rehearsal.md)：五容器从示例 env 启动，迁移作为一次性门禁，`/health/ready` 经 Next.js 代理返回 200 | **通过（2026-12-09）**；已由 CF-188 于 2026-12-14 在 RC2 SHA 重跑通过（条件 C1 关闭） |
 | 监控 | `GET /ops/status`（Admin/Owner，只读计数与时间戳，2s `statement_timeout`）；请求 ID 与 JSON 访问日志 | **通过**；`tests/test_ops_status.py` 覆盖权限与只读性 |
 | 备份恢复 | CF-124 演练：恢复后迁移版本、表数、关键行数、`/health/ready` 全部一致 | **通过（本机）**；真实主机备份仍为外部前提 |
 | 故障注入 | CF-125：数据库中断、worker 在副作用边界被杀、provider webhook 乱序、签名时间戳 300s 边界 | **通过**；9 个 `reliability` 测试 |
@@ -154,9 +156,9 @@ PR #471 上九项检查全部通过：
 | Specification hashes | pass |
 | actionlint | pass |
 
-**发现（M 级，策略而非代码）：** `main-protection` ruleset（id `28853352`）的 `required_status_checks` 只包含七项；两项依赖审计会运行但不阻断合并。`DECISION-20261208-02` 明确“每个 PR job 都成为必需检查”，但新增的审计 job 未被自动提升。需要 owner 决策：把两项依赖审计加入必需检查，或书面接受其建议性质（条件 C2）。
+**发现（M 级，策略而非代码）：** `main-protection` ruleset（id `28853352`）的 `required_status_checks` 只包含七项；两项依赖审计会运行但不阻断合并。`DECISION-20261208-02` 明确“每个 PR job 都成为必需检查”，但新增的审计 job 未被自动提升。需要 owner 决策：把两项依赖审计加入必需检查，或书面接受其建议性质（条件 C2）。（后续：2026-12-14 两项依赖审计已晋升为必需检查，C2 关闭，见 `DECISION-20261214-01`。）
 
-### 7.2 测试规模（`30568ac`）
+### 7.2 测试规模（`30568ac`；2026-12-13 时点）
 
 | 范围 | 收集数 |
 | --- | --- |
@@ -167,6 +169,8 @@ PR #471 上九项检查全部通过：
 | `authorization` 标记 | 70 |
 | `redteam` 标记 | 22 |
 | `reliability` 标记 | 9 |
+
+> 结项时（CF-220，2026-12-26）全量收集 **1852** 项：非集成 1100 / 集成 752；标记 tenant 239 / authorization 91 / redteam 22 / reliability 9。
 
 本次动态验证：
 
@@ -187,7 +191,7 @@ PR #471 上九项检查全部通过：
 | --- | --- | --- |
 | 进程内限流 | 多副本时每个副本独立计数 | 单实例 pilot 可接受；多副本前引入共享存储 |
 | 单 provider → 单租户 webhook | 共享部署无法按租户分别接收 | 构造期校验并记录限制；多租户化前需重构 resolver |
-| 无容器/OS 镜像扫描（K-6） | 基础镜像漏洞不可见 | 后续接入 Trivy/Grype |
+| 容器/OS 镜像扫描（K-6） | 已接入（CF-203，informational） | Trivy `image-scan` job 扫描 backend/web 镜像；非必需检查，见 [container-image-scanning.md](../engineering/container-image-scanning.md) |
 | 合成租户矩阵（K-7） | 已关闭（CF-208） | 真实产品路由跨租户矩阵 + 路由覆盖台账，见 [`cf-208-tenant-isolation-real-routes.md`](../engineering/cf-208-tenant-isolation-real-routes.md) |
 | 脚本化红队（K-8） | 已提供在线红队运行器（CF-204），需显式配置凭据且不在 CI 默认执行 | 上线 AI provider 前后按需配置凭据运行在线红队 |
 | 真实外发未启用 | `SendEmail`/`CRMUpsert` 无执行器 | 设计如此；CF-104 依赖 staging + OD-03 |
@@ -198,8 +202,8 @@ PR #471 上九项检查全部通过：
 
 ### 8.1 发布条件（GO with conditions）
 
-- **C1（演示前必须）：** 在 RC2 SHA 上重跑 [`local-staging-rehearsal.md`](local-staging-rehearsal.md) 的六项实践，至少覆盖五容器启动、迁移门禁、`/health/ready`、试点手册、合成 webhook 与 scheduler 保留任务。当前演练早于 CF-114/181…185。
-- **C2（合并策略，owner 决策）：** 将 `Dependencies — Python` 与 `Dependencies — Web` 提升为必需检查，或明确接受其为建议性检查。
+- **C1（演示前必须，已关闭 2026-12-14）：** 在 RC2 SHA 上重跑 [`local-staging-rehearsal.md`](local-staging-rehearsal.md) 的六项实践，至少覆盖五容器启动、迁移门禁、`/health/ready`、试点手册、合成 webhook 与 scheduler 保留任务。已由 CF-188 在 RC2 SHA 重跑通过。
+- **C2（合并策略，owner 决策，已关闭 2026-12-14）：** 将 `Dependencies — Python` 与 `Dependencies — Web` 提升为必需检查，或明确接受其为建议性检查。两项依赖审计已晋升为必需检查（`DECISION-20261214-01`）。
 - **C3（真实外发前必须）：** 真实 staging 主机、DNS/TLS、真实 WorkOS 会话与 OD-03 发件域/DPA；在此之前 CF-104 不得启动。
 - **C4（外部决策）：** CF-115/CF-116 的 CRM webhook/字段决策仍阻塞；不影响本机演示。
 - **C5（建议）：** 接入容器/OS 镜像扫描；补在线模型红队；多副本部署前替换进程内限流。
@@ -258,4 +262,4 @@ gh pr checks 471
 gh api repos/gg320324492-lgtm/clientflow/rulesets/28853352
 ```
 
-结果：迁移 head `0041_suppression_erased`；全量收集 1799；非集成 1084 通过；定向 48 + 4 + 22 通过；PR #471 九项检查通过；ruleset 必需检查七项。
+结果：迁移 head `0041_suppression_erased`；全量收集 1799；非集成 1084 通过；定向 48 + 4 + 22 通过；PR #471 九项检查通过；ruleset 必需检查七项（2026-12-13 时点；2026-12-14 起为九项）。

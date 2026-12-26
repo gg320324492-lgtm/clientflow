@@ -2,6 +2,8 @@
 
 本阶段把底层设计语言整体切换为 **shadcn/ui · zinc 中性黑白**，交付一套自建控件原语、新应用外壳、分屏登录页与总览 2.0。只改 `apps/web` 与文档，不改后端、不动业务逻辑，不引入 Tailwind 或新 npm 依赖（保持纯 CSS + React）。
 
+> **后续变更（CF-216 / CF-219）：** 本文记录的首版分屏登录页（含开发环境 pill、dev mock 提示、开发模式登录按钮）已由 CF-216 正式化、CF-219 清除环境说明并稳定布局；见 [cf-216-design-refresh-phase3.md](cf-216-design-refresh-phase3.md) 与 [cf-219-formal-closeout.md](cf-219-formal-closeout.md)。
+
 ---
 
 ## 1. 设计令牌 2.0

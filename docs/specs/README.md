@@ -57,5 +57,5 @@ pandoc ClientFlow_PRD_V0.2.1_2026-12-06.docx -t plain
 ## Status of this baseline
 
 - Cross-document review: **Conditional Pass** — 14 findings corrected in V0.2.1.
-- Phase 1 Exit: **pending explicit owner approval**.
+- Phase 1 Exit: **approved 2026-12-06** (see `docs/decisions/DECISION-20261206-01-phase1-exit-and-m1-authorization.md`).
 - Normative content is not implementation authorization.

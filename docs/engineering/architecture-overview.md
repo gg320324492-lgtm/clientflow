@@ -1,9 +1,9 @@
 # ClientFlow 架构总览
 
-- **状态：** Active — M9 文档收尾（CF-187）
+- **状态：** Active — 结项（CF-187 文档收尾；CF-220 结项审查）
 - **范围：** 组件边界、部署拓扑、关键时序与一致性契约
 - **读者：** 评审者、维护者、需要判断系统边界与失败模式的操作者
-- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [本机 staging 演练](../reviews/local-staging-rehearsal.md)
+- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [本机 staging 演练](../reviews/local-staging-rehearsal.md) · [CF-220 结项审查](../engineering/cf-220-closeout-audit.md)
 
 > 本文只做导航与串联，不复制规范或 ADR 的正文。任何冲突以规范与决策记录为准。
 
@@ -32,7 +32,7 @@
 | **通信** | 许可证据、抑制、发送门、投递、provider webhook | [`backend/communication/`](../../backend/communication/) | 不提供第二条外发路径 |
 | **DSR** | 导出、删除、擦除与保留 | [`backend/dsr/`](../../backend/dsr/) | 不保留可逆的明文标识 |
 
-部署拓扑与端口见 [部署制品 §1](../engineering/deployment-artifacts.md)。本机全栈使用 staging 制品加 local 覆盖；真实 staging 尚未部署（CF-104 / OD-07）。
+部署拓扑与端口见 [部署制品 §1](../engineering/deployment-artifacts.md)。本机全栈使用 staging 制品加 local 覆盖；真实 staging 尚未部署（CF-104；OD-07 已定 Alibaba Cloud Frankfurt）。
 
 ## 3. 关键时序
 

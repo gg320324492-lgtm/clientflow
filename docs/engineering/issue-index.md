@@ -17,13 +17,13 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-012 | [#6](https://github.com/gg320324492-lgtm/clientflow/issues/6) | E01 | M1 | P0 | completed | —|
 | CF-013 | [#7](https://github.com/gg320324492-lgtm/clientflow/issues/7) | E01 | M1 | P0 | completed | —|
 | CF-014 | [#8](https://github.com/gg320324492-lgtm/clientflow/issues/8) | E01 | M1 | P0 | completed | —|
-| CF-020 | [#9](https://github.com/gg320324492-lgtm/clientflow/issues/9) | E02 | M2 | P0 | completed | M1 |
-| CF-021 | [#10](https://github.com/gg320324492-lgtm/clientflow/issues/10) | E02 | M2 | P0 | completed | CF-020 |
-| CF-022 | [#11](https://github.com/gg320324492-lgtm/clientflow/issues/11) | E02 | M2 | P0 | completed | CF-021 |
-| CF-023 | [#12](https://github.com/gg320324492-lgtm/clientflow/issues/12) | E02 | M2 | P0 | completed | CF-021, CF-022 |
-| CF-024 | [#13](https://github.com/gg320324492-lgtm/clientflow/issues/13) | E02 | M2 | P0 | completed | CF-020 |
-| CF-030 | [#14](https://github.com/gg320324492-lgtm/clientflow/issues/14) | E03 | M3a | P0 | completed | M1, M2 |
-| CF-031 | [#15](https://github.com/gg320324492-lgtm/clientflow/issues/15) | E03 | M3a | P0 | completed | CF-030|
+| CF-020 | [#9](https://github.com/gg320324492-lgtm/clientflow/issues/9) | E02 | M2 | P0 | completed | — |
+| CF-021 | [#10](https://github.com/gg320324492-lgtm/clientflow/issues/10) | E02 | M2 | P0 | completed | — |
+| CF-022 | [#11](https://github.com/gg320324492-lgtm/clientflow/issues/11) | E02 | M2 | P0 | completed | — |
+| CF-023 | [#12](https://github.com/gg320324492-lgtm/clientflow/issues/12) | E02 | M2 | P0 | completed | — |
+| CF-024 | [#13](https://github.com/gg320324492-lgtm/clientflow/issues/13) | E02 | M2 | P0 | completed | — |
+| CF-030 | [#14](https://github.com/gg320324492-lgtm/clientflow/issues/14) | E03 | M3a | P0 | completed | — |
+| CF-031 | [#15](https://github.com/gg320324492-lgtm/clientflow/issues/15) | E03 | M3a | P0 | completed | — |
 | CF-032 | [#16](https://github.com/gg320324492-lgtm/clientflow/issues/16) | E03 | M3a | P0 | completed | — |
 | CF-033 | [#17](https://github.com/gg320324492-lgtm/clientflow/issues/17) | E03 | M3b | P0 | completed | — |
 | CF-034 | [#18](https://github.com/gg320324492-lgtm/clientflow/issues/18) | E04 | M4 | P0 | completed | — |
@@ -66,7 +66,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-102 | [#55](https://github.com/gg320324492-lgtm/clientflow/issues/55) | E10 | M9 | P0 | completed | — |
 | CF-103 | [#56](https://github.com/gg320324492-lgtm/clientflow/issues/56) | E10 | M9 | P0 | completed | — |
 | CF-104 | [#57](https://github.com/gg320324492-lgtm/clientflow/issues/57) | E10 | M9 | P0 | blocked | staging deployment; staging smoke test; OD-03 sender domain/DPA |
-| CF-105 | [#58](https://github.com/gg320324492-lgtm/clientflow/issues/58) | E02 | M2 | P0 | completed | M1 |
+| CF-105 | [#58](https://github.com/gg320324492-lgtm/clientflow/issues/58) | E02 | M2 | P0 | completed | — |
 | CF-106 | [#59](https://github.com/gg320324492-lgtm/clientflow/issues/59) | E07 | M7 | P0 | completed | — |
 | CF-107 | [#60](https://github.com/gg320324492-lgtm/clientflow/issues/60) | E06 | M6 | P0 | completed | — |
 | CF-108 | [#61](https://github.com/gg320324492-lgtm/clientflow/issues/61) | E06 | M6 | P0 | completed | — |
@@ -80,7 +80,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-116 | [#69](https://github.com/gg320324492-lgtm/clientflow/issues/69) | E06 | M6 | P1 | blocked | CF-065; CRM webhook verified |
 | CF-117 | [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70) | E05 | M5 | P0 | completed | — |
 | CF-118 | [#71](https://github.com/gg320324492-lgtm/clientflow/issues/71) | E06 | M6 | P0 | completed | — |
-| CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | completed | CF-021, CF-022 |
+| CF-119 | [#72](https://github.com/gg320324492-lgtm/clientflow/issues/72) | E02 | M2 | P0 | completed | — |
 | CF-120 | [#79](https://github.com/gg320324492-lgtm/clientflow/issues/79) | E00 | M0 | P0 | completed | — |
 | CF-121 | [#82](https://github.com/gg320324492-lgtm/clientflow/issues/82) | E00 | M1 | P0 | completed | — |
 | CF-122 | [#104](https://github.com/gg320324492-lgtm/clientflow/issues/104) | E00 | M1 | P0 | completed | — |
@@ -185,6 +185,7 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 | CF-217 | [#535](https://github.com/gg320324492-lgtm/clientflow/issues/535) | E07 | M9 | P1 | completed | — |
 | CF-218 | [#537](https://github.com/gg320324492-lgtm/clientflow/issues/537) | E07 | M9 | P1 | completed | — |
 | CF-219 | [#539](https://github.com/gg320324492-lgtm/clientflow/issues/539) | E07 | M9 | P1 | completed | — |
+| CF-220 | [#541](https://github.com/gg320324492-lgtm/clientflow/issues/541) | E00 | M9 | P1 | completed | — |
 
 ## Epic map
 
@@ -204,10 +205,10 @@ Statuses: **ready** = authorized and unblocked · **blocked** = behind a predece
 
 ## Totals
 
-- Issues: **175**
-- Ready: **0** (—) · in progress: **0** (—) · completed: **172** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…219, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
+- Issues: **176**
+- Ready: **0** (—) · in progress: **0** (—) · completed: **173** (CF-001…003, CF-010…014, CF-020…024, CF-030…034, CF-040…045, CF-050…056, CF-060…065, CF-070…077, CF-080…083, CF-090…092, CF-100…103, CF-105…111, CF-113, CF-114, CF-117…220, OD-05a, OD-05b, OD-05d, OD-05e) · blocked: **3** (CF-104, CF-115…116) · superseded: **1** (CF-112)
 - Blocked behind milestone sequencing: **0** (all milestone gates have passed; the three blocked issues wait on external conditions).
 
 The three blocked issues all wait on something outside the repository. [unblocking-checklist.md](unblocking-checklist.md) separates what can be practised on this machine from what a real deployment would additionally need.
 
-Three GitHub issues are deliberately not separate rows: #312 duplicates #311 (both `CF-133`) and #360 duplicates #357 (both `CF-146`); #359 is a test probe titled `probe-test-delete-me`. The index therefore tracks 153 issues out of the 155 that exist on GitHub. The OD-05 sub-items map to issues #269 / #272 / #276 / #280 and to PRs #268 / #271 / #278 / #281 respectively.
+Three GitHub issues are deliberately not separate rows: #312 duplicates #311 (both `CF-133`), #360 duplicates #357 (both `CF-146`), and #359 is a test probe titled `probe-test-delete-me`. CF-142 is linked to PR #344 (delivered via PR #344/#345 without a separate issue; see CF-189 F13), and CF-186 was delivered via PR #473 without a separate issue, so its Issue column is —. The index therefore links 175 of the 178 issues that exist on GitHub (176 issue/PR links including #344, plus the three unindexed issues). The OD-05 sub-items map to issues #269 / #272 / #276 / #280 and to PRs #268 / #271 / #278 / #281 respectively.

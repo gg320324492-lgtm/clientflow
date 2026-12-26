@@ -24,7 +24,6 @@ apps/video/
 ├─ scripts/
 │  ├─ narration.json        旁白脚本（单一事实来源：voice / rate / pitch / gap / 29 句文案）
 │  ├─ tts-edge.py           edge-tts 神经语音合成（zh-CN-XiaoxiaoNeural，逐句 mp3 → .cache/voice-edge/）
-│  ├─ tts.ps1               旧版 System.Speech 入口，已改为转发 tts-edge.py 的薄封装
 │  ├─ build-audio.mjs       TTS → 裁静音/响度归一 → 时间轴 → SRT → 整轨旁白
 │  ├─ generate-music.py     原创背景音乐合成（numpy，无版权风险）
 │  └─ check-frames.py       成片抽帧、ffprobe、响度与音画同步校验
@@ -35,6 +34,8 @@ apps/video/
 ├─ subtitles/               SRT 与旁白文稿
 └─ keyframes/               成片关键帧截图（验收留档）
 ```
+
+> 旧版 `tts.ps1` 转发封装已在 CF-220 结项清理时删除（无调用方）；旁白统一由 `tts-edge.py` 合成。
 
 ## 环境要求
 

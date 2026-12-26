@@ -209,7 +209,7 @@ CF-217 成片使用 Windows System.Speech 的 `Microsoft Huihui Desktop`，owner
 |------|--------|--------|
 | 音色 | `Microsoft Huihui Desktop`（System.Speech） | `zh-CN-XiaoxiaoNeural`（edge-tts 微软神经语音） |
 | 语速 / 音高 | 语速 +2 | `rate: "-4%"`、`pitch: "+0Hz"`（试听页为 -6%；-6% 下润色稿约 4:26，略超 3:50–4:20 目标，故微调为 -4%，听感与试听基本一致） |
-| TTS 脚本 | `scripts/tts.ps1` | `scripts/tts-edge.py`（`tts.ps1` 改为转发薄封装，不再保留两套入口） |
+| TTS 脚本 | `scripts/tts.ps1` | `scripts/tts-edge.py`（`tts.ps1` 改为转发薄封装，不再保留两套入口；CF-220 已删除无调用方的 `tts.ps1`） |
 | 旁白文案 | 29 句原稿 | 29 句全部复核润色：25 句改写、4 句保留（原句已足够口语化） |
 | 句间停顿 | 固定 `gapSec=0.25` | `gapSec=0.22` + 长句（>28 个非标点字）额外 `0.14`（`gapLongThreshold` / `gapLongExtraSec`） |
 | 首尾静音 | 无裁剪 | 每句裁掉 Edge TTS 首尾静音留白（保留 0.05s / 0.10s），避免句间死气 |

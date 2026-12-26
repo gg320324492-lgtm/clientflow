@@ -30,7 +30,7 @@
 
 ### Stage 1 — application checks (active 2026-12-06; merge-blocking since 2026-12-08)
 
-> **Activation scope (CF-122):** `ci-app.yml` runs the Python gates 1.1–1.3 plus a PostgreSQL-backed migration/integration job, and a `web` job covering frontend lint, types, tests and build. All three jobs are required checks as of `DECISION-20261208-02`. Two dependency-audit jobs were added 2026-12-08 and remain informational.
+> **Activation scope (CF-122):** `ci-app.yml` runs the Python gates 1.1–1.3 plus a PostgreSQL-backed migration/integration job, and a `web` job covering frontend lint, types, tests and build. All three jobs are required checks as of `DECISION-20261208-02`. Two dependency-audit jobs were added 2026-12-08 and promoted to required checks on 2026-12-14 (see [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)).
 
 | # | Stage | Tool / version | Command | Trigger | Required? | Merge-blocking? | Runtime estimate | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -48,11 +48,11 @@
 | 1.12 | Frontend unit tests | Vitest 5.1.2 | `pnpm -C apps/web test --run` | PR, push main | Yes | Yes | <1 min | — |
 | 1.13 | Frontend build | Next.js 16.5.0 | `pnpm -C apps/web build` | PR, push main | Yes | Yes | 1–3 min | Cached Next build |
 | 1.14 | API build / import check | uv 0.11.21 | `uv run python -c "import apps.api.main"` plus container build | PR, push main | Yes | Yes | 1–2 min | Build once, reuse image |
-| 1.15 | Dependency vulnerability scan | pip-audit 2.10.1 (`uv.lock`); pnpm audit 9.15.9 (`pnpm-lock.yaml`) | see [`dependency-scanning.md`](dependency-scanning.md) | PR, push main | No (informational) | No | <1 min | Lockfile inputs only; Python fails on any advisory, pnpm on high/critical |
+| 1.15 | Dependency vulnerability scan | pip-audit 2.10.1 (`uv.lock`); pnpm audit 9.15.9 (`pnpm-lock.yaml`) | see [`dependency-scanning.md`](dependency-scanning.md) | PR, push main | Yes (since 2026-12-14) | Yes (since 2026-12-14) | <1 min | Lockfile inputs only; Python fails on any advisory, pnpm on high/critical |
 | 1.16 | Frontend E2E (smoke) | Playwright 1.65.2 | `pnpm exec playwright test --grep @smoke` | PR (main), nightly, manual | Informational on PR, required nightly | No initially | 5–10 min | Only after UI shell exists (M7); browsers cached |
 | 1.17 | AI evaluation gates | CF-055 harness | `uv run python -m evals.run --manifest <versioned>` | Manual + nightly; required before AI release | Gate for M5 exit | Not per-PR | 10–40 min | Cost-bearing; fixed dataset/model/prompt; never on fork PRs |
 | 1.18 | Prompt-injection red team | pytest marker `redteam` | `uv run pytest -m redteam` | Nightly + M5 release | Gate for M5 exit | Not per-PR | 5–15 min | Mocked provider responses; no live sends |
-| 1.19 | Container image scan | Trivy (registry) | scan built image | push main, release branch | Recommended | No at pilot | 1–2 min | Local Trivy 0.x available; pin version when activated |
+| 1.19 | Container image scan | Trivy v0.77.0 (`ci-app.yml` `image-scan`) | `docker build` backend/web → `trivy image` | PR, push main, manual | No (informational) | No | ~5–10 min | Active since CF-203; HIGH/CRITICAL fixable findings fail the job; not a required check |
 
 **Checks deliberately excluded at baseline:**
 
@@ -73,16 +73,13 @@
 | Action | Release | Commit SHA |
 |---|---|---|
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
-| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
-| `actions/setup-python` | v7.1.0 | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
 | `astral-sh/setup-uv` | v10.4.2 | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` |
-| `pnpm/action-setup` | v6.1.1 | `9bbca1e9dc2902adb87e8780fe5c98796985a62d` |
-| `actions/cache` | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
-| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
-| `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
+| `pnpm/action-setup` | v4.2.0 | `41ff72655975bd51cab0327fa583b6e92b6d3061` |
+| `actions/setup-node` | v4.4.0 | `49933ea5288caeca8642d1e84afbd3f7d6820020` |
 | `gitleaks/gitleaks-action` | v3.0.0 | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
 | `lycheeverse/lychee-action` | v2.9.0 | `e7477775783ea5526144ba13e8db5eec57747ce8` |
 | `aquasecurity/trivy-action` | v0.36.0 | `ed142fd0673e97e23eac54620cfb913e5ce36c25` |
+| `raven-actions/actionlint` | v2.3.0 | `b2c081142d48083ced1b35912160cab58b91b816` |
 
 - **No credentials in YAML.** No secrets are needed for Stage 0/1. Postgres service containers use throwaway local credentials.
 - **CI ≠ deployment.** No deploy workflow in this baseline.
@@ -124,7 +121,7 @@ Active workflows in `.github/workflows/`:
 - `ci-docs.yml` — Stage 0 (secret scan, spec hashes, link check, actionlint).
 - `ci-app.yml` — Stage 1 Python quality + PostgreSQL migration/integration jobs.
 
-The original frontend-inclusive draft remains in [`ci-drafts/`](ci-drafts/) as the reference for future activation once `apps/web` scripts exist. Activation requires the Owner to approve the corresponding Stage 1 expansion.
+The original frontend-inclusive draft remains in [`ci-drafts/`](ci-drafts/) as a historical reference only (annotated in CF-195); Stage 1 is active and the live workflows in `.github/workflows/` are authoritative.
 
 ## 6. Rollout and acceptance criteria
 
@@ -132,9 +129,9 @@ The original frontend-inclusive draft remains in [`ci-drafts/`](ci-drafts/) as t
 |---|---|---|
 | 1 | Owner approves OD-13 (plan) | **Done 2026-12-06** |
 | 2 | Owner approves OD-11/OD-12 (stack/ADRs) | **Done 2026-12-06** |
-| 3 | Activate Stage 0 workflows | **Done via PR #87** — four jobs green on PR and `main`; required-check enforcement pending |
+| 3 | Activate Stage 0 workflows | **Done via PR #87** — four jobs green on PR and `main`; all four are required checks since 2026-12-08 (`DECISION-20261208-02`) |
 | 4 | M1 scaffolding adds manifests/scripts | Every Stage 1 command exists and runs locally |
-| 5 | Activate Stage 1 jobs incrementally | **Python/DB jobs activated non-blocking via CF-122**; promotion to required is an Owner decision |
+| 5 | Activate Stage 1 jobs incrementally | **Python/DB jobs activated non-blocking via CF-122**; promoted to required 2026-12-06; Web job added and promoted 2026-12-08; dependency audits promoted 2026-12-14 — all nine required |
 | 6 | Enable required status checks on `main` | **Done 2026-12-06** — Stage 1 Python and Database checks added to `main-protection`; merge blocked on failure and branch must be up to date |
 | 7 | Add Stage 1.16/1.17 gates at M5/M7 | Nightly green; release gate recorded |
 
@@ -150,7 +147,7 @@ Branch protection target (after activation):
 | ID | Decision | Recommendation |
 |---|---|---|
 | OD-13 | Approve this CI baseline and authorize Stage 0 activation | Approve Stage 0 now; Stage 1 after M1 scaffolding |
-| — | Promote Stage 1 `ci-app.yml` jobs to required checks on `main` | After at least two consecutive green PR runs and a runtime baseline |
+| — | Promote Stage 1 `ci-app.yml` jobs to required checks on `main` | Done — all nine jobs are required checks since 2026-12-14 (`DECISION-20261214-01`) |
 | — | Approve creating `.github/workflows/` only at activation time | Keep drafts out of the repo root until approved |
 | — | Accept GitHub-hosted runners for the pilot (ubuntu-latest) | Sufficient for pilot scale |
 
@@ -170,4 +167,4 @@ Branch protection target (after activation):
   and [`dependency-scanning.md`](dependency-scanning.md).
 - No production deployment step exists in this plan.
 - No secrets or real credentials are referenced; the PostgreSQL service uses fake CI-only values.
-- Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle).
+- Stage 1 commands mirror the post-M1 gates verified locally on `main` (Ruff 134 files, mypy 47 files, pytest 155 passed, full Alembic up/down/check cycle — M1 baseline; at CF-220 closeout the full suite collects 1852 tests, see [`cf-220-closeout-audit.md`](cf-220-closeout-audit.md)).

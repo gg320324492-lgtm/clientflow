@@ -6,8 +6,8 @@
 - **Source:** Owner answer to the dialog "国内云评估已完成。OD-06（EU-only 数据落盘）要不要重开？" — "重开，允许中国云"
 - **Amends:** [DECISION-20261207-03](DECISION-20261207-03-od06-od10-communication-policy.md) §1 (OD-06)
 - **Related:** OD-06, OD-07, CF-100; ADR-111;
-  [`od-07-cn-cloud-jurisdiction.md`](../engineering/od-07-cn-cloud-jurisdiction.md) (evidence),
-  [`od-07-hosting-candidates.md`](../engineering/od-07-hosting-candidates.md) (EU candidates)
+  `od-07-cn-cloud-jurisdiction.md` (evidence),
+  `od-07-hosting-candidates.md` (EU candidates)
 
 ## Decision
 
@@ -23,7 +23,7 @@ condition in §"Conditions" below before it can carry personal data.
 
 ## What the evidence shows
 
-[`od-07-cn-cloud-jurisdiction.md`](../engineering/od-07-cn-cloud-jurisdiction.md)
+`od-07-cn-cloud-jurisdiction.md`
 records the facts; the material ones for this decision:
 
 | Question | Alibaba Cloud | Tencent Cloud |
@@ -108,7 +108,7 @@ personal-data processing untenable.
   storage location and on the conditions above, not on the provider's
   incorporation.
 - OD-07's candidate set grows to five providers; the comparison table in
-  [`od-07-hosting-candidates.md`](../engineering/od-07-hosting-candidates.md)
+  `od-07-hosting-candidates.md`
   and the jurisdiction memo already carry the numbers.
 - CF-100 stays `in_progress` until OD-07 is decided; CF-101…104 stay blocked.
 - If a PRC provider is eventually chosen, conditions 2, 9, 10 and 12 become

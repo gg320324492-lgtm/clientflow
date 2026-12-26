@@ -4,7 +4,7 @@
 `main-protection` ruleset (the nine required checks are unchanged)
 **Added:** 2026-12-24 (CF-203, RC2 C5/K-6 extension)
 **Complements:** [`dependency-scanning.md`](dependency-scanning.md) (lockfile
-audits) and [`ci-baseline-plan.md`](ci-baseline-plan.md)
+audits)
 
 ## What runs
 

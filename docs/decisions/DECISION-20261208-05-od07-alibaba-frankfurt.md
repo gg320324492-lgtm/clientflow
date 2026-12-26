@@ -8,8 +8,8 @@
   2. "是否要求 EU 律师书面意见作为前置？" — "不要求，并行推进"
   3. "是否授权注册阿里云账号以取得子处理者清单（条件 5）？" — "授权注册取清单"
 - **Related:** OD-06, OD-07, OD-24, CF-100; ADR-111;
-  [TIA](../engineering/od-07-tia-alibaba-frankfurt.md),
-  [CN cloud jurisdiction memo](../engineering/od-07-cn-cloud-jurisdiction.md),
+  TIA,
+  CN cloud jurisdiction memo,
   [DECISION-20261208-04](DECISION-20261208-04-od06-cn-cloud.md)
 
 ## Decision

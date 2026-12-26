@@ -1,9 +1,9 @@
 # ClientFlow 架构总览
 
-- **状态：** Active — 结项（CF-187 文档收尾；CF-220 结项审查）
+- **状态：** Active — 结项（CF-187 文档收尾；CF-222 结项终审）
 - **范围：** 组件边界、部署拓扑、关键时序与一致性契约
 - **读者：** 评审者、维护者、需要判断系统边界与失败模式的操作者
-- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [本机 staging 演练](../reviews/local-staging-rehearsal.md) · [CF-220 结项审查](../engineering/cf-220-closeout-audit.md)
+- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [CF-222 结项终审与仓库清理](../engineering/cf-222-final-repo-audit.md)
 
 > 本文只做导航与串联，不复制规范或 ADR 的正文。任何冲突以规范与决策记录为准。
 
@@ -59,7 +59,7 @@ sequenceDiagram
 
 - 幂等键为 `(tenant_id, endpoint_id, idempotency_key)`；同一身份同一指纹返回 `200 already_accepted`，同一身份不同指纹返回 `409`（CF-023）。
 - 重复投递不会重复创建来源事件；outbox 只携带引用，不携带原始 PII（CF-022）。
-- 入口细节与失败码见 [CF-021](../engineering/cf-021-webhook-ingress.md)。
+- 入口细节与失败码见 CF-021。
 
 ### 3.2 资格链与人工评审
 
@@ -73,8 +73,8 @@ flowchart LR
     R --> L[("运行状态 + 审计")]
 ```
 
-- 抽取输出必须通过 schema 校验；资格分数与判定由策略版本决定，AI 不拥有最终裁决权（ADR-107、[CF-052](../engineering/cf-052-qualification-policy.md)）。
-- 不确定案例进入评审队列；评审动作带权限校验与审计（[CF-053](../engineering/cf-053-review-routing.md)、[CF-054](../engineering/cf-054-review-queue.md)）。
+- 抽取输出必须通过 schema 校验；资格分数与判定由策略版本决定，AI 不拥有最终裁决权（ADR-107、CF-052）。
+- 不确定案例进入评审队列；评审动作带权限校验与审计（CF-053、CF-054）。
 - 提示注入与越权工具请求由确定性红队套件覆盖（CF-056）。
 
 ### 3.3 工作流租约与恢复
@@ -98,7 +98,7 @@ sequenceDiagram
 ```
 
 - 租约领取、到期比较与写入全部使用数据库时钟（CF-123 修复的时钟源缺陷）。
-- 工作流定义/版本不可变；运行绑定到具体版本（[CF-040](../engineering/cf-040-workflow-definition-version.md)）。
+- 工作流定义/版本不可变；运行绑定到具体版本（CF-040）。
 - 取消、重试、对账与暂停均为显式状态转换，而不是隐式重跑。
 
 ### 3.4 通信发送门
@@ -149,8 +149,8 @@ sequenceDiagram
 
 | 契约 | 保证 | 依据 |
 |---|---|---|
-| 入站持久性 | 来源事件 + outbox 同一事务提交后才确认；失败返回 `503` 且无残留 | [CF-022](../engineering/cf-022-transactional-outbox.md) |
-| 入站幂等 | `(tenant_id, endpoint_id, idempotency_key)` 唯一；指纹冲突返回 `409` | [CF-023](../engineering/cf-023-event-idempotency.md) |
+| 入站持久性 | 来源事件 + outbox 同一事务提交后才确认；失败返回 `503` 且无残留 | CF-022 |
+| 入站幂等 | `(tenant_id, endpoint_id, idempotency_key)` 唯一；指纹冲突返回 `409` | CF-023 |
 | 投递语义 | outbox 至少一次；消费者按事件身份去重 | [ADR-103](../adr/ADR-103-durable-execution.md)、[`DECISION-20261206-07`](../decisions/DECISION-20261206-07-od14-postgres-only-worker.md) |
 | 租约 | `FOR UPDATE SKIP LOCKED` 原子领取；过期租约可恢复 | [`backend/workflows/runtime/dispatcher.py`](../../backend/workflows/runtime/dispatcher.py) |
 | 外部操作 | 账本记录 prepared/submitted/confirmed/outcome_unknown；未知结果先对账 | [`backend/workflows/operations/`](../../backend/workflows/operations/)、[ADR-103](../adr/ADR-103-durable-execution.md) |
@@ -174,12 +174,12 @@ sequenceDiagram
 | 应用拓扑 | [ADR-100](../adr/ADR-100-application-topology.md) | [部署制品](../engineering/deployment-artifacts.md) |
 | 前后端边界 | [ADR-101](../adr/ADR-101-frontend-backend-boundary.md) | [apps/web/README.md](../../apps/web/README.md) |
 | 数据库与迁移 | [ADR-102](../adr/ADR-102-database-orm-migrations.md) | `backend/shared/database/migrations/` |
-| 持久执行 | [ADR-103](../adr/ADR-103-durable-execution.md) · [`DECISION-20261206-07`](../decisions/DECISION-20261206-07-od14-postgres-only-worker.md) | [CF-022](../engineering/cf-022-transactional-outbox.md) |
-| 认证与会话 | [ADR-104](../adr/ADR-104-auth-session.md) | [CF-169 审查](../reviews/CF-169_auth_session_review.md) |
+| 持久执行 | [ADR-103](../adr/ADR-103-durable-execution.md) · [`DECISION-20261206-07`](../decisions/DECISION-20261206-07-od14-postgres-only-worker.md) | CF-022 |
+| 认证与会话 | [ADR-104](../adr/ADR-104-auth-session.md) | CF-169 |
 | 租户与授权 | [ADR-105](../adr/ADR-105-tenant-context-authorization.md) | 跨租户/授权测试套件 |
 | Provider 适配 | [ADR-106](../adr/ADR-106-provider-adapters.md) | [`backend/integrations/`](../../backend/integrations/) |
-| AI 网关 | [ADR-107](../adr/ADR-107-ai-gateway.md) | [CF-050](../engineering/cf-050-ai-gateway.md) |
-| 可观测与审计 | [ADR-108](../adr/ADR-108-observability-audit.md) | [CF-182](../engineering/issue-index.md) |
+| AI 网关 | [ADR-107](../adr/ADR-107-ai-gateway.md) | CF-050 |
+| 可观测与审计 | [ADR-108](../adr/ADR-108-observability-audit.md) | CF-182 |
 | 密钥管理 | [ADR-109](../adr/ADR-109-secret-key-management.md) | 环境变量引用 + 加密列 |
 | 测试策略 | [ADR-110](../adr/ADR-110-testing-strategy.md) | `tests/`、集成测试库 |
 | 部署拓扑 | [ADR-111](../adr/ADR-111-deployment-topology.md) | [部署制品](../engineering/deployment-artifacts.md) |

@@ -8,7 +8,7 @@
 - **Supersedes:** the Proposed draft of the same date
 - **Related:** OD-03, OD-06, OD-10; CF-060, CF-061, CF-063, CF-064, CF-107,
   CF-108, CF-118; ADR-106
-- **Source research:** [CF-062 email provider selection memo](../engineering/cf-062-email-provider-selection.md)
+- **Source research:** CF-062 email provider selection memo
 
 ## Context
 

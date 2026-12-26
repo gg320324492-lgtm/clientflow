@@ -20,7 +20,7 @@ What is *not* covered anywhere: the workflow runtime has no node executor, so
 no handler in :mod:`backend.workflows.runtime` calls qualification, CRM,
 delivery or email. The inbound projection is synchronous and lives in the
 ingest transaction; it no longer needs a test-only seam. See
-``docs/reviews/CF-101_e2e_pilot_scenario.md``.
+CF-101 in ``docs/engineering/issue-index.md``.
 
 Everything here is synthetic: no provider SDK, no network call, no real email
 and no deployment is involved.

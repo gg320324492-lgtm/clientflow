@@ -12,7 +12,7 @@ M3a will proceed with a **PIT-only, read-first** GoHighLevel connection path. Go
 
 ## Evidence
 
-- CF-031 read-only feasibility review (`docs/reviews/CF-031-highlevel-pit-feasibility.md`) found PIT supports connection test, account/location context, contact search/read, owner listing, pipeline read and the contact upsert contract shape.
+- CF-031 read-only feasibility review found PIT supports connection test, account/location context, contact search/read, owner listing, pipeline read and the contact upsert contract shape.
 - The same review found webhook subscription is blocked under PIT and requires a Marketplace/OAuth app.
 - No live sandbox call, credentials or customer data were used.
 

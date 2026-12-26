@@ -3,7 +3,7 @@
 - **Issue:** [#33](https://github.com/gg320324492-lgtm/clientflow/issues/33)
 - **Milestone:** M6 — Safe Communication
 - **状态:** 实现完成，等待评审
-- **前置:** [CF-060 通信策略模型](./cf-060-communication-policy.md)（PR #186）
+- **前置:** CF-060 通信策略模型（PR #186）
 
 ## 1. 目标与本卡边界
 

@@ -3,7 +3,7 @@
 - **状态：** 已实现（M7 第一张前端卡）
 - **日期：** 2026-12-07
 - **Issue：** [#38](https://github.com/gg320324492-lgtm/clientflow/issues/38)
-- **相关：** [ADR-101](../adr/ADR-101-frontend-backend-boundary.md) · [ADR-104](../adr/ADR-104-auth-session.md) · [ADR-105](../adr/ADR-105-tenant-context-authorization.md) · [M7 范围决策](../decisions/DECISION-20261207-01-m7-scope.md)
+- **相关：** [ADR-101](../adr/ADR-101-frontend-backend-boundary.md) · [ADR-104](../adr/ADR-104-auth-session.md) · [ADR-105](../adr/ADR-105-tenant-context-authorization.md) · M7 范围决策（DECISION-20261207-01）
 
 ## 交付范围
 

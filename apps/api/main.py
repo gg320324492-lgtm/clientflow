@@ -68,7 +68,7 @@ from backend.workflows.operations.errors import OperationLedgerError
 from backend.workflows.runtime.errors import WorkflowRuntimeError
 from backend.workflows.stops.errors import FollowupStopError
 
-API_VERSION = "0.1.0"
+API_VERSION = "1.0.0"
 
 # Interactive docs are development conveniences, never production surface.
 DOCS_ENVIRONMENTS = frozenset({"local", "test", "ci"})

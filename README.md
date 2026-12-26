@@ -365,6 +365,10 @@ pnpm build
 - provider 投递 webhook 当前是 **一个 provider 名称映射一个租户（每进程）**；多租户共享部署需按租户拆分进程/库或使用不同 provider 名称。
 - 本项目是作品集项目：所有演示数据均为合成数据，不购买或部署真实服务器；本机 Docker Compose 是验证基线。
 
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。
+
 ## 贡献
 
 开发流程、分支命名与任务卡协议见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md)。每个改动都应关联一个 `CF-*` issue，并以小型、可审计的 PR 交付。

@@ -1,8 +1,8 @@
 # Repository Structure and Placement Rules
 
-- **Status:** Active — applies to every commit from 2026-12-06 onward; current tree updated by CF-222
+- **Status:** Active — applies to every commit from 2026-12-06 onward; current tree updated by CF-224
 - **Owner:** Project owner
-- **Related:** [CONTRIBUTING.md](../../CONTRIBUTING.md) · [docs/README.md](../README.md) · [Architecture overview](architecture-overview.md) · [CF-222 final repo audit](cf-222-final-repo-audit.md)
+- **Related:** [CONTRIBUTING.md](../../CONTRIBUTING.md) · [docs/README.md](../README.md) · [Architecture overview](architecture-overview.md) · [CF-222 final repo audit](cf-222-final-repo-audit.md) · [CF-224 final check](cf-224-final-check.md)
 
 > This document is the single source of truth for **what may exist at each directory level**. If a rule here conflicts with a habit, this document wins until an ADR changes it.
 
@@ -39,6 +39,7 @@
 | L1 path | Purpose | Committed? | Status |
 |---|---|---|---|
 | `README.md` | Product positioning, status, layout, rules | Yes | exists |
+| `README.en.md` | English README (mirror of `README.md`) | Yes | exists (CF-223) |
 | `CONTRIBUTING.md` | Branch, PR, placement and approval rules | Yes | exists |
 | `SECURITY.md` | Secret/data policy and reporting | Yes | exists |
 | `LICENSE` | MIT license | Yes | exists (CF-221) |
@@ -60,6 +61,7 @@ Adding any new L1 entry requires an issue, an ADR and an update to this document
 ```text
 clientflow/                                   # L0
 ├── README.md
+├── README.en.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── LICENSE
@@ -98,7 +100,7 @@ clientflow/                                   # L0
 │   │   └── v0.2.1/                           # L3  (16 Markdown files + SHA256SUMS.txt)
 │   ├── adr/                                  # L2  (12 ADRs)
 │   ├── decisions/                            # L2  (binding decision records + README index)
-│   ├── engineering/                          # L2  (architecture, local dev, structure, deployment, CI, issue index, CF-222 audit/cleanup)
+│   ├── engineering/                          # L2  (architecture, local dev, structure, deployment, CI, issue index, CF-222 audit/cleanup, CF-224 final check)
 │   ├── runbooks/                             # L2  (pilot onboarding, backup/restore, DSR, smoke deployment)
 │   └── assets/                               # L2  (10 product screenshots + subtitles for the README showcase)
 ├── deliverables/                             # L1  IGNORED (local only)
@@ -139,7 +141,7 @@ clientflow/                                   # L0
 | `docs/specs/<version>/` | Approved specification | **Keep original filenames** | Normative, immutable |
 | `docs/adr/` | Architecture decisions | `ADR-NNN-kebab-title.md` | Decision |
 | `docs/decisions/` | Binding owner decisions and index | `DECISION-YYYYMMDD-NN-topic.md`; index `README.md` | Authority |
-| `docs/engineering/` | Architecture, local dev, structure, deployment, CI, issue index, closeout audit | `kebab-case.md` | Working reference |
+| `docs/engineering/` | Architecture, local dev, structure, deployment, CI, issue index, closeout audit, final check | `kebab-case.md` | Working reference |
 | `docs/runbooks/` | Operational procedures | `kebab-case.md` | Working |
 | `docs/assets/` | Product screenshots and subtitles used by the README showcase | numbered `NN-name.jpg` / `kebab-case` | Working |
 
@@ -159,7 +161,7 @@ Rules:
 - **Migrations** live in `backend/shared/database/migrations/` and are the only schema source.
 - **No `utils/` dumping ground.** Shared helpers go in the module that owns the concept; true cross-cutting helpers go in `backend/shared/` with a specific name.
 - **Frontend never imports backend Python**; the shared contract is the handwritten client in `packages/api-client/`.
-- **No `Makefile`** — cross-platform commands are `uv run …` and `pnpm …`, documented in the CI plan.
+- **No `Makefile`** — cross-platform commands are `uv run …` and `pnpm …`, documented in `README.md` and `local-development.md`.
 
 ## 8. Naming conventions
 

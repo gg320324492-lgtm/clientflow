@@ -2,7 +2,7 @@
 
 - Issue：[#59](https://github.com/gg320324492-lgtm/clientflow/issues/59)
 - 分支：`claude/lead-read-api`
-- 状态：实现与测试完成，等待主会话审计与合并
+- 状态：已交付（CF-106，Issue #59）
 - 前置：CF-024（线索收件箱）、CF-045（运行历史）、CF-051（抽取结果）、CF-053（路由判定）、CF-054（复核队列）
 
 ## 目标

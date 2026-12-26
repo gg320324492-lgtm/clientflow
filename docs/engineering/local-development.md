@@ -1,6 +1,6 @@
 # Local Development Guide
 
-- **Status:** Active — full local development stack (M0–M8 complete; M9 repository work closed; CF-222 final cleanup)
+- **Status:** Active — full local development stack (M0–M8 complete; M9 repository work closed; CF-222 final cleanup; CF-224 final check)
 - **Scope:** running the FastAPI API and PostgreSQL 18 locally on a clean machine
 - **Related:** [Repository structure](repository-structure.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [README](../../README.md)
 

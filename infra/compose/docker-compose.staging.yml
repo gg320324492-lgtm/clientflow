@@ -1,4 +1,4 @@
-# ClientFlow pilot/staging stack — host-independent (OD-07 still open).
+# ClientFlow pilot/staging stack — host-independent (OD-07 decided: Alibaba Cloud Frankfurt).
 #
 # Topology: docs/adr/ADR-111-deployment-topology.md
 # Operations: docs/engineering/deployment-artifacts.md
@@ -13,7 +13,8 @@
 #   docker compose --env-file infra/compose/.env.staging \
 #     -f infra/compose/docker-compose.staging.yml up -d --build
 #
-# No Redis (OD-14). No hostnames, regions or TLS decisions (OD-07).
+# No Redis (OD-14). No hostnames or TLS certificates baked in (OD-07 decided;
+# host provisioning is CF-104).
 
 name: clientflow-staging
 

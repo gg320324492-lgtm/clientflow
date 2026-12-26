@@ -305,7 +305,7 @@ pnpm build
 |---|---|---|
 | `ci-docs.yml` | Secret scan | gitleaks 全历史扫描 |
 | | Specification hashes | 校验 V0.2.1 `SHA256SUMS.txt` |
-| | Markdown links | lychee 离线检查 README/CONTRIBUTING/SECURITY/docs |
+| | Markdown links | lychee 离线检查 README.md / README.en.md / CONTRIBUTING / SECURITY / docs |
 | | actionlint | GitHub Actions 工作流语法 |
 | `ci-app.yml` | Python | ruff format/lint、mypy、非集成测试 |
 | | Database | 迁移 upgrade→check→downgrade→upgrade，集成/租户/授权测试 |
@@ -365,6 +365,7 @@ pnpm build
 | 本地开发 | [docs/engineering/local-development.md](docs/engineering/local-development.md) |
 | 仓库审计与清理记录 | [docs/engineering/cf-222-final-repo-audit.md](docs/engineering/cf-222-final-repo-audit.md) |
 | 本地冻结与清理清单 | [docs/engineering/cf-222-local-cleanup.md](docs/engineering/cf-222-local-cleanup.md) |
+| 本地冻结前终检 | [docs/engineering/cf-224-final-check.md](docs/engineering/cf-224-final-check.md) |
 | 产品截图与字幕 | [docs/assets/](docs/assets/) |
 | 部署制品与拓扑 | [docs/engineering/deployment-artifacts.md](docs/engineering/deployment-artifacts.md) |
 | 试点开通与支持 | [docs/runbooks/pilot-onboarding.md](docs/runbooks/pilot-onboarding.md) |

@@ -9,7 +9,7 @@
 
 ## Current authorization state
 
-M0–M8 are complete, M9's in-repository engineering work is closed, v1.0.0 is released, and the CF-222 final cleanup completed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
+M0–M8 are complete, M9's in-repository engineering work is closed, v1.0.0 is released, and the CF-222 final cleanup and CF-224 final check completed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
 
 ## Branches
 

@@ -1,10 +1,11 @@
-// CF-217：旁白 → 时间轴 → 字幕 → 整轨人声
+// CF-217 / CF-218：旁白 → 时间轴 → 字幕 → 整轨人声
 // 单一事实来源：scripts/narration.json
 // 产物：
 //   src/timeline.json（Remotion 读取的帧级时间轴）
 //   subtitles/clientflow-cf217.zh.srt
 //   subtitles/narration.zh.txt
 //   public/audio/voice.mp3（逐句按时间轴对齐后的整轨旁白）
+// 旁白由 scripts/tts-edge.py（edge-tts · zh-CN-XiaoxiaoNeural）逐句合成到 .cache/voice-edge/
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import {fileURLToPath} from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const NARRATION = path.join(ROOT, 'scripts', 'narration.json');
-const RAW_DIR = path.join(ROOT, '.cache', 'voice');
+const RAW_DIR = path.join(ROOT, '.cache', 'voice-edge');
 const NORM_DIR = path.join(ROOT, '.cache', 'voice48');
 const FORCE_TTS = process.argv.includes('--force-tts');
 const SKIP_TTS = process.argv.includes('--skip-tts');
@@ -45,31 +46,28 @@ const gapSec = narration.gapSec;
 fs.mkdirSync(RAW_DIR, {recursive: true});
 fs.mkdirSync(NORM_DIR, {recursive: true});
 
-// 1. 逐句中文 TTS
+// 1. 逐句中文 TTS（edge-tts · 晓晓神经女声）
 if (!SKIP_TTS) {
+  const python = process.env.PYTHON || 'python';
   const args = [
-    '-NoProfile',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    path.join(__dirname, 'tts.ps1'),
-    '-Narration',
+    path.join(__dirname, 'tts-edge.py'),
+    '--narration',
     NARRATION,
-    '-OutDir',
+    '--out-dir',
     RAW_DIR,
   ];
-  if (FORCE_TTS) args.push('-Force');
-  console.log(run('powershell', args));
+  if (FORCE_TTS) args.push('--force');
+  console.log(run(python, args));
 }
 
 // 2. 统一响度/采样率（48kHz 单声道 → 后续混成双声道）
 for (const ch of narration.chapters) {
   ch.lines.forEach((_, i) => {
     const tag = `${ch.id}-${String(i + 1).padStart(2, '0')}`;
-    const raw = path.join(RAW_DIR, `line-${tag}.wav`);
+    const raw = path.join(RAW_DIR, `line-${tag}.mp3`);
     const norm = path.join(NORM_DIR, `line-${tag}.wav`);
     if (!fs.existsSync(raw)) throw new Error(`缺少旁白片段：${raw}（先运行 TTS）`);
-    // 轻量高通去低频隆隆声 + 响度归一化，再统一到 48k 双声道
+    // 裁掉 Edge TTS 每句首尾的静音留白 + 轻量高通去低频隆隆声 + 响度归一化，再统一到 48k 双声道
     run('ffmpeg', [
       '-y',
       '-v',
@@ -77,7 +75,7 @@ for (const ch of narration.chapters) {
       '-i',
       raw,
       '-af',
-      'highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=9',
+      'silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB:start_silence=0.10,areverse,highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=9',
       '-ar',
       '48000',
       '-ac',
@@ -88,6 +86,11 @@ for (const ch of narration.chapters) {
 }
 
 // 3. 基于真实音频时长计算帧级时间轴
+const plainLen = (s) => s.replace(/[，。；：？！、\s]/g, '').length;
+const gapLongThreshold = narration.gapLongThreshold ?? 28;
+const gapLongExtraSec = narration.gapLongExtraSec ?? 0;
+// 句间停顿按句长微调：长句后多留一点气口
+const gapAfter = (text) => gapSec + (plainLen(text) > gapLongThreshold ? gapLongExtraSec : 0);
 const roundFrame = (sec) => Math.round(sec * fps);
 const chapters = [];
 const globalLines = [];
@@ -98,7 +101,8 @@ narration.chapters.forEach((ch, ci) => {
     const tag = `${ch.id}-${String(i + 1).padStart(2, '0')}`;
     return probeDuration(path.join(NORM_DIR, `line-${tag}.wav`));
   });
-  const spoken = lineDurs.reduce((a, b) => a + b, 0) + gapSec * (ch.lines.length - 1);
+  const gaps = ch.lines.slice(0, -1).map((text) => gapAfter(text));
+  const spoken = lineDurs.reduce((a, b) => a + b, 0) + gaps.reduce((a, b) => a + b, 0);
   const rawDur = ch.leadInSec + spoken + ch.tailSec;
   const durSec = Math.max(ch.minSec, rawDur);
   const startFrame = cursorFrame;
@@ -113,7 +117,7 @@ narration.chapters.forEach((ch, ci) => {
     const audio = `audio/lines/line-${tag}.mp3`;
     const lineStart = localFrame;
     const lineEnd = lineStart + roundFrame(lineDurs[i]);
-    localFrame = lineEnd + roundFrame(gapSec);
+    localFrame = lineEnd + (i < ch.lines.length - 1 ? roundFrame(gapAfter(text)) : 0);
     const line = {
       text,
       tag,
@@ -153,7 +157,6 @@ const totalSec = totalFrames / fps;
 // 4. 字幕切分：按标点断句，合并成 ≤26 字的字幕条，时间按字数比例分配
 const PUNCT = /([，。；：？！、])/;
 const isPunctOnly = (s) => /^[，。；：？！、]+$/.test(s);
-const plainLen = (s) => s.replace(/[，。；：？！、\s]/g, '').length;
 const MAX_CUE = 26;
 
 function splitIntoClauses(text) {
@@ -263,9 +266,9 @@ fs.writeFileSync(
   'utf8',
 );
 
-let doc = 'ClientFlow 产品介绍视频 · 旁白脚本文稿（CF-217）\n';
+let doc = 'ClientFlow 产品介绍视频 · 旁白脚本文稿（CF-217 · CF-218 晓晓配音版）\n';
 doc += `总时长约 ${Math.floor(totalSec / 60)} 分 ${Math.round(totalSec % 60)} 秒 · ${fps}fps · ${narration.width}×${narration.height}\n`;
-doc += `旁白音色：${narration.voice}（zh-CN，语速 +${narration.rate}）\n\n`;
+doc += `旁白音色：${narration.voice}（zh-CN，语速 ${narration.rate}，音高 ${narration.pitch}）\n\n`;
 for (const ch of chapters) {
   doc += `【${ch.index} ${ch.kicker}】${ch.title}（${ch.startSec.toFixed(1)}s – ${(ch.startSec + ch.durationSec).toFixed(1)}s）\n`;
   ch.lines.forEach((l, i) => {
@@ -330,7 +333,7 @@ for (const l of globalLines) {
 }
 
 let chStart = 0;
-console.log('\n=== CF-217 时间轴 ===');
+console.log('\n=== CF-218 时间轴 ===');
 for (const ch of chapters) {
   console.log(
     `${ch.index} ${ch.kicker.padEnd(14, ' ')} ${ch.startSec.toFixed(1).padStart(6)}s – ${(ch.startSec + ch.durationSec).toFixed(1).padStart(6)}s  (${ch.durationSec.toFixed(1)}s, ${ch.lines.length} 句)`,

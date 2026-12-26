@@ -120,7 +120,19 @@ def main():
         if os.path.exists(p):
             print(f"{name}: {probe_duration(p):.2f} s")
     vol = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", mp4, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-i",
+            mp4,
+            "-map",
+            "0:a:0",
+            "-af",
+            "volumedetect",
+            "-f",
+            "null",
+            "-",
+        ],
         capture_output=True,
         text=True,
     ).stderr

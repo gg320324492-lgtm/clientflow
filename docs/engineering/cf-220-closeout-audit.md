@@ -2,7 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#541](https://github.com/gg320324492-lgtm/clientflow/issues/541)
-- **PR:** 待创建（创建后回填）
+- **PR:** [#542](https://github.com/gg320324492-lgtm/clientflow/pull/542)
 - **基线：** `main` @ `f6c5a41`（CF-219 / PR #540）
 - **分支：** `chore/cf-220-closeout-audit`
 - **关联文档：** [cf-219-formal-closeout.md](cf-219-formal-closeout.md) · [issue-index.md](issue-index.md) · [unblocking-checklist.md](unblocking-checklist.md) · [CF-186 RC2 评估](../reviews/CF-186_rc2_final_assessment.md)
@@ -272,7 +272,7 @@ packages/api-client/node_modules/
 | 项目 | 状态 |
 |---|---|
 | `main` 基线 | `f6c5a41`（CF-219 / PR #540，2026-12-26） |
-| 本卡分支 / PR | `chore/cf-220-closeout-audit` / PR 待回填 |
+| 本卡分支 / PR | `chore/cf-220-closeout-audit` / [#542](https://github.com/gg320324492-lgtm/clientflow/pull/542) |
 | issue 索引 | 177 行：completed **173**、blocked **3**、superseded **1**；Issues（completed + blocked）**176**；范围 CF-117…220 |
 | 测试规模（`pytest --collect-only`，2026-12-26） | 全量 **1852**；非集成 **1100**；集成 **752**；`tenant` 239；`authorization` 91；`redteam` 22；`reliability` 9 |
 | 迁移 head | `0042_rate_limit_window`（CF-205） |

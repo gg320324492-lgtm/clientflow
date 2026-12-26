@@ -88,7 +88,7 @@ const GROUP_LABEL_KEYS: Record<NavGroupId, string> = {
 };
 
 /** 与 apps/web/package.json 的 version 保持一致；侧栏底部低调展示（CF-209）。 */
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "1.0.0";
 
 /**
  * 主导航。按服务端返回的权限过滤；

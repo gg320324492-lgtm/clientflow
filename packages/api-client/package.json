@@ -1,7 +1,8 @@
 {
   "name": "@clientflow/api-client",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "ClientFlow API 最小客户端：认证、租户上下文与 problem-details 错误映射。",
   "type": "module",
   "exports": {

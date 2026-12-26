@@ -1,7 +1,8 @@
 {
   "name": "@clientflow/video",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "CF-217 / CF-218 ClientFlow 产品介绍视频（Remotion 声明式视频）源码与生成脚本。",
   "scripts": {
     "studio": "remotion studio src/index.ts",

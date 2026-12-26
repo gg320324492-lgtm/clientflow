@@ -1,7 +1,8 @@
 {
   "name": "clientflow",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "ClientFlow 工作区根配置：前端应用与共享包统一由 pnpm 管理。",
   "packageManager": "pnpm@9.15.9",
   "engines": {

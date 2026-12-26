@@ -1,15 +1,17 @@
 # =============================================================================
-# Stage 1 — application checks (non-blocking)
+# Stage 1 — application checks
 # =============================================================================
 # Commands mirror the post-M1 gates verified locally on `main`:
 #   uv sync --frozen · ruff format --check . · ruff check .
 #   mypy apps backend evals · pytest · alembic upgrade/check/downgrade
 #   pnpm install --frozen-lockfile · lint · typecheck · test · build (apps/web)
 #
-# Rollout state: INFORMATIONAL. These jobs are NOT required checks in
-# `main-protection`; a failure reports signal only. Promoting them to
-# merge-blocking required checks needs an Owner decision (see
-# docs/engineering/ci-baseline-plan.md).
+# Rollout state: ACTIVE. Nine required checks block merge on `main`:
+#   ci-app.yml: python-quality, database, web, dependency-audit-python,
+#               dependency-audit-web (the two dependency audits were promoted
+#               on 2026-12-14 — see docs/decisions/DECISION-20261214-01-*.md)
+#   ci-docs.yml: secret-scan, spec-integrity, link-check, workflow-lint
+# `image-scan` (CF-203) is informational and not a required check.
 #
 # No secrets. Fake CI-only PostgreSQL credentials. No deployment.
 # Every third-party action is pinned to a commit SHA.

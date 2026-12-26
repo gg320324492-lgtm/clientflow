@@ -5,10 +5,11 @@
 - **Topology:** [ADR-111](../adr/ADR-111-deployment-topology.md) (single VM, Docker Compose)
 - **Logging discipline:** [ADR-108](../adr/ADR-108-observability-audit.md)
 
-> **OD-07 is still open.** This document and the artifacts it describes do not
-> choose a hosting provider, a region, a domain or a TLS terminator, and they
-> deploy to no real environment. Once OD-07 is decided, only the host address
-> and the values in `infra/compose/.env.staging` need to be filled in.
+> **OD-07 is decided (2026-12-08): Alibaba Cloud Frankfurt `eu-central-1`** —
+> see §9 and [`DECISION-20261208-05`](../decisions/DECISION-20261208-05-od07-alibaba-frankfurt.md).
+> This document and the artifacts it describes deploy to no real environment
+> yet; a real staging deployment remains blocked on external inputs (CF-104:
+> host, DNS/TLS, WorkOS project, OD-03 sender domain/DPA).
 
 ## 1. Services and ports
 
@@ -75,7 +76,7 @@ start when a required value is missing (`${VAR:?…}`).
 | `WEBHOOK_SECRET_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `HIGHLEVEL_TOKEN_ENCRYPTION_KEY` | ≥ 32 characters; required outside local/test/ci |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | Required when `AUTH_PROVIDER=workos` |
-| `WORKOS_REDIRECT_URI` | Must be an absolute `https://` URL; `Settings` rejects an empty or non-https value in staging. Fill in the pilot host after OD-07 |
+| `WORKOS_REDIRECT_URI` | Must be an absolute `https://` URL; `Settings` rejects an empty or non-https value in staging. Fill in the pilot host once provisioned (OD-07 decided) |
 | `AUTH_SUCCESS_REDIRECT_URL` | Default `/auth/me` |
 
 `ENVIRONMENT` is fixed to `staging` in the Compose file and is not an
@@ -90,6 +91,13 @@ operator-settable value.
 `WEBHOOK_REPLAY_CACHE_TTL_SECONDS`, `WEBHOOK_RATE_LIMIT_REQUESTS`,
 `WEBHOOK_RATE_LIMIT_WINDOW_SECONDS`, `WEBHOOK_RATE_LIMIT_ENABLED`,
 `RATE_LIMIT_STORE` (memory | postgres), `RATE_LIMIT_FAIL_OPEN`,
+`AUTH_RATE_LIMIT_ENABLED`, `AUTH_RATE_LIMIT_REQUESTS`,
+`AUTH_RATE_LIMIT_WINDOW_SECONDS`, `COMMUNICATION_WEBHOOK_RATE_LIMIT_ENABLED`,
+`COMMUNICATION_WEBHOOK_RATE_LIMIT_REQUESTS`,
+`COMMUNICATION_WEBHOOK_RATE_LIMIT_WINDOW_SECONDS`,
+`UNSUBSCRIBE_TOKEN_MAX_TTL_SECONDS`, `AI_PROVIDER` (unconfigured | mock; mock
+only in local/test/ci), `DSR_SUPPRESSION_SALT` (required for DSR erasure;
+missing or short fails closed),
 `WEBHOOK_SECRET_ROTATION_MAX_OVERLAP_SECONDS`, `WORKOS_AUTHORIZATION_ENDPOINT`,
 `WORKOS_TOKEN_ENDPOINT`, `WORKOS_TIMEOUT_SECONDS`, `HIGHLEVEL_TOKEN_ROTATION_DAYS`,
 `HIGHLEVEL_TOKEN_OVERLAP_DAYS`, `ASSISTANT_TIMEOUT_SECONDS`.
@@ -194,7 +202,7 @@ infra/scripts/backup-postgres.sh --env-file infra/compose/.env.staging
 
 Suggested schedule: a daily cron/systemd timer on the VM invoking the script,
 with the output directory on a volume that is backed up off-host. The off-host
-copy and its retention are host-specific and left to OD-07.
+copy and its retention are host-specific and left to the host provisioning (OD-07 decided).
 
 `--env-file` is not optional on a fresh checkout: both scripts default to
 `infra/compose/.env.staging`, which is git-ignored and therefore absent until

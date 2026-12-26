@@ -5,6 +5,8 @@ Issue: [#519](https://github.com/gg320324492-lgtm/clientflow/issues/519)
 本轮只改前端 `apps/web` 与文档，不改后端、不改信息架构，保持既有亮/暗主题与中英双语。
 新增文案均同时写入 `apps/web/src/lib/i18n/messages/zh-CN` 与 `en-US`。
 
+> **后续变更（CF-219）：** 第 9 项「开发环境徽标弱化」中的 `.env-badge` 已在 CF-219 正式结项时删除（见 [cf-219-formal-closeout.md](cf-219-formal-closeout.md)）。
+
 ## 一、必修 5 项
 
 | # | 项目 | 做法 | 文件 | 测试断言 |

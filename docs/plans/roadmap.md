@@ -4,7 +4,7 @@
 - **Date:** 2026-12-06
 - **Source of truth:** `docs/specs/v0.2.1/ClientFlow_PHASE2_ENGINEERING_ROADMAP_V0.2.1_2026-12-06.md`
 - **Structure rules:** [`docs/engineering/repository-structure.md`](../engineering/repository-structure.md)
-- **Authorization:** M0–M8 complete and merged (2026-12-06/13). M9's in-repository engineering work is complete; only the real staging deployment and pilot outbound remain blocked on external inputs (CF-104 / OD-03). CF-187 rewrote README and added the architecture overview as the portfolio entry point.
+- **Authorization:** M0–M8 complete and merged (2026-12-06/13). M9's in-repository engineering work is complete; only the real staging deployment and pilot outbound remain blocked on external inputs (CF-104 / OD-03). CF-187 rewrote README and added the architecture overview as the portfolio entry point. CF-220 (2026-12-26) completed the final closeout audit and cleanup — see [cf-220-closeout-audit.md](../engineering/cf-220-closeout-audit.md).
 
 > This roadmap adds one thing the normative roadmap does not: **which directory levels appear at which milestone**. It does not change milestone scope, ordering or gates.
 
@@ -94,3 +94,4 @@ Worker framework (OD-14) can wait until the M4 spike. Provider vendors (OD-01/OD
 - Milestone dependencies: [`docs/engineering/milestone-dependencies.md`](../engineering/milestone-dependencies.md)
 - GitHub milestones mirror M0–M9.
 - A milestone is closed only with evidence in `docs/reviews/` and a recorded owner decision.
+- Final closeout audit and cleanup: [`docs/engineering/cf-220-closeout-audit.md`](../engineering/cf-220-closeout-audit.md) (2026-12-26).

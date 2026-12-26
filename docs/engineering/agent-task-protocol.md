@@ -135,4 +135,4 @@ A card is not required for: a direct question, reading a file to answer, a one-l
 
 ## 9. Current state
 
-Phase 1 Exit is approved (2026-12-06) and M1 is authorized. Every M1 card is still subject to the **manual start gate**: the main window proposes (one or several independent cards), the owner clicks each card to start it. M1's issues form a dependency chain, so they are proposed sequentially; parallel cards become possible when a milestone contains genuinely independent work.
+Phase 1 Exit is approved (2026-12-06); M0–M8 are complete and M9's repository work is closed (CF-220 closeout audit, 2026-12-26). The only blocked cards are CF-104, CF-115 and CF-116 (external inputs). Any new card is still subject to the **manual start gate**: the main window proposes (one or several independent cards), the owner clicks each card to start it.

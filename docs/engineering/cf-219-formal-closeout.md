@@ -4,6 +4,7 @@
 - **Issue:** [#539](https://github.com/gg320324492-lgtm/clientflow/issues/539)
 - **PR:** [#540](https://github.com/gg320324492-lgtm/clientflow/pull/540)
 - **关联文档：** [cf-216-design-refresh-phase3.md](cf-216-design-refresh-phase3.md)
+- **后续审查：** [cf-220-closeout-audit.md](cf-220-closeout-audit.md)（2026-12-26 结项审查与清理）
 
 ## 1. 背景
 

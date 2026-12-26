@@ -8,10 +8,10 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 |---|---|---|
 | `specs/v0.2.1/` | Approved product/UX/architecture/security/QA specification | **Normative** — do not edit in place |
 | `plans/` | Roadmap, directory evolution and milestone plans | Working |
-| `reviews/` | Audit, review and evidence reports (CF-001…CF-193) | Evidence |
+| `reviews/` | Audit, review and evidence reports (CF-001…CF-220) | Evidence |
 | `adr/` | Architecture Decision Records — proposed and accepted | Decision input |
 | `decisions/` | Owner decision register, approval records, open decisions | Authority for approvals |
-| `engineering/` | Architecture overview, stack recommendation, issue index, CI baseline plan, CI/CD optimization rules, milestone dependencies, local development guide | Working |
+| `engineering/` | Architecture overview, stack recommendation, issue index, CI baseline plan, CI/CD optimization rules, milestone dependencies, local development guide, closeout audit (CF-220) | Working |
 | `runbooks/` | Operational runbooks: pilot onboarding, backup/restore drill, data subject requests, self-hosted smoke deployment | Working |
 | `handoff/` | Archived handoff authorization, execution orders and templates | Provenance |
 
@@ -28,6 +28,7 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 9. `specs/v0.2.1/ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` — architecture.
 10. [`engineering/issue-index.csv`](engineering/issue-index.csv) — traceability from `CF-*` to GitHub issues.
 11. [`decisions/OPEN_DECISIONS.md`](decisions/OPEN_DECISIONS.md) — what is still undecided.
+12. [`engineering/cf-220-closeout-audit.md`](engineering/cf-220-closeout-audit.md) — final closeout audit and cleanup record.
 
 ## Directory levels and naming
 

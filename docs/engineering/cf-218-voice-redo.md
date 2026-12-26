@@ -18,7 +18,7 @@ CF-217 成片（#535 / #536）的旁白由 Windows System.Speech 的 `Microsoft 
 |------|------|
 | `apps/video/scripts/tts-edge.py` | 新增。读取 `narration.json`，用 edge-tts 逐句合成 mp3 到 `.cache/voice-edge/line-<chapter>-<index>.mp3`；默认 `voice=zh-CN-XiaoxiaoNeural`、`rate=-6%`、`pitch=+0Hz`（可被 `narration.json` 或 `--voice/--rate/--pitch` 覆盖）；支持 `--force`；按「文本 + 音色 + 语速 + 音高」哈希做缓存清单；失败重试 4 次（1.5s/3s/6s 退避）并给出清晰报错；缺少依赖时提示安装命令 |
 | `apps/video/scripts/narration.json` | `voice` 改为 `zh-CN-XiaoxiaoNeural`，新增 `rate: "-4%"`、`pitch: "+0Hz"`；29 句旁白逐句润色（25 句改写、4 句保留）；新增 `gapLongThreshold: 28`、`gapLongExtraSec: 0.14`，`gapSec` 调为 `0.22` |
-| `apps/video/scripts/tts.ps1` | 改为转发 `tts-edge.py` 的薄封装（UTF-8 BOM），标注「已由 tts-edge.py 取代」，不再保留两套实现 |
+| `apps/video/scripts/tts.ps1` | 改为转发 `tts-edge.py` 的薄封装（UTF-8 BOM），标注「已由 tts-edge.py 取代」，不再保留两套实现；CF-220 已删除该无调用方的转发封装，统一使用 `tts-edge.py` |
 | `apps/video/scripts/build-audio.mjs` | 调用 `tts-edge.py`；读取 `.cache/voice-edge/*.mp3`；每句先裁掉 Edge TTS 首尾静音留白（保留 0.05s / 0.10s）再做 `highpass + loudnorm`；句间停顿按句长微调（长句后多 0.14s）；时间轴、字幕、整轨旁白逻辑不变，全部由真实音频时长驱动 |
 | `apps/video/scripts/check-frames.py` | 关键帧时间点改为从 `src/timeline.json` 的章节/旁白句推导（不再写死秒数）；新增音轨时长、`volumedetect`、`ebur128` 与 8 个时间点的「字幕 == 旁白 == 章节」同步抽检；默认成片改为 `out/clientflow-cf218.mp4` |
 | `apps/video/scripts/generate-music.py` | 未改逻辑；按新 `timeline.json` 时长（256.30s）重铺 `music.mp3`（−27 LUFS） |

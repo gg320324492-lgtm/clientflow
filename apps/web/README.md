@@ -1,8 +1,8 @@
 # apps/web — ClientFlow 运营工作台
 
-- **状态：** M7 应用骨架（CF-070）
+- **状态：** 正式结项（CF-220）— Next.js 16 运营工作台（M7 起，经 CF-198…219 多轮 UI 正式化与视觉升级）
 - **栈：** Next.js 16 App Router · React 19 · TypeScript 严格模式 · pnpm
-- **相关：** [ADR-101](../../docs/adr/ADR-101-frontend-backend-boundary.md) · [M7 范围决策](../../docs/decisions/DECISION-20261207-01-m7-scope.md) · [目录结构](../../docs/engineering/repository-structure.md)
+- **相关：** [ADR-101](../../docs/adr/ADR-101-frontend-backend-boundary.md) · [M7 范围决策](../../docs/decisions/DECISION-20261207-01-m7-scope.md) · [目录结构](../../docs/engineering/repository-structure.md) · [CF-220 结项审查](../../docs/engineering/cf-220-closeout-audit.md)
 
 ## 边界
 
@@ -30,12 +30,11 @@ uv run uvicorn apps.api.main:app --reload
 pnpm dev
 ```
 
-打开 <http://localhost:3000>。未登录会跳转到 `/login`，页面上会显著标注
-「开发模式登录（mock）」。登录流程整页跳转 `/auth/login`，由后端 mock provider
-完成，随后回到工作区。
-
-> 生产/预发布环境后端会拒绝以 `AUTH_PROVIDER=mock` 启动；前端不会放宽这一限制。
-> OD-17 确定真实身份提供方后，只需更换后端认证配置，登录页面与会话处理不变。
+打开 <http://localhost:3000>。未登录会跳转到 `/login`；登录页为正式分屏设计，
+点击「登录工作台」整页跳转 `/auth/login`，由后端身份提供方完成登录后回到工作区。
+本地/测试/CI 使用 `AUTH_PROVIDER=mock`；生产/预发布环境后端拒绝以 `mock` 启动，
+前端不会放宽这一限制。真实 WorkOS 登录仍需 OD-17 的 WorkOS 项目与凭据，届时只需
+更换后端认证配置，登录页面与会话处理不变。
 
 ## 目录
 
@@ -46,41 +45,41 @@ apps/web
 │   ├── login/page.tsx             # 登录页（客户端内容由 Suspense 包裹）
 │   └── (workspace)                # 受保护路由组
 │       ├── layout.tsx             # SessionProvider + AuthGuard + AppShell
-│       ├── page.tsx               # 总览（CF-071 后续实现）
-│       ├── leads/                 # 收件箱（CF-072）与详情（CF-073）
-│       ├── reviews/               # 复核队列（CF-074）
-│       ├── activity/              # 活动与运行详情（CF-076）
-│       ├── automations/           # 自动化状态与紧急出站暂停（CF-075）
-│       └── settings/              # 集成与设置（CF-077）
-├── src/components                 # 导航、会话、三态、错误提示
-└── src/lib                        # 导航配置、错误文案、登录回跳
+│       ├── page.tsx               # 总览
+│       ├── leads/                 # 收件箱与线索详情
+│       ├── reviews/               # 复核队列
+│       ├── activity/              # 活动记录与运行详情
+│       ├── automations/           # 自动化状态、紧急出站暂停与工作流编辑器
+│       ├── settings/              # 集成与设置（含 team / follow-up / qualification / workspace）
+│       └── loading.tsx / template.tsx  # 路由级加载与淡入
+├── src/components                 # 外壳、导航、会话、三态、反馈原语与 ui/ 控件原语
+└── src/lib                        # 导航、i18n、主题、错误文案、登录回跳与页面模型
 ```
 
-手写源码最深到 L5（`src/app/(workspace)/activity/runs/[runId]/page.tsx`）；该
-App Router 动态路由段是框架约定，不包含业务逻辑。
+App Router 的动态路由段（如 `activity/runs/[runId]`、`automations/[workflowId]/editor`）
+是框架约定，不包含业务逻辑；业务逻辑位于 `src/lib/` 与 `packages/api-client/`。
 
 ## 通用状态
 
-`src/components/async-state.tsx` 提供 `LoadingState` / `EmptyState` / `ErrorState`：
+`src/components/async-state.tsx` 提供 `LoadingState` / `EmptyState` / `ErrorState`（以及 `Spinner` / `SkeletonLines`）：
 
 - `AuthGuard` 用加载态等待会话，用错误态呈现网络失败并支持重试；
-- 骨架页用空态明确说明「后续任务卡实现」；
+- `PendingButton` / `RefreshButton` / `ToastProvider` 提供统一的提交中、刷新与反馈形态；
 - `presentApiError` 让 401（登录已过期，引导重新登录）与 403（角色无权限，
   引导联系管理员）拥有不同文案与动作。
 
 ## API 客户端
 
-`packages/api-client` 目前是**手写的最小客户端**，只覆盖 `/auth/me`、
-`/auth/tenant`、`/auth/permissions`、`/auth/logout`。它负责：
+`packages/api-client` 是**手写的共享 TypeScript 客户端**（`src/client.ts` + `src/types.ts`），
+覆盖认证、租户、线索、复核、活动、自动化、设置、团队、Webhook 端点等当前使用的端点。它负责：
 
 - 同源请求与 `credentials: "include"`；
 - 变更请求自动附加 `X-CSRF-Token`（值来自可读的 CSRF cookie；默认 `cf_csrf`，
   HTTPS 部署为 `__Host-cf_csrf`，通过 `NEXT_PUBLIC_CSRF_COOKIE_NAME` 对齐后端）；
 - 把 `application/problem+json` 映射为带 `status` / `code` 的 `ApiError`。
 
-后续业务页面需要实体类型时，改用由 OpenAPI schema 生成的客户端，并提交生成物；
-CI 漂移检查的接入方式在高频实体稳定后补充（生成命令与检查步骤会与生成一并提交）。
-在此之前，手写客户端避免为尚未使用的端点引入生成器与漂移检查的维护成本。
+ADR-101 规划了由 OpenAPI schema 生成客户端并提交生成物、接入 CI 漂移检查；当前实现
+选择手写客户端（见 `docs/engineering/cf-070-app-shell.md`），尚未引入生成器与漂移检查。
 
 ## 两种暂停不可合并（CF-075）
 

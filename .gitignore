@@ -40,6 +40,10 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.log
+*.orig
+*.rej
+*.bak
+*.tmp
 
 # --- Local data (never publish real lead data) ---
 *.sqlite

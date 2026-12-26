@@ -4,7 +4,7 @@
 
 > **项目定位：** ClientFlow 不替代 CRM，而是补上 CRM 通常缺失的一层——线索入站 → 资格判定 → 路由 → 评审 → 跟进 → 通信许可 → 保留/擦除的完整闭环。所有外部副作用都经过去重、账本与发送门约束；AI 输出始终被视为不可信输入。
 
-> **状态：** M0–M8 已完成，M9 的仓库内工程项已收尾（覆盖到 CF-207：CF-186…207；重点含 CF-198 中英双语、CF-199 列表布局、CF-200 亮暗主题、CF-202 设置标签页、CF-203 容器镜像扫描、CF-204 在线红队运行器、CF-205 共享限流器、CF-206/207 全站 UI 正式化）。真实 staging 主机与生产外发仍未部署，阻塞项见[项目状态与已知限制](#项目状态与已知限制)。
+> **状态：** M0–M8 已完成，M9 的仓库内工程项已收尾，CF-220 结项审查与清理已完成（覆盖到 CF-220：CF-186…220；重点含 CF-198 中英双语、CF-199 列表布局、CF-200 亮暗主题、CF-202 设置标签页、CF-203 容器镜像扫描、CF-204 在线红队运行器、CF-205 共享限流器、CF-206/207 全站 UI 正式化、CF-209…216 多轮 UI 精修与视觉升级、CF-217/218 产品介绍视频、CF-219 正式结项修复、CF-220 结项审查与清理）。真实 staging 主机与生产外发仍未部署，阻塞项见[项目状态与已知限制](#项目状态与已知限制)。
 
 ## 目录
 
@@ -133,7 +133,7 @@ flowchart LR
 ### 界面与体验
 - 中英双语（`zh-CN` / `en-US`）界面切换（CF-198）。
 - 亮色 / 暗色 / 跟随系统主题（CF-200）；设置页标签页导航（CF-202）。
-- 全站统一布局、可访问性基线与交互反馈（CF-199、CF-206、CF-207）。
+- 全站统一布局、可访问性基线与交互反馈（CF-199、CF-206、CF-207、CF-209…216）；正式结项时清除开发环境徽标与环境说明等非正式文案（CF-219）。
 
 ## 快速开始
 
@@ -161,7 +161,7 @@ docker compose -p clientflow-rehearsal \
 ```
 
 - **迁移**由 `migrate` 一次性服务执行 `alembic upgrade head`，`api`/`worker`/`scheduler` 在它退出 0 后启动。
-- **访问**：打开 <http://localhost:3000>；未登录会跳到 `/login`，页面标注「开发模式登录（mock）」。
+- **访问**：打开 <http://localhost:3000>；未登录会跳到 `/login`，登录页为正式分屏设计，点击「登录工作台」经 `/auth/login` 完成登录（本机演练使用 `mock` 身份提供方，生产/预发布拒绝 `mock`）。
 - **API** 不发布宿主端口，浏览器统一经 web 代理访问：
 
 ```bash
@@ -328,6 +328,7 @@ pnpm build
 | 路线图与里程碑状态 | [docs/plans/roadmap.md](docs/plans/roadmap.md) |
 | 目录与放置规则 | [docs/engineering/repository-structure.md](docs/engineering/repository-structure.md) |
 | 本地开发 | [docs/engineering/local-development.md](docs/engineering/local-development.md) |
+| 结项审查与清理（CF-220） | [docs/engineering/cf-220-closeout-audit.md](docs/engineering/cf-220-closeout-audit.md) |
 | 部署制品与拓扑 | [docs/engineering/deployment-artifacts.md](docs/engineering/deployment-artifacts.md) |
 | 试点开通与支持 | [docs/runbooks/pilot-onboarding.md](docs/runbooks/pilot-onboarding.md) |
 | 本机 staging 演练 | [docs/reviews/local-staging-rehearsal.md](docs/reviews/local-staging-rehearsal.md) |

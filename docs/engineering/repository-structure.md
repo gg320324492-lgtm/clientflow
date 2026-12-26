@@ -19,7 +19,7 @@
 5. **Names encode purpose.** A reader should know what a file is from its path and name.
 6. **Public repository safety.** No secrets, real customer data, personal data, production payloads or machine-specific paths — ever.
 7. **Moves are explicit.** Renames/moves update all links and the relevant index; nothing normative or decision-bearing is silently deleted.
-8. **Generated code is a build artifact unless pinned.** Only the OpenAPI client is committed (for reproducibility), with a CI drift check; everything else generated stays ignored.
+8. **Generated code is a build artifact unless pinned.** No generated code is committed today: `packages/api-client/` is a handwritten shared TypeScript client (see `apps/web/README.md`); an OpenAPI generator and CI drift check remain a future option. Everything else generated stays ignored.
 
 ## 2. What each level means
 
@@ -41,17 +41,17 @@
 | `README.md` | Product positioning, status, layout, rules | Yes | exists |
 | `CONTRIBUTING.md` | Branch, PR, placement and approval rules | Yes | exists |
 | `SECURITY.md` | Secret/data policy and reporting | Yes | exists |
-| `.github/` | Issue/PR templates; workflows only after OD-13 | Yes | exists |
+| `.github/` | Issue/PR templates; active CI workflows (OD-13 approved) | Yes | exists |
 | `docs/` | All documentation | Yes | exists |
-| `apps/` | Runnable processes only; no domain logic | Yes | planned M1 |
-| `backend/` | Domain and application modules | Yes | planned M1 |
-| `packages/` | Generated or cross-runtime packages | Yes | planned M7 |
-| `evals/` | AI evaluation datasets and harness | Yes (synthetic only) | planned M5 |
-| `tests/` | Cross-cutting fixtures and E2E | Yes | planned M1/M7 |
-| `infra/` | Compose, scripts, deployment | Yes | planned M1/M9 |
-| `LICENSE` | License file | Yes | when OD-08 approved |
-| `deliverables/` | Zips handed to third parties | **No — ignored** | exists |
-| `_local/` | Scratch, handoff source, helper scripts | **No — ignored** | exists |
+| `apps/` | Runnable processes only; no domain logic | Yes | exists |
+| `backend/` | Domain and application modules | Yes | exists |
+| `packages/` | Shared cross-runtime packages | Yes | exists |
+| `evals/` | AI evaluation datasets and harness | Yes (synthetic only) | exists |
+| `tests/` | Cross-cutting fixtures and E2E | Yes | exists |
+| `infra/` | Compose, scripts, deployment | Yes | exists |
+| `LICENSE` | License file | Yes | when OD-08 approved (deferred — no license now) |
+| `deliverables/` | Zips handed to third parties | **No — ignored** | local only |
+| `_local/` | Scratch, handoff source, helper scripts | **No — ignored** | local only |
 
 Adding any new L1 entry requires an issue, an ADR and an update to this document — and the PR must say so explicitly.
 
@@ -110,7 +110,7 @@ clientflow/                                   # L0
 │       ├── security/                         # L3
 │       └── schemas/                          # L3
 ├── packages/                                 # L1  [M7]
-│   └── api-client/                           # L2  generated OpenAPI client (committed)
+│   └── api-client/                           # L2  handwritten shared TypeScript client (committed)
 ├── evals/                                    # L1  [M5]
 │   ├── datasets/                             # L2  synthetic, de-identified
 │   └── reports/                              # L2  approved versioned reports only
@@ -146,11 +146,35 @@ clientflow/                                   # L0
 ├── README.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
-├── .editorconfig
-├── .gitignore
+├── .editorconfig / .gitignore / .gitattributes / .dockerignore
+├── .env.example / .npmrc / .python-version
+├── package.json / pnpm-workspace.yaml / pnpm-lock.yaml
+├── pyproject.toml / uv.lock / alembic.ini
 ├── .github/                                  # L1
 │   ├── ISSUE_TEMPLATE/                       # L2
-│   └── PULL_REQUEST_TEMPLATE.md
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/                            # L2  ci-app.yml, ci-docs.yml
+├── apps/                                     # L1
+│   ├── api/                                  # L2  FastAPI process
+│   ├── worker/                               # L2  durable job executor
+│   ├── scheduler/                            # L2  lease recovery and retention
+│   ├── web/                                  # L2  Next.js 16 workbench
+│   └── video/                                # L2  Remotion product video (independent package)
+├── backend/                                  # L1
+│   ├── agent/ communication/ dsr/ identity/ integrations/
+│   ├── leads/ maintenance/ redteam_online/ workflows/
+│   └── shared/                               # L2  database/migrations (L4), queue, security, schemas
+├── packages/                                 # L1
+│   └── api-client/                           # L2  handwritten shared TypeScript client
+├── evals/                                    # L1
+│   ├── datasets/ gates/ harness/ metrics/
+├── tests/                                    # L1
+│   ├── fixtures/                             # L2
+│   └── e2e/                                  # L2
+├── infra/                                    # L1
+│   ├── compose/                              # L2  local, staging, local-rehearsal
+│   ├── docker/                               # L2  Dockerfiles and healthcheck
+│   └── scripts/                              # L2  backup / restore / drill
 ├── docs/                                     # L1
 │   ├── README.md
 │   ├── specs/                                # L2
@@ -161,11 +185,12 @@ clientflow/                                   # L0
 │   ├── adr/                                  # L2 (12 ADRs)
 │   ├── decisions/                            # L2
 │   ├── engineering/                          # L2
-│   └── handoff/                              # L2
-│       ├── execution-orders/                 # L3
-│       └── templates/                        # L3
-├── deliverables/                             # L1  IGNORED
-└── _local/                                   # L1  IGNORED
+│   ├── handoff/                              # L2
+│   │   ├── execution-orders/                 # L3
+│   │   └── templates/                        # L3
+│   └── runbooks/                             # L2
+├── deliverables/                             # L1  IGNORED (local only)
+└── _local/                                   # L1  IGNORED (local only)
 ```
 
 ## 6. Rules by level
@@ -261,7 +286,7 @@ Rules:
 | A browser E2E test | `tests/e2e/` |
 | An AI dataset (synthetic, de-identified) | `evals/datasets/<version>/` |
 | An approved AI evaluation report | `evals/reports/<version>/` |
-| A generated OpenAPI client | `packages/api-client/` (committed, CI drift check) |
+| Shared TypeScript API client | `packages/api-client/` (handwritten, committed) |
 | Build output, coverage, caches | nowhere — ignored |
 | A zip delivered to a person or tool | `deliverables/` (ignored) |
 | Scratch scripts, handoff source | `_local/` (ignored) |
@@ -307,5 +332,5 @@ Short-lived testing on C is permitted only when unavoidable and only if the temp
 ## 14. Enforcement
 
 - Reviewers reject misplaced files; `CONTRIBUTING.md` references this document.
-- A Markdown link check is part of the proposed Stage 0 CI (CF-003).
+- A Markdown link check is part of the active Stage 0 CI (CF-003).
 - Structural changes without an ADR are treated as architectural drift and require a follow-up ADR.

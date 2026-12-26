@@ -1,7 +1,7 @@
 # Unblocking checklist — what can be practised locally, and what needs the outside world
 
-- **Status:** Active — development continues locally; nothing is bought
-- **Date:** 2026-12-09
+- **Status:** Active — reference for the three external blockers; project closeout completed (CF-220); nothing is bought
+- **Date:** 2026-12-09 (updated 2026-12-26)
 - **Applies to:** the three open issues (CF-104, CF-115, CF-116)
 - **Related:** [roadmap](../plans/roadmap.md) · [issue index](issue-index.md) · [open decisions](../decisions/OPEN_DECISIONS.md) · [deployment artifacts](deployment-artifacts.md)
 
@@ -38,12 +38,12 @@ That is worth doing because it proves things the unit tests cannot:
 
 | Practice | What it proves | Currently |
 |---|---|---|
-| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | **Pass** 2026-12-09 — six services healthy (five long-running), `migrate` exit 0 |
-| `/health/ready` through the web proxy | The proxy rewrites and the API's DB check work in the composed topology | **Pass** 2026-12-09 — 200 via `:3000`; API has no host port |
-| `infra/scripts/backup-restore-drill.sh` against the composed stack | CF-124's procedure runs against a real target, not a schema fixture (CF-102 K-1) | **Pass** 2026-12-09 — drill green, negative test rejected; default scripts still need `--env-file` |
-| The pilot onboarding runbook, end to end | The runbook is executable by someone who did not write it | **Pass with fixes** 2026-12-09 — two stale statements corrected |
-| A real inbound webhook → inbox | CF-127's projection works through the composed stack, not only in tests | **Pass** 2026-12-09 — `GET /api/v1/leads` returns the projected lead |
-| Scheduler ticks over an hour | Retention commands actually fire on a cadence; abandoned-run reaping works live | **Partly** 2026-12-09 — first tick fired both tasks; only two ticks observed, hour soak open |
+| Bring the full stack up from the example env | The artifacts are complete; no undocumented variable | **Pass** 2026-12-09; re-run **Pass** 2026-12-14 (CF-188, RC2 SHA) — six services healthy (five long-running), `migrate` exit 0 |
+| `/health/ready` through the web proxy | The proxy rewrites and the API's DB check work in the composed topology | **Pass** 2026-12-09; re-run **Pass** 2026-12-14 — 200 via `:3000`; API has no host port |
+| `infra/scripts/backup-restore-drill.sh` against the composed stack | CF-124's procedure runs against a real target, not a schema fixture (CF-102 K-1) | **Pass** 2026-12-09 — drill green, negative test rejected; default scripts still need `--env-file` (not repeated in the 2026-12-14 RC2 re-run) |
+| The pilot onboarding runbook, end to end | The runbook is executable by someone who did not write it | **Pass with fixes** 2026-12-09 — two stale statements corrected; re-run **Pass with documented deviations** 2026-12-14 |
+| A real inbound webhook → inbox | CF-127's projection works through the composed stack, not only in tests | **Pass** 2026-12-09; re-run **Pass** 2026-12-14 — `GET /api/v1/leads` returns the projected lead |
+| Scheduler ticks over an hour | Retention commands actually fire on a cadence; abandoned-run reaping works live | **Partly** 2026-12-09 — first tick fired both tasks; RC2 re-run 2026-12-14 confirmed both retention tasks succeeded on the first tick and on an explicit `run-once`; a full hour soak remains an optional local practice, not a closeout blocker |
 
 Evidence, commands and deviations:
 [local staging rehearsal](../reviews/local-staging-rehearsal.md).
@@ -120,7 +120,10 @@ is deliberately inactive.
 
 ## 6. What to do next
 
-The next engineering work is the **local staging rehearsal**: bring the composed
-stack up, prove `/health/ready`, run the restore drill against it, walk the pilot
-runbook, and record where the runbook does not match reality. That is real
-practice against the real artifacts, and it needs nothing bought.
+The local staging rehearsal was completed on 2026-12-09 and re-run on the RC2
+SHA on 2026-12-14 (CF-188), closing CF-186 condition C1; the final closeout
+audit and cleanup (CF-220) completed on 2026-12-26 — see
+[cf-220-closeout-audit.md](cf-220-closeout-audit.md). No further in-repository
+engineering work is planned before closeout. What remains is external: the
+pilot host, DNS/TLS and OD-03 sender domain/DPA for CF-104, the CRM webhook
+decisions for CF-115/CF-116, and a real WorkOS project for OD-17.

@@ -2,7 +2,7 @@
 
 - **Status:** Delivered（2026-12-26）
 - **Issue:** [#539](https://github.com/gg320324492-lgtm/clientflow/issues/539)
-- **PR:** 待创建
+- **PR:** [#540](https://github.com/gg320324492-lgtm/clientflow/pull/540)
 - **关联文档：** [cf-216-design-refresh-phase3.md](cf-216-design-refresh-phase3.md)
 
 ## 1. 背景

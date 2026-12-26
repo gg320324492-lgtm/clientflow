@@ -42,14 +42,16 @@ describe("语言切换", () => {
     );
 
     expect(screen.getByRole("heading", { name: "登录 ClientFlow 工作台" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "以开发身份进入工作台" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "登录工作台" })).toBeInTheDocument();
+    expect(screen.queryByText(/开发环境|环境说明|mock|OD-17/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "English" }));
 
     expect(
       screen.getByRole("heading", { name: "Sign in to the ClientFlow workspace" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enter the workspace with a development identity" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to workspace" })).toBeInTheDocument();
+    expect(screen.queryByText(/Development|Environment notes|mock|OD-17/i)).toBeNull();
     expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("en-US");
     expect(document.documentElement.lang).toBe("en-US");

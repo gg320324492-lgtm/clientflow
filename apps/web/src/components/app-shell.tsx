@@ -65,7 +65,6 @@ export function AppShell({ children }: AppShellProps) {
                 CF
               </span>
               <span className="app-brand-name">ClientFlow</span>
-              <span className="env-badge">{t("common.envBadge")}</span>
             </div>
 
             <div className="app-workspace" aria-label={t("common.workspaceLabel")}>

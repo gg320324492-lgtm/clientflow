@@ -61,4 +61,11 @@ describe("AppShell 布局骨架", () => {
     expect(screen.getByText("ops@example.com")).toHaveClass("account-email");
     expect(screen.getByRole("button", { name: "退出登录" })).toBeInTheDocument();
   });
+
+  it("品牌区不再展示开发环境徽标（CF-219）", () => {
+    const { container } = render(<AppShell>内容</AppShell>);
+
+    expect(container.querySelector(".env-badge")).toBeNull();
+    expect(screen.queryByText("开发环境")).toBeNull();
+  });
 });

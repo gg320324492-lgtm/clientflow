@@ -43,6 +43,26 @@ describe("i18n 字典完整性", () => {
     }
   });
 
+  it("面向用户的文案不含开发环境/环境说明/mock/OD-17 等非正式字样（CF-219）", () => {
+    const forbidden =
+      /开发环境|开发模式|环境说明|本地开发|开发身份|mock|OD-\d+|演示|Development-mode|Environment notes|development identity|Local development/i;
+    for (const locale of LOCALES) {
+      const hits = Object.entries(DICTIONARIES[locale]).filter(([, value]) => forbidden.test(value));
+      expect(hits, `${locale} 存在非正式文案`).toEqual([]);
+    }
+    for (const removed of [
+      "common.envBadge",
+      "auth.login.devBannerTitle",
+      "auth.login.devBannerBody",
+      "auth.login.footnote",
+      "auth.login.brandEnv",
+      "auth.login.environmentTitle",
+    ]) {
+      expect(zhCNMessages[removed], removed).toBeUndefined();
+      expect(enUSMessages[removed], removed).toBeUndefined();
+    }
+  });
+
   it("translate 按语言返回对应文案并支持占位符回退", () => {
     expect(translate("zh-CN", "common.loading")).toBe("正在加载…");
     expect(translate("en-US", "common.loading")).toBe("Loading…");

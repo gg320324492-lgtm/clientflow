@@ -174,3 +174,4 @@ CF-215,531,https://github.com/gg320324492-lgtm/clientflow/issues/531,"视觉升�
 CF-216,533,https://github.com/gg320324492-lgtm/clientflow/issues/533,"视觉升级 3/3：登录页正式化 + 设置 / 自动化 / 工作流编辑器重设计",E07,M9,P1,completed,
 CF-217,535,https://github.com/gg320324492-lgtm/clientflow/issues/535,用完整 Remotion 动画全面介绍 ClientFlow 功能（配音 + 字幕 + 音乐）,E07,M9,P1,completed,
 CF-218,537,https://github.com/gg320324492-lgtm/clientflow/issues/537,"用微软神经女声「晓晓 Xiaoxiao」重做 CF-217 视频配音并重渲染成片",E07,M9,P1,completed,
+CF-219,539,https://github.com/gg320324492-lgtm/clientflow/issues/539,"正式结项修复：登录页布局稳定 + 全站清除「开发环境/环境说明」等非正式内容",E07,M9,P1,completed,

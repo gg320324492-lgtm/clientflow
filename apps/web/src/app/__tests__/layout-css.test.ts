@@ -177,6 +177,43 @@ describe("外壳分组、按钮分级与数据展示（CF-207）", () => {
   });
 });
 
+describe("登录页布局稳定与正式化（CF-219）", () => {
+  it("登录页容器铺满视口，不再居中收缩出边距", () => {
+    const page = ruleBody(/\.login-page\s*\{/);
+    expect(page).toMatch(/display:\s*block/);
+    expect(page).toMatch(/padding:\s*0/);
+    expect(page).not.toMatch(/place-items:\s*center/);
+  });
+
+  it("登录分栏使用固定比例左列，右列内容变化不影响品牌区宽度", () => {
+    const shell = ruleBody(/\.login-shell\s*\{/);
+    expect(shell).toMatch(/grid-template-columns:\s*minmax\(420px,\s*46%\)\s+minmax\(0,\s*1fr\)/);
+    expect(shell).toMatch(/width:\s*100%/);
+    expect(ruleBody(/\.login-panel\s*\{/)).toMatch(/min-width:\s*0/);
+    expect(css).not.toMatch(
+      /\.login-shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1\.\d+fr\)/,
+    );
+  });
+
+  it("窄屏断点回落为单列", () => {
+    const mobile = css.slice(css.indexOf("@media (max-width: 900px)"));
+    expect(mobile).toMatch(/\.login-shell\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+  });
+
+  it("已删除开发环境徽标与环境说明相关样式", () => {
+    for (const selector of [
+      ".env-badge",
+      ".dev-banner",
+      ".login-env-notes",
+      ".login-brand-env",
+      ".login-footnote",
+      ".login-card .login-brand",
+    ]) {
+      expect(css, selector).not.toContain(selector);
+    }
+  });
+});
+
 describe("工作区页面统一使用 PageContainer（CF-199）", () => {
   // 仅做旧深链重定向的页面不渲染布局，由重定向目标页统一使用 PageContainer。
   const pageFiles = collectPageFiles(path.join(webSrc, "app", "(workspace)")).filter(

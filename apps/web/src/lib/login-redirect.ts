@@ -2,7 +2,7 @@
  * 登录后回到原目标。
  *
  * 登录通过整页跳转到 ``/auth/login`` 完成，页面状态会丢失，因此把目标路径
- * 暂存在 ``sessionStorage``。整个 mock 登录流程都经过 Next.js 同源代理，
+ * 暂存在 ``sessionStorage``。整个登录流程都经过 Next.js 同源代理，
  * 所以存储在同一 origin 内可用。
  */
 export const LOGIN_NEXT_STORAGE_KEY = "clientflow:login-next";

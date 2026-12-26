@@ -1,7 +1,6 @@
 export const messages: Record<string, string> = {
   "common.loading": "Loading…",
   "common.retry": "Retry",
-  "common.envBadge": "Development",
   "common.workspaceLabel": "Current workspace",
   "common.workspaceFallback": "Workspace",
   "common.mainNav": "Primary navigation",

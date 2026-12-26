@@ -9,17 +9,7 @@
 
 ## Current authorization state
 
-M0–M8 are complete, and M9's in-repository engineering work is closed — the RC2 assessment returned GO with conditions, the C1 rehearsal passed, and the CF-220 closeout audit completed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
-
-## Agent task protocol
-
-All development work — including every subtask and every separate dimension — is proposed as a **task card** by the main window and started by the owner. Every card begins with a Chinese task-type header, for example:
-
-```markdown
-## 任务类型：代码开发
-```
-
-The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; an optional qualifier in parentheses (such as `（数据库）`, `（CI 基础设施）`, `（调研）`) clarifies the content without changing the type. The card template, workspace rules and authorization gates are defined in [`docs/engineering/agent-task-protocol.md`](docs/engineering/agent-task-protocol.md). One card carries one type and one outcome. **Cards start only when the owner clicks Start; that click is the authorization. The main window never auto-starts. Independent tasks may be proposed as several cards at once, each started by its own click.**
+M0–M8 are complete, M9's in-repository engineering work is closed, v1.0.0 is released, and the CF-222 final cleanup completed (see README「项目状态与已知限制」). Real deployment and pilot outreach remain blocked on external inputs: CF-104 (production email provider, OD-03), CF-115–CF-116 (CRM webhook direction), and the real WorkOS project (OD-17). CF-104, CF-115 and CF-116 are the only `status:blocked` cards in [`issue-index.csv`](docs/engineering/issue-index.csv).
 
 ## Branches
 
@@ -32,7 +22,7 @@ The four primary task types are **代码开发 / UI 设计 / 审查 / 只读**; 
 The repository is organized by **directory level**, defined in [`docs/engineering/repository-structure.md`](docs/engineering/repository-structure.md):
 
 - **L1** (repo root): fixed allowlist — `apps/`, `backend/`, `packages/`, `evals/`, `tests/`, `infra/`, `docs/`, `.github/`, plus ignored `deliverables/` and `_local/`. A new L1 directory needs an issue, an ADR and an update to the structure document.
-- **L2**: one concern per folder — a backend module (`identity`, `leads`, `workflows`…), a docs category, or a process (`api`, `worker`, `scheduler`, `web`, `video`). No `utils/`, `common/`, `misc/`.
+- **L2**: one concern per folder — a backend module (`identity`, `leads`, `workflows`…), a docs category, or a process (`api`, `worker`, `scheduler`, `web`). No `utils/`, `common/`, `misc/`.
 - **L3**: a sub-capability (`leads/intake`) or a spec version (`specs/v0.2.1`).
 - **L4**: tests, migrations, fixtures, assets for that capability. Hand-written code stops here.
 

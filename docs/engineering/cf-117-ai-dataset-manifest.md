@@ -2,7 +2,7 @@
 
 - **Status:** Implemented (CF-117)
 - **Scope:** `evals/harness/`（资产审计层）、`evals/datasets/`、`evals/metrics/`
-- **Related:** [CF-055 评测框架](cf-055-ai-evaluation.md)、[CF-056 红队套件](cf-056-prompt-injection-redteam.md)、
+- **Related:** [CF-055 评测框架](cf-055-ai-evaluation.md)、CF-056 红队套件、
   issue [#70](https://github.com/gg320324492-lgtm/clientflow/issues/70)
 - **Migration:** 无。本卡只增加文件资产与只读校验，不新增表、不改变运行时行为。
 

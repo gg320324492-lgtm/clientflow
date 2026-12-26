@@ -9,10 +9,10 @@
   2. "联系人/线索（及同期 AI 抽取轨迹）保留多久？" — "24 个月"
   3. "四张 append-only 表怎么处理？" — "抑制永久 + 证据 5 年"
 - **Related:** OD-06 (EU-only residency), OD-07 (Alibaba Frankfurt), OD-16;
-  [OD-05_legal_review](../reviews/OD-05_legal_review.md) (2026-12-09) — a
+  OD-05_legal_review (2026-12-09) — a
   domain-model review that found the mechanism incomplete;
   ADR-108 (observability/audit retention); CF-061 (suppression), CF-114,
-  CF-126; [OPEN_DECISIONS](OPEN_DECISIONS.md)
+  CF-126; [decision index](README.md)
 
 ## Decision
 

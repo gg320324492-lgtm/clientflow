@@ -4,7 +4,7 @@
 - **Owner:** Project owner
 - **Date:** 2026-12-14
 - **Effective:** 2026-12-14 09:23 (+08:00), when ruleset `28853352` was updated
-- **Related:** CF-186 (condition C2), CF-193, OD-22, [`DECISION-20261208-02`](DECISION-20261208-02-required-checks.md), [`dependency-scanning.md`](../engineering/dependency-scanning.md), [`ci-baseline-plan.md`](../engineering/ci-baseline-plan.md)
+- **Related:** CF-186 (condition C2), CF-193, OD-22, [`DECISION-20261208-02`](DECISION-20261208-02-required-checks.md), [`dependency-scanning.md`](../engineering/dependency-scanning.md), `ci-baseline-plan.md`
 
 ## Decision
 

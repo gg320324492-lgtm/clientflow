@@ -162,7 +162,7 @@ Everything else — images, services, the migration gate, health checks and the
 web-only host port — still comes from `docker-compose.staging.yml`. The model
 sign-in returns to `WORKOS_REDIRECT_URI`; use the same hostname for the login
 request and the callback. See
-[the local staging rehearsal report](../reviews/local-staging-rehearsal.md).
+[the self-hosted smoke deployment runbook](../runbooks/self-hosted-smoke-deployment.md).
 
 ## 5. Logging
 
@@ -268,7 +268,7 @@ sending every sign-in redirect to an invalid `redirect_uri`
 OD-07 is decided: **Alibaba Cloud, Frankfurt `eu-central-1`**, carrying real
 customer personal data — see
 [DECISION-20261208-05](../decisions/DECISION-20261208-05-od07-alibaba-frankfurt.md)
-and the [TIA](od-07-tia-alibaba-frankfurt.md). This section records what that
+and the TIA. This section records what that
 decision does and does not settle.
 
 ### Settled by OD-07

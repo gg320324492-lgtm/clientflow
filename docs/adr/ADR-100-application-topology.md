@@ -4,7 +4,7 @@
 - Date: 2026-12-06
 - Decision owner: Project owner
 - Related issues: CF-002, CF-001
-- Related specification: `ClientFlow_System_Architecture_WP5_V0.2.1_2026-12-06.docx` §0–§1; `ClientFlow_ADRS_WP5_V0.2.1_2026-12-06.md` ADR-001
+- Related specification: `ClientFlow_ADRS_WP5_V0.2.1_2026-12-06.md` ADR-001; `ClientFlow_MODULE_DESIGN_WP5_V0.2.1_2026-12-06.md` §1–§2
 - Supersedes: none
 
 ## Context
@@ -60,8 +60,8 @@ Adopt option 1: a modular monolith with explicit module boundaries and four proc
 
 ## Evidence
 
-- CF-001 audit: no existing application code or boundaries (`docs/reviews/CF-001_repository_audit.md` §3–§4).
-- Spec ADR-001; Module Design §1–§2; System Architecture §0.
+- CF-001 audit: no existing application code or boundaries (CF-001).
+- Spec ADR-001; Module Design §1–§2.
 
 ## Approval record
 

@@ -7,7 +7,7 @@
   and "按营销处理（保守）" for OD-10
 - **Related:** OD-03, OD-06, OD-10; CF-060, CF-061, CF-064, CF-107, CF-108,
   CF-118; [DECISION-20261207-02](DECISION-20261207-02-od03-email-provider.md)
-- **Source research:** [CF-062 email provider selection memo](../engineering/cf-062-email-provider-selection.md) §6 (residency) and §8 (suppression)
+- **Source research:** CF-062 email provider selection memo §6 (residency) and §8 (suppression)
 
 ## Decisions
 

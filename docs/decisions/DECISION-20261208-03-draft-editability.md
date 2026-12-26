@@ -4,7 +4,7 @@
 - **Owner:** Project owner
 - **Date:** 2026-12-08
 - **Source:** Owner answer to the dialog "编辑器需要能保存「正在编辑的草稿」…选哪种保存模型？" — "放开草稿分支（推荐）"
-- **Related:** CF-040 (definition/version model), CF-091 (workflow editor UI), CF-092, ADR-013, [`cf-091-scope-reassessment.md`](../engineering/cf-091-scope-reassessment.md)
+- **Related:** CF-040 (definition/version model), CF-091 (workflow editor UI), CF-092, ADR-013, `cf-091-scope-reassessment.md`
 
 ## Decision
 
@@ -39,7 +39,7 @@ documentation matter — no draft edit is possible until it is relaxed.
 ## Why this option
 
 Three save models were on the table (recorded in
-[`cf-091-scope-reassessment.md`](../engineering/cf-091-scope-reassessment.md)):
+`cf-091-scope-reassessment.md`):
 
 1. **One draft per save, never updated.** Keeps the trigger untouched, but the
    version list degenerates and "Save" appends a row every time.

@@ -1,8 +1,8 @@
 # apps/web — ClientFlow 运营工作台
 
-- **状态：** 正式结项（CF-220）— Next.js 16 运营工作台（M7 起，经 CF-198…219 多轮 UI 正式化与视觉升级）
+- **状态：** 正式结项（CF-222 终审）— Next.js 16 运营工作台（M7 起，经 CF-198…219 多轮 UI 正式化与视觉升级）
 - **栈：** Next.js 16 App Router · React 19 · TypeScript 严格模式 · pnpm
-- **相关：** [ADR-101](../../docs/adr/ADR-101-frontend-backend-boundary.md) · [M7 范围决策](../../docs/decisions/DECISION-20261207-01-m7-scope.md) · [目录结构](../../docs/engineering/repository-structure.md) · [CF-220 结项审查](../../docs/engineering/cf-220-closeout-audit.md)
+- **相关：** [ADR-101](../../docs/adr/ADR-101-frontend-backend-boundary.md) · [目录结构](../../docs/engineering/repository-structure.md) · [CF-222 结项终审与仓库清理](../../docs/engineering/cf-222-final-repo-audit.md)
 
 ## 边界
 

@@ -9,7 +9,7 @@
   and data *processing location* are different questions.
 - **Related:** OD-06 (EU-only residency), OD-07 (Alibaba Frankfurt hosting),
   CF-050 (AI gateway), CF-051 (lead extraction), CF-126; ADR-107;
-  [OPEN_DECISIONS](OPEN_DECISIONS.md)
+  [decision index](README.md)
 
 ## Decision
 
@@ -121,5 +121,5 @@ call.
    <https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-learn>
 3. AWS, *Model support by AWS Region in Amazon Bedrock* —
    <https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html>
-4. This repository, [OD-07 TIA](../engineering/od-07-tia-alibaba-frankfurt.md),
+4. This repository, OD-07 TIA,
    finding F5 and residual note on AI egress.

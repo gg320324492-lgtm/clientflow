@@ -3,8 +3,7 @@
 **Status:** active, **required check on `main` since 2026-12-14** — see
 [`DECISION-20261214-01`](../decisions/DECISION-20261214-01-required-checks-promotion.md)
 **Added:** 2026-12-08 (informational until 2026-12-14)
-**Complements:** `docs/engineering/ci-baseline-plan.md` (CF-003), gitleaks in
-`ci-docs.yml`
+**Complements:** gitleaks in `ci-docs.yml`
 **Related:** [`container-image-scanning.md`](container-image-scanning.md) (CF-203, image-layer scan — informational)
 
 ## What runs

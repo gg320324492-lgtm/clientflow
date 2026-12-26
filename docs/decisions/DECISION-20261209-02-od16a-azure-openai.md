@@ -160,5 +160,5 @@ Neither is opened yet: both need an Azure subscription that does not exist.
    <https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/openai/data-privacy>
 4. Microsoft Learn, *What is the EU Data Boundary?* —
    <https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-learn>
-5. This repository, [OD-07 TIA](../engineering/od-07-tia-alibaba-frankfurt.md),
+5. This repository, OD-07 TIA,
    finding F5.

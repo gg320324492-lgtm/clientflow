@@ -44,13 +44,13 @@ All architecture decision records for ClientFlow. Specification-level ADRs (ADR-
 | Item | ADR | Decision point |
 |---|---|---|
 | Worker framework | ADR-103 | **Resolved — PostgreSQL-only dispatcher/scheduler (OD-14)** |
-| GoHighLevel account/auth mode | ADR-106 | M3a (OD-01) |
+| GoHighLevel account/auth mode | ADR-106 | **Resolved — PIT-only, read-first (OD-01)** |
 | Email provider and sender identity | ADR-106 | **Resolved — SparkPost primary, Mailgun fallback (OD-03)**; sender domain and DPA still open |
-| Production hosting and region | ADR-111 | M9 (OD-07) |
-| AI model provider | ADR-107 | M5 (OD-16) |
-| License | — | Deferred; no license added (OD-08) |
+| Production hosting and region | ADR-111 | **Resolved — Alibaba Cloud Frankfurt (OD-07)** |
+| AI model provider | ADR-107 | **Resolved — Azure OpenAI, Sweden Central (OD-16/OD-16a)** |
+| License | — | **Resolved — MIT (CF-221)** |
 
 ## Reading
 
 - New records follow the structure of ADR-100.
-- Decision log: [`docs/decisions/OPEN_DECISIONS.md`](../decisions/OPEN_DECISIONS.md).
+- Decision records: [`docs/decisions/`](../decisions/README.md).

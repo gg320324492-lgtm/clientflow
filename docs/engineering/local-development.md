@@ -1,8 +1,8 @@
 # Local Development Guide
 
-- **Status:** Active — full local development stack (M0–M8 complete; M9 repository work closed; CF-220 closeout)
+- **Status:** Active — full local development stack (M0–M8 complete; M9 repository work closed; CF-222 final cleanup)
 - **Scope:** running the FastAPI API and PostgreSQL 18 locally on a clean machine
-- **Related:** [CI baseline plan](ci-baseline-plan.md) · [Repository structure](repository-structure.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md)
+- **Related:** [Repository structure](repository-structure.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [README](../../README.md)
 
 > This guide covers the API and PostgreSQL path for day-to-day development. The worker and scheduler live in `apps/worker` and `apps/scheduler`; the full local stack — six compose services, with `migrate` as a one-shot container — is described in `README.md`「方式 A：本机全栈 Compose」. Real deployment remains blocked on external inputs (CF-104; OD-07 decided — Alibaba Cloud Frankfurt).
 

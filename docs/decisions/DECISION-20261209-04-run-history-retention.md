@@ -5,7 +5,7 @@
 - **Date:** 2026-12-09
 - **Source:** Owner answer to a dialog on 2026-12-09: 「运行历史该按什么规则清理？」 — 「随线索一起清（推荐）」
 - **Related:** OD-05 (DECISION-20261209-03), CF-130, CF-131, CF-044,
-  [OPEN_DECISIONS](OPEN_DECISIONS.md)
+  [decision index](README.md)
 
 ## Context
 

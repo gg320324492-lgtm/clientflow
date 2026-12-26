@@ -268,8 +268,8 @@ sending every sign-in redirect to an invalid `redirect_uri`
 OD-07 is decided: **Alibaba Cloud, Frankfurt `eu-central-1`**, carrying real
 customer personal data — see
 [DECISION-20261208-05](../decisions/DECISION-20261208-05-od07-alibaba-frankfurt.md)
-and the TIA. This section records what that
-decision does and does not settle.
+(the TIA memo was removed in CF-222 and remains recoverable from git history).
+This section records what that decision does and does not settle.
 
 ### Settled by OD-07
 
@@ -299,5 +299,4 @@ condition 5 (sub-processor list obtained and reviewed) is complete. Conditions
 too. See the decision record for the full list.
 
 **No deployment has been performed.** These artifacts describe how to deploy;
-the instance, DNS records and credentials do not exist yet. That work is CF-101
-and later.
+the instance, DNS records and credentials do not exist yet. That work is CF-104.

@@ -9,13 +9,13 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 | `specs/v0.2.1/` | Approved product/UX/architecture/security/QA specification (Markdown; binary originals removed in CF-222) | **Normative** — do not edit in place |
 | `adr/` | Architecture Decision Records — accepted | Decision input |
 | `decisions/` | Binding owner decision records and remaining open items | Authority for approvals |
-| `engineering/` | Architecture overview, repository structure, local development, deployment artifacts, CI/security scanning, issue index, CF-222 closeout audit and local cleanup | Working |
+| `engineering/` | Architecture overview, repository structure, local development, deployment artifacts, CI/security scanning, issue index, CF-222 closeout audit and local cleanup, CF-224 final check | Working |
 | `runbooks/` | Operational runbooks: pilot onboarding, backup/restore drill, data subject requests, self-hosted smoke deployment | Working |
 | `assets/` | Product screenshots and subtitles used by the README showcase | Working |
 
 ## Read order for a new contributor
 
-1. [`../README.md`](../README.md) — what ClientFlow is and is not.
+1. [`../README.md`](../README.md) — what ClientFlow is and is not (English: [`../README.en.md`](../README.en.md)).
 2. [`engineering/architecture-overview.md`](engineering/architecture-overview.md) — component boundaries and key sequences.
 3. [`engineering/repository-structure.md`](engineering/repository-structure.md) — directory levels and placement rules.
 4. [`engineering/local-development.md`](engineering/local-development.md) — reproducible local setup and quality commands.
@@ -24,7 +24,8 @@ All documentation for the ClientFlow project. The specification under `specs/` i
 7. [`decisions/README.md`](decisions/README.md) — binding decisions and remaining open items.
 8. [`engineering/cf-222-final-repo-audit.md`](engineering/cf-222-final-repo-audit.md) — final repository audit and cleanup record.
 9. [`engineering/cf-222-local-cleanup.md`](engineering/cf-222-local-cleanup.md) — local freeze and cleanup checklist.
-10. [`assets/`](assets/) — product screenshots and subtitles used by the README showcase.
+10. [`engineering/cf-224-final-check.md`](engineering/cf-224-final-check.md) — pre-freeze final check and local-only inventory.
+11. [`assets/`](assets/) — product screenshots and subtitles used by the README showcase.
 
 ## Directory levels and naming
 

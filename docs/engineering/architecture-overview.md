@@ -1,9 +1,9 @@
 # ClientFlow 架构总览
 
-- **状态：** Active — 结项（CF-187 文档收尾；CF-222 结项终审）
+- **状态：** Active — 结项（CF-187 文档收尾；CF-222 结项终审；CF-224 终检）
 - **范围：** 组件边界、部署拓扑、关键时序与一致性契约
 - **读者：** 评审者、维护者、需要判断系统边界与失败模式的操作者
-- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [CF-222 结项终审与仓库清理](../engineering/cf-222-final-repo-audit.md)
+- **相关：** [README](../../README.md) · [ADR 索引](../adr/) · [部署制品](../engineering/deployment-artifacts.md) · [CF-222 结项终审与仓库清理](../engineering/cf-222-final-repo-audit.md) · [CF-224 全项目终检](../engineering/cf-224-final-check.md)
 
 > 本文只做导航与串联，不复制规范或 ADR 的正文。任何冲突以规范与决策记录为准。
 

@@ -305,7 +305,7 @@ pnpm build
 |---|---|---|
 | `ci-docs.yml` | Secret scan | gitleaks full-history scan |
 | | Specification hashes | verifies V0.2.1 `SHA256SUMS.txt` |
-| | Markdown links | lychee offline check of README/CONTRIBUTING/SECURITY/docs |
+| | Markdown links | lychee offline check of README.md / README.en.md / CONTRIBUTING / SECURITY / docs |
 | | actionlint | GitHub Actions workflow syntax |
 | `ci-app.yml` | Python | ruff format/lint, mypy, non-integration tests |
 | | Database | migrations upgrade→check→downgrade→upgrade, integration/tenant/authorization tests |
@@ -365,6 +365,7 @@ Security reports: [SECURITY.md](SECURITY.md).
 | Local development | [docs/engineering/local-development.md](docs/engineering/local-development.md) |
 | Repository audit and cleanup record | [docs/engineering/cf-222-final-repo-audit.md](docs/engineering/cf-222-final-repo-audit.md) |
 | Local freeze and cleanup checklist | [docs/engineering/cf-222-local-cleanup.md](docs/engineering/cf-222-local-cleanup.md) |
+| Pre-freeze final check | [docs/engineering/cf-224-final-check.md](docs/engineering/cf-224-final-check.md) |
 | Product screenshots and subtitles | [docs/assets/](docs/assets/) |
 | Deployment artifacts and topology | [docs/engineering/deployment-artifacts.md](docs/engineering/deployment-artifacts.md) |
 | Pilot onboarding and support | [docs/runbooks/pilot-onboarding.md](docs/runbooks/pilot-onboarding.md) |

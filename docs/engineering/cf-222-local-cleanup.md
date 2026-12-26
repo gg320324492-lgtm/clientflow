@@ -276,7 +276,10 @@ rm -rf cf-218-video-deps cf-218-pnpm-store cf-218-cache cf-218-out cf-219 cf-upd
 
 ### 4.1 重新 clone 验证记录
 
-（见本卡验证运行记录；临时目录位于 `E:\labcairn-local\tmp\cf-222-clone-check`，验证后已删除。）
+- 2026-12-26：从 GitHub 克隆 `chore/cf-222-final-cleanup`（`d99a3b1`）到 `E:\labcairn-local\tmp\cf-222-clone-check`，未复制任何本地文件。
+- `uv sync --frozen` 通过；`uv run python -c "import apps.api.main"` 通过；`pnpm install --frozen-lockfile` 通过（414 个包，22.8s）。
+- `pnpm lint`（0 errors / 2 既有 warnings）、`pnpm typecheck`、`pnpm test`（137 + 559 passed）、`pnpm build`（Next.js 编译成功，14/14 静态页）全部通过。
+- 结论：README 快速开始与质量门不依赖任何未跟踪文件或本地专属内容；验证后已删除临时目录。
 
 ---
 

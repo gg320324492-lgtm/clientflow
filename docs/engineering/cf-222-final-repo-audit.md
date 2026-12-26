@@ -227,12 +227,20 @@
 | `pnpm typecheck` | 通过：`packages/api-client` Done；`apps/web` `next typegen && tsc --noEmit` Done |
 | `pnpm test` | 通过：`packages/api-client` 19 files / 137 tests；`apps/web` 57 files / 559 tests（首次运行在机器高负载下 `one-time-credential-form.test.tsx` 出现 1–2 个 `findByText` 1s 超时；单文件 7/7 通过，重跑全量通过） |
 | `pnpm build` | 通过（在重新 clone 的目录内执行，见 §8.1）；C: worktree 通过 junction 复用 E: `node_modules` 时 Turbopack 报 `Could not find the Next.js package`（依赖位于 workspace root 之外），非代码问题 |
-| 重新 clone 验证（`uv sync --frozen`、`pnpm install --frozen-lockfile`、`import apps.api.main`、`pnpm lint/typecheck/test/build`） | 待填（见 §8.1） |
+| 重新 clone 验证（`uv sync --frozen`、`pnpm install --frozen-lockfile`、`import apps.api.main`、`pnpm lint/typecheck/test/build`） | 通过（见 §8.1） |
 | Release 视频附件 URL | HTTP 200，60,788,135 字节（asset id 946069691） |
 
 ### 8.1 重新 clone 验证记录
 
-待填（临时目录 `E:\labcairn-local\tmp\cf-222-clone-check`，验证后已删除）。
+- 克隆：`git clone --branch chore/cf-222-final-cleanup --single-branch https://github.com/gg320324492-lgtm/clientflow.git E:\labcairn-local\tmp\cf-222-clone-check`（HEAD `d99a3b1`，工作区干净，未复制任何本地文件）。
+- `uv sync --frozen`：通过（exit 0，按 `uv.lock` 安装 Python 依赖）。
+- `uv run python -c "import apps.api.main"`：通过（`import ok`）。
+- `pnpm install --frozen-lockfile`：通过（exit 0，414 个包，22.8s）。
+- `pnpm lint`：通过（api-client Done；web 0 errors / 2 既有 warnings）。
+- `pnpm typecheck`：通过（api-client Done；web `next typegen && tsc --noEmit` Done）。
+- `pnpm test`：通过（api-client 19 files / 137 tests；web 57 files / 559 tests）。
+- `pnpm build`：通过（api-client Done；web `Compiled successfully in 2.5s`，14/14 静态页生成，Done）。
+- 验证后已删除临时目录 `E:\labcairn-local\tmp\cf-222-clone-check`。
 
 ---
 
